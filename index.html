@@ -58,6 +58,12 @@
         <div id="speedMode">🚶</div>
       </div>
       <div id="minimapWrap"><canvas id="minimap" width="240" height="240"></canvas><div class="mm-n">N</div></div>
+      <div id="gps" class="hidden">
+        <div id="gpsArrow"><svg viewBox="0 0 48 48"><path d="M24 4 L42 26 H30 V44 H18 V26 H6 Z" /></svg></div>
+        <div class="gps-txt"><b id="gpsTurn">Jedź prosto</b><span id="gpsDist"></span><small id="gpsName"></small></div>
+        <button id="gpsCancel" title="Anuluj nawigację (G)">✖ Anuluj</button>
+      </div>
+      <div id="arrive" class="hidden">📍 Jesteś na miejscu!</div>
       <div id="prompt" class="hidden"></div>
       <div id="toasts"></div>
       <div id="floaters"></div>
@@ -66,10 +72,14 @@
     <!-- ===== MAPA ===== -->
     <div id="mapOverlay" class="overlay hidden">
       <div class="card map-card">
-        <div class="map-head"><h2>🗺️ Mapa miasta</h2><button id="mapClose" class="btn small">Zamknij (M)</button></div>
+        <div class="map-head"><h2>🗺️ Mapa miasta</h2><span class="map-hint">Kliknij misję lub dowolne miejsce na mapie. Kółko myszy = zoom.</span><button id="mapClose" class="btn small">Zamknij (M)</button></div>
         <div class="map-body">
-          <canvas id="bigmap" width="900" height="900"></canvas>
+          <div class="map-wrap">
+            <canvas id="bigmap" width="900" height="900"></canvas>
+            <div class="map-zoom"><button id="mzIn" title="Przybliż">＋</button><button id="mzOut" title="Oddal">－</button><button id="mzHome" title="Cała mapa">⌂</button></div>
+          </div>
           <div class="map-side">
+            <div id="mapInfo"></div>
             <h3>Misje</h3>
             <div id="missionList"></div>
             <h3>Legenda</h3>
@@ -97,6 +107,8 @@
         <div class="menu-buttons vertical">
           <button id="pResume" class="btn green">▶ Wróć do gry</button>
           <button id="pSave" class="btn blue">💾 Zapisz grę</button>
+          <button id="pGpsLights" class="btn blue">💡 Światła trasy GPS: wł.</button>
+          <button id="pGpsVoice" class="btn blue">🗣️ Głos GPS: wył.</button>
           <button id="pNew" class="btn red">🗑 Nowa gra (usuwa postępy)</button>
         </div>
         <div class="controls-grid">

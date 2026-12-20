@@ -1,6 +1,9 @@
 import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3 } from '@babylonjs/core';
 import { CARS, getCar } from '../config/cars';
-import { MISSIONS } from '../config/missions';
+import { MISSIONS, type MissionDef } from '../config/missions';
+import { getLevel } from '../config/difficulty';
+import { Navigation, type NavTarget } from '../nav/navigation';
+import { snapToRoad } from '../nav/roadGraph';
 import { streetAt } from '../config/world';
 import { Car } from '../entities/car';
 import { CameraRig } from '../entities/cameraRig';
@@ -10,7 +13,7 @@ import { MissionManager } from '../missions/missionManager';
 import { Physics } from '../physics/physics';
 import { DialogUI } from '../ui/dialog';
 import { Hud } from '../ui/hud';
-import { MapRenderer, type MapMarker, type MapState } from '../ui/minimap';
+import { MapRenderer, type MapMarker, type MapPick, type MapState } from '../ui/minimap';
 import { City } from '../world/city';
 import { Coins } from '../world/coins';
 import { Effects } from '../world/effects';
@@ -48,6 +51,7 @@ export class Game {
   missions = new MissionManager(this.save, this.events);
   dialog!: DialogUI;
   map!: MapRenderer;
+  nav!: Navigation;
 
   state: State = 'loading';
   inCar: Car | null = null;
@@ -62,6 +66,8 @@ export class Game {
   private saveTimer = 0;
   private lastPlayerRun = false;
   private freeCam: { p: Vector3; t: Vector3 } | null = null;
+  private mapSel: NavTarget | null = null;
+  private arriveTimer = 0;
 
   get uiOpen(): boolean {
     return this.dialog.open || this.mapOpen || this.paused;
@@ -111,6 +117,11 @@ export class Game {
     this.setupPipeline();
     this.dialog = new DialogUI(this.audio, this.missions);
     this.map = new MapRenderer(this.city.map);
+    this.nav = new Navigation(this.scene);
+    this.nav.lightsOn = this.save.data.settings.gpsLights;
+    this.nav.voiceOn = this.save.data.settings.gpsVoice;
+    this.nav.onSay = (t) => this.audio.speak(t, 'pl-PL');
+    this.nav.onArrive = (t) => this.onArrive(t);
     this.buildMarkers();
     this.bindUi();
 
@@ -252,6 +263,144 @@ export class Game {
     };
     for (const id of ['bMap', 'bSound', 'bMusic', 'bHelp']) $(id).addEventListener('click', () => ($('game') as HTMLCanvasElement).focus());
     this.dialog.onClose = () => ($('game') as HTMLCanvasElement).focus();
+    const syncGps = () => {
+      const st = this.save.data.settings;
+      $('pGpsLights').textContent = `💡 Światła trasy GPS: ${st.gpsLights ? 'wł.' : 'wył.'}`;
+      $('pGpsVoice').textContent = `🗣️ Głos GPS: ${st.gpsVoice ? 'wł.' : 'wył.'}`;
+    };
+    syncGps();
+    $('pGpsLights').onclick = () => {
+      const st = this.save.data.settings;
+      st.gpsLights = this.nav.lightsOn = !st.gpsLights;
+      syncGps();
+      this.save.markDirty();
+    };
+    $('pGpsVoice').onclick = () => {
+      const st = this.save.data.settings;
+      st.gpsVoice = this.nav.voiceOn = !st.gpsVoice;
+      syncGps();
+      this.save.markDirty();
+    };
+    // --- mapa interaktywna i GPS
+    this.map.onPick = (p) => this.onMapPick(p);
+    $('mzIn').onclick = () => this.map.zoomBy(1.4);
+    $('mzOut').onclick = () => this.map.zoomBy(1 / 1.4);
+    $('mzHome').onclick = () => this.map.resetView();
+    $('gpsCancel').onclick = () => {
+      this.nav.cancel();
+      ($('game') as HTMLCanvasElement).focus();
+    };
+    this.nav.onChange = () => {
+      if (!this.nav.active) $('gps').classList.add('hidden');
+      if (this.mapOpen) this.showMapInfo();
+    };
+  }
+
+  // ------------------------------------------------------------------ GPS / MAPA
+  private playerPos(): { x: number; z: number; yaw: number } {
+    const c = this.inCar;
+    return c ? { x: c.x, z: c.z, yaw: c.yaw } : { x: this.player.x, z: this.player.z, yaw: this.player.yaw };
+  }
+
+  private missionTarget(def: MissionDef): NavTarget | null {
+    const n = this.npcs.list.find((q) => q.def.id === def.id);
+    return n ? { x: n.x, z: n.z, label: def.title, icon: def.icon, kind: 'mission', id: 'mission:' + def.id } : null;
+  }
+
+  startNav(t: NavTarget): void {
+    const p = this.playerPos();
+    this.nav.setTarget(t, p, p.yaw);
+    this.hud.toast(`📍 GPS: ${t.label}`, 'good');
+    this.audio.click();
+  }
+
+  private onMapPick(p: MapPick): void {
+    if ('marker' in p) {
+      const m = p.marker;
+      this.map.selected = m.id ?? null;
+      this.map.customPin = null;
+      if (m.kind === 'mission') {
+        const def = MISSIONS.find((q) => 'mission:' + q.id === m.id)!;
+        this.mapSel = this.missionTarget(def);
+      } else this.mapSel = { x: m.x, z: m.z, label: m.label ?? 'Cel', icon: m.icon, kind: m.kind === 'garage' ? 'garage' : m.kind === 'workshop' ? 'workshop' : 'car', id: m.id };
+    } else {
+      const s = snapToRoad(p.point.x, p.point.z);
+      this.map.selected = null;
+      this.map.customPin = s.p;
+      this.mapSel = { x: s.p.x, z: s.p.z, label: 'Własny punkt', icon: '📍', kind: 'custom' };
+    }
+    this.showMapInfo();
+    this.audio.click();
+  }
+
+  private showMapInfo(): void {
+    const box = $('mapInfo');
+    const t = this.mapSel;
+    if (!t) {
+      box.innerHTML = '<div class="info-card"><h3>📍 GPS</h3><p>Kliknij misję, garaż albo dowolne miejsce na mapie, a potem „Ustaw GPS”.</p></div>';
+      return;
+    }
+    const p = this.playerPos();
+    const dist = Math.round(Navigation.distance(p, t));
+    let extra = '';
+    let desc = '';
+    if (t.kind === 'mission') {
+      const def = MISSIONS.find((q) => 'mission:' + q.id === t.id)!;
+      const lv = getLevel(this.save.data.levels[def.subject]);
+      desc = def.desc;
+      extra = `<span>${lv.icon} ${lv.name}</span><span>🎁 do ${Math.round(lv.base * 1.2)} 🪙</span>`;
+    } else if (t.kind === 'garage') desc = 'Tu parkują Twoje samochody.';
+    else if (t.kind === 'workshop') desc = 'Naprawa i tuning samochodów.';
+    else if (t.kind === 'car') desc = 'Twój samochód.';
+    else desc = 'Cel przesunięty na najbliższą ulicę.';
+    const active = this.nav.active && this.nav.target && Math.hypot(this.nav.target.x - t.x, this.nav.target.z - t.z) < 1;
+    box.innerHTML = `<div class="info-card"><h3>${t.icon} ${t.label}</h3><p>${desc}</p>
+      <div class="info-row"><span>📏 ${dist} m</span>${extra}</div>
+      <div class="menu-buttons" style="margin-top:8px">
+        ${active ? '<button class="btn red" id="miCancel">✖ Anuluj GPS</button>' : '<button class="btn purple" id="miGps">📍 Ustaw GPS</button>'}
+      </div></div>`;
+    const go = document.getElementById('miGps');
+    if (go) go.onclick = () => {
+      this.startNav(t);
+      this.toggleMap(false);
+    };
+    const cn = document.getElementById('miCancel');
+    if (cn) cn.onclick = () => {
+      this.nav.cancel();
+      this.showMapInfo();
+    };
+  }
+
+  private onArrive(t: NavTarget): void {
+    this.audio.arrive();
+    const el = $('arrive');
+    el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    this.arriveTimer = 3;
+    $('gps').classList.add('hidden');
+    if (this.save.data.settings.gpsVoice) this.audio.speak('Dotarłeś do celu.', 'pl-PL');
+    this.events.emit('toast', { text: `Jesteś na miejscu: ${t.label}`, kind: 'good' });
+  }
+
+  private updateGps(dt: number, x: number, z: number, heading: number, inCar: boolean): void {
+    if (this.arriveTimer > 0) {
+      this.arriveTimer -= dt;
+      if (this.arriveTimer <= 0) $('arrive').classList.add('hidden');
+    }
+    const info = this.nav.update(dt, x, z, heading, inCar);
+    const box = $('gps');
+    if (!info || info.arrived || !this.nav.target) return;
+    box.classList.remove('hidden');
+    const turn = info.turn;
+    const rot = !turn ? 0 : turn.dir === 'left' ? -90 : turn.dir === 'right' ? 90 : 180;
+    ($('gpsArrow').firstElementChild as HTMLElement).style.transform = `rotate(${turn && turn.dist > 45 ? rot * 0 : rot}deg)`;
+    const dirTxt = turn ? (turn.dir === 'left' ? 'w lewo' : turn.dir === 'right' ? 'w prawo' : 'zawróć') : '';
+    const near = turn && turn.dist < 45;
+    $('gpsTurn').textContent = turn ? (near ? `Skręć ${dirTxt}` : 'Jedź prosto') : 'Jedź prosto';
+    $('gpsDist').textContent = turn ? `za ${Math.max(5, Math.round(turn.dist / 5) * 5)} m · cel: ${Math.round(info.remaining)} m` : `cel: ${Math.round(info.remaining)} m`;
+    $('gpsName').textContent = `${this.nav.target.icon} ${this.nav.target.label}`;
   }
 
   private setPaused(v: boolean): void {
@@ -266,7 +415,11 @@ export class Game {
     this.mapOpen = force ?? !this.mapOpen;
     $('mapOverlay').classList.toggle('hidden', !this.mapOpen);
     this.input.clear();
-    if (this.mapOpen) this.fillMissionList();
+    if (this.mapOpen) {
+      this.fillMissionList();
+      this.map.resetView();
+      this.showMapInfo();
+    }
   }
 
   private fillMissionList(): void {
@@ -274,8 +427,22 @@ export class Game {
     list.innerHTML = MISSIONS.map((m) => {
       const p = this.missions.progress(m.id);
       const stars = p.bestStars ? '⭐'.repeat(p.bestStars) : '—';
-      return `<div class="m-item"><span class="ic">${m.icon}</span><div>${m.title}<small>${m.npc.name} · ukończono ${p.done}×</small></div><span class="st">${stars}</span></div>`;
+      const lv = getLevel(this.save.data.levels[m.subject]);
+      return `<div class="m-item ${this.map.selected === 'mission:' + m.id ? 'sel' : ''}" data-m="${m.id}"><span class="ic">${m.icon}</span><div>${m.title}<small>${m.npc.name} · ${lv.icon} ${lv.name} · ukończono ${p.done}×</small></div><span class="st">${stars}</span></div>`;
     }).join('');
+    list.querySelectorAll<HTMLElement>('.m-item').forEach((el) => {
+      el.onclick = () => {
+        const def = MISSIONS.find((q) => q.id === el.dataset.m)!;
+        const t = this.missionTarget(def);
+        if (!t) return;
+        this.map.selected = t.id ?? null;
+        this.map.customPin = null;
+        this.mapSel = t;
+        this.map.focus(t.x, t.z);
+        this.fillMissionList();
+        this.showMapInfo();
+      };
+    });
     const d = this.save.data;
     $('statsBox').innerHTML = `<h3>Statystyki</h3><div>🪙 Zebrane monety: ${d.stats.coins}</div><div>🚗 Przejechano: ${(d.stats.meters / 1000).toFixed(1)} km</div><div>✅ Dobre odpowiedzi: ${d.stats.correct}/${d.stats.answers}</div>`;
   }
@@ -371,6 +538,18 @@ export class Game {
     this.events.emit('toast', { text: `Kupić ${car.def.name} za ${price} 🪙? Naciśnij E jeszcze raz.`, kind: 'info' });
   }
 
+  private toggleNavKey(): void {
+    if (this.nav.active) {
+      this.nav.cancel();
+      this.hud.toast('GPS wyłączony', 'info');
+      return;
+    }
+    const next = this.missions.nextMission();
+    const t = next ? this.missionTarget(next) : null;
+    if (t) this.startNav(t);
+    else this.hud.toast('Otwórz mapę (M) i wybierz cel.', 'info');
+  }
+
   private returnToGarage(): void {
     const g = this.city.anchor('garage');
     if (!g) return;
@@ -432,6 +611,7 @@ export class Game {
     if (!ui) {
       if (inp.wasPressed('e')) this.interact();
       if (inp.wasPressed('r')) this.returnToGarage();
+      if (inp.wasPressed('g')) this.toggleNavKey();
     }
 
     // --- fizyka (stały krok)
@@ -470,6 +650,7 @@ export class Game {
       this.rig.camera.setTarget(this.freeCam.t);
     } else if (!ui || this.state === 'play') this.rig.update(dt, inp, { x: tx, z: tz, yaw: tyaw, speed: spd, maxSpeed: car ? car.def.maxSpeed : 8 }, !!car);
     this.sky.follow(tx, tz, dt, this.t);
+    this.updateGps(dt, tx, tz, car ? car.yaw : this.player.yaw, !!car);
 
     // --- audio / efekty jazdy
     if (car && !ui) {
@@ -569,7 +750,8 @@ export class Game {
 
     // mapa
     const markers = this.collectMarkers();
-    const st: MapState = { x, z, yaw: car ? car.yaw : this.player.yaw, markers, coins: this.coins.list };
+    const nt = this.nav.target;
+    const st: MapState = { x, z, yaw: car ? car.yaw : this.player.yaw, markers, coins: this.coins.list, route: this.nav.remainingPath(), target: nt ? { x: nt.x, z: nt.z, icon: nt.icon } : null };
     const camYaw = this.rig.heading;
     st.yaw = this.mapOpen ? 0 : camYaw;
     if (this.mapOpen) {
@@ -582,11 +764,11 @@ export class Game {
     const out: MapMarker[] = [];
     const next = this.missions.nextMission();
     for (const n of this.npcs.list) {
-      out.push({ x: n.x, z: n.z, icon: '❗', color: n.def.color, important: true, pulse: next?.id === n.def.id, label: n.def.npc.name });
+      out.push({ id: 'mission:' + n.def.id, kind: 'mission', x: n.x, z: n.z, icon: n.def.icon, color: n.def.color, important: true, pulse: next?.id === n.def.id, label: n.def.title });
     }
     const g = this.city.anchor('garage');
-    if (g) out.push({ x: g.x, z: g.z, icon: '🏠', color: '#ffb703', important: true, label: 'Garaż' });
-    for (const c of this.cars) out.push({ x: c.x, z: c.z, icon: c === this.inCar ? '' : '🚗', color: c.def.body, label: c === this.inCar ? undefined : c.def.name });
+    if (g) out.push({ id: 'garage:main', kind: 'garage', x: g.door.x, z: g.door.z, icon: '🏠', color: '#ffb703', important: true, label: 'Garaż' });
+    for (const c of this.cars) out.push({ id: c === this.inCar ? undefined : 'car:' + c.def.id, kind: 'car', x: c.x, z: c.z, icon: c === this.inCar ? '' : '🚗', color: c.def.body, label: c === this.inCar ? undefined : c.def.name });
     return out.filter((m) => m.icon);
   }
 

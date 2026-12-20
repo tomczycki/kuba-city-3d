@@ -130,6 +130,10 @@ export class AudioManager {
   buy(): void {
     [392, 523, 659].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.2, i * 0.07));
   }
+  arrive(): void {
+    [659, 784, 988, 1319].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.24, i * 0.1));
+    this.tone(1568, 0.5, 'sine', 0.18, 0.45);
+  }
   click(): void {
     this.tone(660, 0.05, 'square', 0.08);
   }
