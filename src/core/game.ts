@@ -88,7 +88,7 @@ export class Game {
   private skidT = 0;
 
   get uiOpen(): boolean {
-    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active || !!this.race?.locked;
+    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active || !!this.race?.locked || !!this.player?.animating;
   }
 
   // ------------------------------------------------------------------ INIT
@@ -519,14 +519,23 @@ export class Game {
 
   // ------------------------------------------------------------------ AKCJE
   private enterCar(car: Car, silent = false): void {
-    if (this.inCar) return;
-    this.inCar = car;
-    car.setOccupied(true);
-    this.player.setActive(false);
-    this.save.data.flags.enteredCar = true;
-    this.save.data.currentCar = car.def.id;
-    if (!silent) this.audio.door();
-    this.events.emit('enterCar', { id: car.def.id });
+    if (this.inCar || this.player.animating) return;
+    const finish = () => {
+      this.inCar = car;
+      car.setOccupied(true);
+      this.player.setActive(false);
+      this.save.data.flags.enteredCar = true;
+      this.save.data.currentCar = car.def.id;
+      this.events.emit('enterCar', { id: car.def.id });
+    };
+    if (silent || this.state !== 'play') return finish();
+    // animacja: podejście do drzwi od strony, z której stoi gracz
+    const dx = this.player.x - car.x,
+      dz = this.player.z - car.z;
+    const lat = Math.cos(car.yaw) * dx - Math.sin(car.yaw) * dz;
+    const door = car.local(Math.sign(lat || 1) * (car.def.width / 2 + 0.1), 0.3);
+    this.audio.door();
+    this.player.playSeat('in', this.player.model.root.position.x, this.player.model.root.position.z, door.x, door.z, car.yaw, finish);
   }
 
   exitCar(): void {
@@ -545,9 +554,14 @@ export class Game {
       car.local(-w - 1, 2),
     ];
     let spot = cands.find((p) => this.phys.isFree(p.x, p.z, 0.5, car.body)) ?? car.local(-w - 2, 0);
+    const dx = spot.x - car.x,
+      dz = spot.z - car.z;
+    const lat = Math.cos(car.yaw) * dx - Math.sin(car.yaw) * dz;
+    const door = car.local(Math.sign(lat || 1) * (car.def.width / 2 - 0.2), 0.3);
     this.player.setActive(true);
     this.player.teleport(spot.x, spot.z, car.yaw);
     this.player.postStep();
+    this.player.playSeat('out', door.x, door.z, spot.x, spot.z, car.yaw);
     car.setOccupied(false);
     this.inCar = null;
     this.audio.door();

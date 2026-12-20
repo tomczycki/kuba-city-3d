@@ -17,6 +17,8 @@ export class Player {
   speed = 0;
   private phase = 0;
   active = true;
+  /** animacja wsiadania/wysiadania: ruch między punktem a drzwiami auta */
+  private anim: { t: number; dur: number; fx: number; fz: number; tx: number; tz: number; yaw: number; kind: 'in' | 'out'; done: (() => void) | null } | null = null;
   private jumpY = 0;
   private jumpV = 0;
   private idleT = 0;
@@ -69,6 +71,15 @@ export class Player {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
+  get animating(): boolean {
+    return !!this.anim;
+  }
+
+  /** płynne podejście do drzwi (in) lub wyjście z auta (out); po zakończeniu woła done */
+  playSeat(kind: 'in' | 'out', fx: number, fz: number, tx: number, tz: number, yaw: number, done?: () => void): void {
+    this.anim = { t: 0, dur: 0.5, fx, fz, tx, tz, yaw, kind, done: done ?? null };
+  }
+
   /** skok (efekt wizualny + klatka „w powietrzu”) */
   jump(): boolean {
     if (!this.active || this.jumpY > 0.001) return false;
@@ -109,6 +120,27 @@ export class Player {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const yaw = this.pyaw + dy * alpha;
     const m = this.model.root;
+    const an = this.anim;
+    if (an) {
+      an.t += dt;
+      const k = Math.min(1, an.t / an.dur);
+      const e = k * k * (3 - 2 * k);
+      m.position.set(an.fx + (an.tx - an.fx) * e, 0.12 + Math.sin(k * Math.PI) * 0.18, an.fz + (an.tz - an.fz) * e);
+      m.rotation.y = an.kind === 'in' ? Math.atan2(an.tx - an.fx, an.tz - an.fz) : an.yaw;
+      // wsiadanie: kuczek i zmniejszanie; wysiadanie: rozprostowanie
+      const sc = 0.88 * (an.kind === 'in' ? 1 - 0.35 * e : 0.65 + 0.35 * e);
+      m.scaling.set(sc, sc * (an.kind === 'in' ? 1 - 0.15 * e : 0.85 + 0.15 * e), sc);
+      this.model.armL.rotation.x = -1.2 * Math.sin(k * Math.PI);
+      this.model.armR.rotation.x = -1.2 * Math.sin(k * Math.PI);
+      this.model.legL.rotation.x = Math.sin(k * 10) * 0.5;
+      this.model.legR.rotation.x = -Math.sin(k * 10) * 0.5;
+      if (k >= 1) {
+        this.anim = null;
+        m.scaling.setAll(0.88);
+        an.done?.();
+      }
+      return;
+    }
     if (this.jumpY > 0) {
       this.jumpV -= 15 * dt;
       this.jumpY = Math.max(0, this.jumpY + this.jumpV * dt);

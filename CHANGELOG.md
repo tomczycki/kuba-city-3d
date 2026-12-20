@@ -10,7 +10,7 @@
 - Warsztat KUBA GARAGE: brama, mechanik, naprawa za monety, zadanie edukacyjne za zniżkę lub darmową naprawę, holownik z menu pauzy.
 - Tuning: lakiery, pasy, tablica, felgi, spoilery, światła, neony, ulepszenia silnika/hamulców/przyczepności, podgląd na żywo, orbitująca kamera.
 - Kamera: widoki (klawisz C), obrót myszą, kolizje z koronami drzew, wygładzone śledzenie.
-- Ślady opon i kurz przy poślizgu, skok i animacja bezruchu postaci.
+- Ślady opon i kurz przy poślizgu, skok, animacja bezruchu oraz animacje wsiadania i wysiadania z auta.
 - XP, poziomy gracza, osiągnięcia, 3 wyścigi na czas z medalami.
 - Opcje grafiki (niska/średnia/wysoka), okno ustawień.
 
