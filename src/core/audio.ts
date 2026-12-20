@@ -15,6 +15,8 @@ export class AudioManager {
   music = true;
   private musicTimer: number | null = null;
   private step = 0;
+  /** muzyka ściszona na czas wymowy lektora */
+  ducked = false;
 
   /** musi być wywołane po geście użytkownika */
   start(): void {
@@ -72,10 +74,15 @@ export class AudioManager {
     this.startMusic();
   }
 
+  duck(on: boolean): void {
+    this.ducked = on;
+    this.apply();
+  }
+
   apply(): void {
     if (!this.ctx) return;
     this.sfxGain.gain.value = this.sound ? 1 : 0;
-    this.musicGain.gain.value = this.sound && this.music ? 0.14 : 0;
+    this.musicGain.gain.value = this.sound && this.music ? (this.ducked ? 0.025 : 0.14) : 0;
   }
 
   setEngine(on: boolean, speedRatio: number, throttle: number): void {
@@ -130,6 +137,15 @@ export class AudioManager {
   buy(): void {
     [392, 523, 659].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.2, i * 0.07));
   }
+  /** zderzenie: chrzęst + metaliczny dźwięk (siła 0–1) */
+  crash(power: number): void {
+    this.bump(4 + power * 18);
+    this.tone(220 + power * 60, 0.18, 'square', 0.1 + power * 0.1, 0.02, 0.5);
+    this.tone(1400, 0.1, 'triangle', 0.05 + power * 0.07, 0.04, 0.6);
+  }
+  repair(): void {
+    [392, 330, 392, 523, 659].forEach((f, i) => this.tone(f, 0.1, 'square', 0.12, i * 0.09));
+  }
   arrive(): void {
     [659, 784, 988, 1319].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.24, i * 0.1));
     this.tone(1568, 0.5, 'sine', 0.18, 0.45);
@@ -183,18 +199,5 @@ export class AudioManager {
       if (this.step % 2 === 0) note(bass[Math.floor(this.step / 4) % bass.length], 0.45, 'sine', 0.6);
       this.step++;
     }, 280);
-  }
-
-  speak(text: string, lang: string): void {
-    if (!('speechSynthesis' in window) || !this.sound) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang;
-      u.rate = 0.85;
-      window.speechSynthesis.speak(u);
-    } catch {
-      /* brak głosu – pomijamy */
-    }
   }
 }

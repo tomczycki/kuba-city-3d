@@ -4,6 +4,10 @@ import { Color3, Scene, StandardMaterial } from '@babylonjs/core';
 export class Mats {
   flat: StandardMaterial;
   glow: StandardMaterial;
+  /** lakiery samochodów: błyszczący, metaliczny, matowy */
+  carGloss: StandardMaterial;
+  carMetal: StandardMaterial;
+  carMatte: StandardMaterial;
   /** światła sygnalizacji: NS i EW (zmieniają kolor) */
   tlNS: StandardMaterial;
   tlEW: StandardMaterial;
@@ -12,6 +16,18 @@ export class Mats {
     this.flat = new StandardMaterial('flat', scene);
     this.flat.diffuseColor = new Color3(1, 1, 1);
     this.flat.specularColor = new Color3(0, 0, 0);
+
+    const car = (name: string, spec: number, power: number, emis: number) => {
+      const m = new StandardMaterial(name, scene);
+      m.diffuseColor = new Color3(1, 1, 1);
+      m.specularColor = new Color3(spec, spec, spec);
+      m.specularPower = power;
+      m.emissiveColor = new Color3(emis, emis, emis);
+      return m;
+    };
+    this.carGloss = car('carGloss', 0.3, 48, 0);
+    this.carMetal = car('carMetal', 0.85, 18, 0.06);
+    this.carMatte = car('carMatte', 0, 1, 0.03);
 
     this.glow = new StandardMaterial('glow', scene);
     this.glow.disableLighting = true;

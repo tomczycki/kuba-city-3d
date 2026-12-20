@@ -1,5 +1,7 @@
-import { Mesh, Scene, TransformNode } from '@babylonjs/core';
-import { Geo, shade } from './geo';
+import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { NEONS, STRIPES } from '../config/tuning';
+import type { CarMods } from '../core/save';
+import { Geo, shade, type V3 } from './geo';
 import type { Mats } from './materials';
 
 export interface CarSpec {
@@ -10,8 +12,15 @@ export interface CarSpec {
   accent: string;
 }
 
+/** wygląd auta: tuning + stan techniczny */
+export interface CarLook {
+  mods?: CarMods;
+  hp?: number;
+}
+
 export const WHEEL_R = 0.34;
 const GLASS = '#9ad7f2';
+const DARK = '#2b2d42';
 
 export function wheelPositions(s: CarSpec): { x: number; z: number }[] {
   const x = s.width / 2 - 0.1;
@@ -24,58 +33,201 @@ export function wheelPositions(s: CarSpec): { x: number; z: number }[] {
   ];
 }
 
+/** poziom uszkodzeń wizualnych (0 = brak … 5 = bardzo duże) */
+export function damageTier(hp: number): number {
+  return hp >= 92 ? 0 : hp >= 80 ? 1 : hp >= 65 ? 2 : hp >= 45 ? 3 : hp >= 25 ? 4 : 5;
+}
+
+const TOP: Record<CarSpec['style'], { body: number; roof: number; roofZ: number; roofLen: number; hood0: number; rear: number }> = {
+  hatch: { body: 0.85, roof: 1.52, roofZ: -0.22, roofLen: 1.7, hood0: 1.05, rear: 1.55 },
+  sedan: { body: 0.88, roof: 1.51, roofZ: -0.3, roofLen: 1.8, hood0: 1.1, rear: 2.0 },
+  sport: { body: 0.78, roof: 1.31, roofZ: -0.6, roofLen: 1.0, hood0: 0.7, rear: 1.93 },
+};
+
+/** zarysowania: cienkie skośne pasy na burtach (poly = dowolny czworokąt) */
+function scratch(g: Geo, x: number, z0: number, y0: number, z1: number, y1: number, col: string): void {
+  const w = 0.022;
+  const side = Math.sign(x);
+  const c: [number, number, number] = [0, 0, 0];
+  const hx = parseInt(col.slice(1, 3), 16) / 255,
+    hy = parseInt(col.slice(3, 5), 16) / 255,
+    hz = parseInt(col.slice(5, 7), 16) / 255;
+  c[0] = hx;
+  c[1] = hy;
+  c[2] = hz;
+  const pts: V3[] = [
+    [x, y0, z0],
+    [x, y0 + w, z0],
+    [x, y1 + w, z1],
+    [x, y1, z1],
+  ];
+  g.poly(pts, c, [x - side, y0, z0]);
+}
+
+function damageGeo(g: Geo, glow: Geo, s: CarSpec, paint: string, hp: number): void {
+  const tier = damageTier(hp);
+  if (tier === 0) return;
+  const L = s.length,
+    W = s.width,
+    t = TOP[s.style];
+  const lt = '#e6e9ef',
+    dk = '#363845';
+  const sx = W / 2 + 0.006;
+  const zc = s.style === 'hatch' ? 0.35 : 0.5;
+  // 1+: zarysowania lakieru na drzwiach
+  scratch(g, -sx, zc - 0.5, 0.45, zc + 0.35, 0.62, lt);
+  scratch(g, -sx, zc - 0.35, 0.52, zc + 0.3, 0.6, dk);
+  if (tier >= 2) {
+    scratch(g, sx, zc - 0.4, 0.4, zc + 0.5, 0.64, lt);
+    scratch(g, sx, zc - 0.5, 0.58, zc + 0.1, 0.5, dk);
+    // wgniecenie prawego rogu zderzaka
+    g.box(W / 2 - 0.35, 0.2, L / 2 + 0.01, 0.42, 0.16, 0.07, shade(DARK, 0.55), { rot: 0.22 });
+  }
+  if (tier >= 3) {
+    // wgnieciona maska: ciemniejsza łata + niski „zmarszczony” klin
+    g.box(-0.18, t.body + 0.004, L * 0.3, 0.7, 0.012, 0.65, shade(paint, 0.72));
+    g.frustum(-0.18, t.body, L * 0.3, 0.55, 0.45, 0.4, 0.3, 0.08, shade(paint, 0.82), { toz: 0.04 });
+    // wgniecenie tylnego zderzaka i zarysowania
+    g.box(-0.3, 0.2, -L / 2 - 0.01, 0.5, 0.16, 0.07, shade(DARK, 0.55), { rot: -0.2 });
+    scratch(g, -sx, zc - 1.2, 0.4, zc - 0.5, 0.6, lt);
+    scratch(g, sx, zc - 1.3, 0.5, zc - 0.6, 0.42, lt);
+  }
+  if (tier >= 4) {
+    g.frustum(0.2, t.body, L * 0.36, 0.7, 0.5, 0.45, 0.28, 0.14, shade(paint, 0.7), { toz: 0.05 });
+    g.box(0, 0.3, -L / 2 + 0.02, W * 0.7, 0.2, 0.1, shade(DARK, 0.7), { rot: 0.16 });
+    scratch(g, -sx, zc - 0.9, 0.62, zc + 0.6, 0.38, dk);
+    scratch(g, sx, zc - 0.7, 0.36, zc + 0.7, 0.6, dk);
+  }
+  if (tier >= 5) {
+    g.frustum(-0.3, t.body, L * 0.32, 0.9, 0.6, 0.5, 0.3, 0.2, shade(paint, 0.62), { toz: 0.06 });
+    g.box(0.5, 0.36, L / 2 + 0.03, 0.5, 0.14, 0.08, shade(DARK, 0.45), { rot: 0.3 });
+  }
+  void glow;
+}
+
 /** Nadwozie (bez kół). Początek układu: środek auta na poziomie podłoża, przód = +Z. */
-export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec): void {
+export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}): void {
+  const m = look.mods;
+  const hp = look.hp ?? 100;
+  const paint = m?.paint ?? s.body;
   const L = s.length,
     W = s.width;
-  const dark = '#2b2d42';
+  const dark = DARK;
+  const t = TOP[s.style];
+  const customSpoiler = (m?.spoiler ?? 0) > 0;
   if (s.style === 'hatch') {
-    g.box(0, 0.3, 0, W, 0.55, L, s.body, { top: s.body });
+    g.box(0, 0.3, 0, W, 0.55, L, paint, { top: paint });
     g.frustum(0, 0.85, -0.15, 1.62, 2.2, 1.42, 1.65, 0.6, GLASS, { toz: -0.1 });
     g.box(0, 1.43, -0.22, 1.46, 0.08, 1.7, s.accent);
     for (const sx of [-0.78, 0.78]) {
-      g.box(sx, 0.85, 0.82, 0.07, 0.58, 0.1, s.body);
-      g.box(sx, 0.85, -1.08, 0.07, 0.58, 0.14, s.body);
+      g.box(sx, 0.85, 0.82, 0.07, 0.58, 0.1, paint);
+      g.box(sx, 0.85, -1.08, 0.07, 0.58, 0.14, paint);
     }
     g.box(0, 0.86, L * 0.3, 0.5, 0.02, L * 0.38, s.accent);
   } else if (s.style === 'sedan') {
-    g.box(0, 0.3, 0, W, 0.58, L, s.body);
+    g.box(0, 0.3, 0, W, 0.58, L, paint);
     g.frustum(0, 0.88, -0.2, 1.7, 2.35, 1.5, 1.75, 0.56, GLASS, { toz: -0.12 });
     g.box(0, 1.42, -0.3, 1.52, 0.08, 1.8, s.accent);
     for (const sx of [-0.83, 0.83]) {
-      g.box(sx, 0.88, 0.88, 0.07, 0.54, 0.1, s.body);
-      g.box(sx, 0.88, -1.35, 0.07, 0.54, 0.16, s.body);
+      g.box(sx, 0.88, 0.88, 0.07, 0.54, 0.1, paint);
+      g.box(sx, 0.88, -1.35, 0.07, 0.54, 0.16, paint);
     }
     g.box(0, 0.89, L * 0.34, 0.7, 0.02, L * 0.28, s.accent);
     g.box(0, 0.89, -L * 0.36, 0.9, 0.02, L * 0.2, s.accent);
   } else {
-    g.box(0, 0.28, 0, W, 0.5, L, s.body);
+    g.box(0, 0.28, 0, W, 0.5, L, paint);
     g.frustum(0, 0.78, -0.25, 1.7, 2.1, 1.25, 1.05, 0.46, GLASS, { toz: -0.35 });
     g.box(0, 1.24, -0.6, 1.2, 0.07, 1.0, s.accent);
-    // przód klinem
-    g.frustum(0, 0.78, L * 0.32, W, L * 0.36, W * 0.9, L * 0.34, 0.06, s.body, { toz: 0.02 });
-    // spoiler
-    for (const sx of [-0.7, 0.7]) g.box(sx, 0.78, -L / 2 + 0.25, 0.08, 0.34, 0.1, dark);
-    g.box(0, 1.1, -L / 2 + 0.22, W * 0.95, 0.07, 0.42, s.accent);
-    // pasy
+    g.frustum(0, 0.78, L * 0.32, W, L * 0.36, W * 0.9, L * 0.34, 0.06, paint, { toz: 0.02 });
+    if (!customSpoiler) {
+      for (const sx of [-0.7, 0.7]) g.box(sx, 0.78, -L / 2 + 0.25, 0.08, 0.34, 0.1, dark);
+      g.box(0, 1.1, -L / 2 + 0.22, W * 0.95, 0.07, 0.42, s.accent);
+    }
     g.box(0, 0.79, L * 0.1, 0.38, 0.02, L * 0.6, s.accent);
     for (const sx of [-W / 2 - 0.005, W / 2 + 0.005]) g.box(sx, 0.42, 0, 0.02, 0.1, L * 0.7, s.accent);
   }
+
+  // pasy sportowe
+  const stripe = STRIPES.find((x) => x.id === m?.stripes);
+  if (stripe && stripe.id) {
+    for (const sx of [-0.2, 0.2]) {
+      g.box(sx, t.body + (s.style === 'sport' ? 0.07 : 0.0), (t.hood0 + L / 2 - 0.1) / 2, 0.16, 0.012, L / 2 - 0.1 - t.hood0, stripe.color);
+      g.box(sx, t.roof, t.roofZ, 0.16, 0.012, t.roofLen - 0.1, stripe.color);
+      g.box(sx, t.body, (-L / 2 + 0.1 - t.rear + 0.4) / 2 - 0.1, 0.16, 0.012, 0.5, stripe.color);
+    }
+  }
+
+  // spoiler z tuningu
+  const sp = m?.spoiler ?? 0;
+  if (sp > 0) {
+    const zr = -(s.style === 'hatch' ? 1.5 : s.style === 'sedan' ? L / 2 - 0.25 : L / 2 - 0.3);
+    const y0 = s.style === 'sport' ? 0.78 : t.body;
+    if (sp === 1) {
+      g.box(0, y0 + 0.01, zr, W * 0.78, 0.06, 0.3, dark);
+      g.box(0, y0 + 0.06, zr - 0.02, W * 0.78, 0.03, 0.24, s.accent);
+    } else if (sp === 2) {
+      for (const sx of [-0.6, 0.6]) g.box(sx, y0, zr, 0.08, 0.3, 0.1, dark);
+      g.box(0, y0 + 0.3, zr, W * 0.95, 0.07, 0.42, s.accent);
+    } else {
+      for (const sx of [-0.62, 0.62]) g.box(sx, y0, zr, 0.09, 0.5, 0.12, dark);
+      g.box(0, y0 + 0.5, zr, W * 1.0, 0.06, 0.5, s.accent);
+      g.box(0, y0 + 0.4, zr - 0.05, W * 0.96, 0.05, 0.36, shade(s.accent, 0.8));
+      for (const sx of [-W / 2 + 0.03, W / 2 - 0.03]) g.box(sx, y0 + 0.36, zr, 0.06, 0.26, 0.55, dark);
+    }
+  }
+
   // zderzaki + światła
-  g.box(0, 0.26, L / 2 - 0.02, W + 0.06, 0.24, 0.16, dark);
+  const crooked = hp < 45;
+  if (crooked) {
+    g.box(0.1, 0.24, L / 2 + 0.03, W + 0.02, 0.24, 0.16, dark, { rot: 0.1 });
+    g.box(-W / 2 + 0.08, 0.1, L / 2 - 0.1, 0.3, 0.1, 0.2, shade(dark, 0.8));
+  } else g.box(0, 0.26, L / 2 - 0.02, W + 0.06, 0.24, 0.16, dark);
   g.box(0, 0.26, -L / 2 + 0.02, W + 0.06, 0.24, 0.16, dark);
   g.box(0, 0.12, 0, W - 0.1, 0.12, L - 0.3, dark);
+  const hl = m?.headlights ?? '#fff6b0';
   for (const sx of [-1, 1]) {
-    glow.box(sx * (W / 2 - 0.34), 0.56, L / 2 + 0.01, 0.34, 0.15, 0.04, '#fff6b0');
-    glow.box(sx * (W / 2 - 0.3), 0.56, -L / 2 - 0.01, 0.34, 0.14, 0.04, '#ff3030');
+    // reflektory: przy dużych uszkodzeniach przygasają (rozbite)
+    const broken = (sx < 0 && hp < 65) || hp < 40;
+    glow.box(sx * (W / 2 - 0.34), 0.56, L / 2 + 0.01, 0.34, 0.15, 0.04, broken ? '#3d3f4a' : hl);
+    if (broken) g.box(sx * (W / 2 - 0.34), 0.585, L / 2 + 0.035, 0.32, 0.012, 0.01, '#ffffff', { rot: 0.5 });
+    glow.box(sx * (W / 2 - 0.3), 0.56, -L / 2 - 0.01, 0.34, 0.14, 0.04, hp < 30 && sx > 0 ? '#5a2a2a' : '#ff3030');
   }
   g.box(0, 0.45, L / 2 + 0.005, 0.55, 0.12, 0.03, shade(dark, 1.4));
+  damageGeo(g, glow, s, paint, hp);
 }
 
-/** Koło o osi X, środek w (0,0,0) */
-export function wheelGeo(g: Geo): void {
+/** Koło o osi X, środek w (0,0,0). `style` – wzór felgi (0–4). */
+export function wheelGeo(g: Geo, style = 0): void {
   g.cylX(0, 0, 0, WHEEL_R, 0.26, 10, '#22232b');
-  g.cylX(0, 0, 0, WHEEL_R * 0.55, 0.3, 8, '#d7dae0');
+  const r = WHEEL_R * 0.55;
+  const disc = ['#d7dae0', '#2c2f3a', '#e0b030', '#262833', '#1a3a55'][style] ?? '#d7dae0';
+  g.cylX(0, 0, 0, r, 0.3, 8, disc);
+  if (style === 0) return;
+  const spokeCol = ['', '#f2f4f7', '#5a3b00', '#e63946', '#25f4ee'][style];
+  const n = [0, 5, 6, 8, 8][style];
+  const xs = [-0.155, 0.155];
+  for (const x of xs) {
+    for (let i = 0; i < n; i++) {
+      const th = (i / n) * Math.PI * 2;
+      const dy = Math.sin(th),
+        dz = Math.cos(th);
+      const py = dz * 0.9,
+        pz = -dy * 0.9; // prostopadły
+      const w = style === 3 ? 0.018 : 0.028;
+      const r0 = 0.03,
+        r1 = r * 0.95;
+      const pts: V3[] = [
+        [x, dy * r0 + py * w, dz * r0 + pz * w],
+        [x, dy * r1 + py * w, dz * r1 + pz * w],
+        [x, dy * r1 - py * w, dz * r1 - pz * w],
+        [x, dy * r0 - py * w, dz * r0 - pz * w],
+      ];
+      const c = Number.parseInt(spokeCol.slice(1), 16);
+      g.poly(pts, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], [0, 0, 0]);
+    }
+  }
+  if (style === 3) g.cylX(0, 0, 0, r * 0.97, 0.312, 12, '#e63946');
+  if (style === 3) g.cylX(0, 0, 0, r * 0.8, 0.316, 12, disc);
 }
 
 /** Pełny, statyczny samochód (zaparkowany) wkomponowany w Geo bloku. */
@@ -96,39 +248,183 @@ export interface CarModel {
   root: TransformNode;
   tilt: TransformNode; // nadwozie – przechył
   wheels: { pivot: TransformNode; spin: TransformNode; front: boolean }[];
+  /** punkt, z którego wychodzi dym spod maski */
+  smokeAnchor: Mesh;
+  /** przebuduj siatki po zmianie tuningu / uszkodzeń */
+  apply(look: CarLook): void;
+  meshes(): Mesh[];
+  /** wywoływane po każdej przebudowie nadwozia (np. do rejestracji cienia) */
+  onRebuild: ((body: Mesh) => void) | null;
 }
 
-/** Model jezdnego auta: osobna siatka nadwozia + 4 koła. */
-export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string): CarModel {
+function plateTexture(scene: Scene, text: string, tex?: DynamicTexture): DynamicTexture {
+  const t = tex ?? new DynamicTexture('plate', { width: 256, height: 64 }, scene, true);
+  const c = t.getContext() as unknown as CanvasRenderingContext2D;
+  c.fillStyle = '#f8f8f2';
+  c.fillRect(0, 0, 256, 64);
+  c.fillStyle = '#1d3557';
+  c.fillRect(0, 0, 34, 64);
+  c.fillStyle = '#ffd23f';
+  c.font = '800 20px sans-serif';
+  c.textAlign = 'center';
+  c.fillText('★', 17, 38);
+  c.strokeStyle = '#1d3557';
+  c.lineWidth = 5;
+  c.strokeRect(2, 2, 252, 60);
+  c.fillStyle = '#16213a';
+  c.font = '900 40px "Trebuchet MS", Arial, sans-serif';
+  c.textBaseline = 'middle';
+  c.fillText(text, 145, 34);
+  t.update();
+  return t;
+}
+
+function neonTexture(scene: Scene, color: string, tex?: DynamicTexture): DynamicTexture {
+  const t = tex ?? new DynamicTexture('neon', { width: 128, height: 256 }, scene, true);
+  const c = t.getContext() as unknown as CanvasRenderingContext2D;
+  c.clearRect(0, 0, 128, 256);
+  const g = c.createRadialGradient(64, 128, 20, 64, 128, 126);
+  g.addColorStop(0, color + '00');
+  g.addColorStop(0.55, color + 'cc');
+  g.addColorStop(1, color + '00');
+  c.save();
+  c.translate(64, 128);
+  c.scale(1, 2);
+  c.translate(-64, -64);
+  const g2 = c.createRadialGradient(64, 64, 14, 64, 64, 64);
+  g2.addColorStop(0, color + '00');
+  g2.addColorStop(0.5, color + 'dd');
+  g2.addColorStop(1, color + '00');
+  c.fillStyle = g2;
+  c.fillRect(0, 0, 128, 128);
+  c.restore();
+  void g;
+  t.hasAlpha = true;
+  t.update();
+  return t;
+}
+
+/** Model jezdnego auta: osobna siatka nadwozia + 4 koła (przebudowywane po tuningu). */
+export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string, plate = 'KUBA'): CarModel {
   const root = new TransformNode(name, scene);
   const tilt = new TransformNode(name + '_tilt', scene);
   tilt.parent = root;
-  const g = new Geo(),
-    gl = new Geo();
-  carBodyGeo(g, gl, s);
-  const m = g.toMesh(name + '_body', scene, mats.flat, { receive: true });
-  const mg = gl.toMesh(name + '_glow', scene, mats.glow, { receive: false });
-  for (const mm of [m, mg]) {
-    if (!mm) continue;
-    mm.unfreezeWorldMatrix();
-    mm.parent = tilt;
-    mm.doNotSyncBoundingInfo = false;
-  }
   const wheels: CarModel['wheels'] = [];
-  const wg = new Geo();
-  wheelGeo(wg);
-  const proto = wg.toMesh(name + '_wheel', scene, mats.flat)!;
-  proto.unfreezeWorldMatrix();
-  proto.doNotSyncBoundingInfo = false;
-  wheelPositions(s).forEach((wp, i) => {
+  const wp = wheelPositions(s);
+  wp.forEach((p, i) => {
     const pivot = new TransformNode(`${name}_wp${i}`, scene);
     pivot.parent = root;
-    pivot.position.set(wp.x, WHEEL_R, wp.z);
+    pivot.position.set(p.x, WHEEL_R, p.z);
     const spin = new TransformNode(`${name}_ws${i}`, scene);
     spin.parent = pivot;
-    const mesh: Mesh = i === 0 ? proto : proto.clone(`${name}_wheel${i}`);
-    mesh.parent = spin;
     wheels.push({ pivot, spin, front: i < 2 });
   });
-  return { root, tilt, wheels };
+  const smokeAnchor = new Mesh(name + '_smoke', scene);
+  smokeAnchor.parent = tilt;
+  smokeAnchor.position.set(0, TOP[s.style].body + 0.1, s.length * 0.28);
+  smokeAnchor.isPickable = false;
+
+  let bodyMesh: Mesh | null = null;
+  let glowMesh: Mesh | null = null;
+  const wheelMeshes: Mesh[] = [];
+  let plateMat: StandardMaterial | null = null;
+  const plateMeshes: Mesh[] = [];
+  let neonMesh: Mesh | null = null;
+  let neonMat: StandardMaterial | null = null;
+  let lastKey = '';
+  let lastRims = -1;
+
+  const model: CarModel = {
+    root,
+    tilt,
+    wheels,
+    smokeAnchor,
+    onRebuild: null,
+    meshes: () => [bodyMesh, glowMesh, ...wheelMeshes].filter((m): m is Mesh => !!m),
+    apply(look: CarLook) {
+      const mods = look.mods;
+      const hp = look.hp ?? 100;
+      const tier = damageTier(hp);
+      const key = JSON.stringify([mods, tier, hp < 45, hp < 65, hp < 40, hp < 30]);
+      const spec: CarSpec = { ...s, body: mods?.paint ?? s.body };
+      if (key !== lastKey) {
+        lastKey = key;
+        bodyMesh?.dispose();
+        glowMesh?.dispose();
+        const g = new Geo(),
+          gl = new Geo();
+        carBodyGeo(g, gl, spec, { mods, hp });
+        const finish = mods?.finish ?? 'gloss';
+        const mat = finish === 'metal' ? mats.carMetal : finish === 'matte' ? mats.carMatte : mats.carGloss;
+        bodyMesh = g.toMesh(name + '_body', scene, mat, { receive: true });
+        glowMesh = gl.toMesh(name + '_glow', scene, mats.glow, { receive: false });
+        for (const mm of [bodyMesh, glowMesh]) {
+          if (!mm) continue;
+          mm.unfreezeWorldMatrix();
+          mm.parent = tilt;
+          mm.doNotSyncBoundingInfo = false;
+        }
+        if (bodyMesh) model.onRebuild?.(bodyMesh);
+      }
+      const rims = mods?.rims ?? 0;
+      if (rims !== lastRims) {
+        lastRims = rims;
+        wheelMeshes.forEach((w) => w.dispose());
+        wheelMeshes.length = 0;
+        const wg = new Geo();
+        wheelGeo(wg, rims);
+        const proto = wg.toMesh(name + '_wheel', scene, mats.flat)!;
+        proto.unfreezeWorldMatrix();
+        proto.doNotSyncBoundingInfo = false;
+        wheels.forEach((w, i) => {
+          const mesh: Mesh = i === 0 ? proto : proto.clone(`${name}_wheel${i}`);
+          mesh.parent = w.spin;
+          wheelMeshes.push(mesh);
+        });
+      }
+      // tablice
+      const text = mods?.plate || plate;
+      if (!plateMat) {
+        plateMat = new StandardMaterial(name + '_plate', scene);
+        plateMat.disableLighting = true;
+        plateMat.diffuseTexture = plateTexture(scene, text);
+        plateMat.emissiveColor = new Color3(1, 1, 1);
+        plateMat.backFaceCulling = false;
+        for (const front of [true, false]) {
+          const pm = MeshBuilder.CreatePlane(name + (front ? '_pf' : '_pr'), { width: 0.5, height: 0.125 }, scene);
+          pm.material = plateMat;
+          pm.parent = tilt;
+          pm.position.set(0, 0.34, front ? s.length / 2 + 0.045 : -s.length / 2 - 0.045);
+          pm.rotation.y = front ? 0 : Math.PI;
+          pm.isPickable = false;
+          plateMeshes.push(pm);
+        }
+      } else plateTexture(scene, text, plateMat.diffuseTexture as DynamicTexture);
+      // neon
+      const neon = NEONS.find((n) => n.id === mods?.neon);
+      if (neon?.id) {
+        if (!neonMesh) {
+          neonMesh = MeshBuilder.CreateGround(name + '_neon', { width: s.width + 1.6, height: s.length + 1.6 }, scene);
+          neonMat = new StandardMaterial(name + '_neonm', scene);
+          neonMat.disableLighting = true;
+          neonMat.emissiveColor = new Color3(1, 1, 1);
+          neonMat.backFaceCulling = false;
+          neonMat.useAlphaFromDiffuseTexture = true;
+          neonMat.alphaMode = 1; // ADD
+          neonMat.fogEnabled = true;
+          neonMat.zOffset = -2;
+          neonMesh.material = neonMat;
+          neonMesh.parent = root;
+          neonMesh.position.y = 0.035;
+          neonMesh.isPickable = false;
+          neonMesh.rotation.y = 0;
+        }
+        const tex = neonTexture(scene, neon.color, (neonMat!.diffuseTexture as DynamicTexture) ?? undefined);
+        neonMat!.diffuseTexture = tex;
+        neonMesh.setEnabled(true);
+      } else neonMesh?.setEnabled(false);
+    },
+  };
+  model.apply({});
+  return model;
 }

@@ -12,6 +12,11 @@ export class Hud {
   private promptEl = this.$('prompt');
   private toasts = this.$('toasts');
   private floaters = this.$('floaters');
+  private carHp = this.$('carHp');
+  private carHpBar = this.carHp.querySelector('i') as HTMLElement;
+  private carHpTxt = this.carHp.querySelector('b') as HTMLElement;
+  private carHpLabel = this.carHp.querySelector('small') as HTMLElement;
+  private lastHp = '';
   private shown = 0;
   private lastPrompt = '';
   private lastObj = '';
@@ -46,6 +51,29 @@ export class Hud {
     this.speedVal.textContent = String(Math.round(kmh));
     this.speedBar.style.width = `${Math.min(100, ratio * 100)}%`;
     this.speedMode.textContent = inCar ? '🚗' : '🚶';
+  }
+
+  /** wskaźnik sprawności auta obok prędkościomierza (null = pieszo) */
+  setCarHp(hp: number | null, label = '', color = '#2bb673'): void {
+    const key = hp === null ? '' : `${hp}|${label}`;
+    if (key === this.lastHp) return;
+    this.lastHp = key;
+    this.carHp.classList.toggle('hidden', hp === null);
+    if (hp === null) return;
+    this.carHpBar.style.width = `${hp}%`;
+    this.carHpBar.style.background = color;
+    this.carHpTxt.textContent = `${hp}%`;
+    this.carHpLabel.textContent = label;
+    this.carHp.classList.toggle('low', hp <= 25);
+  }
+
+  floatText(text: string, color = '#e63946'): void {
+    const f = document.createElement('div');
+    f.className = 'fl hit';
+    f.style.color = color;
+    f.textContent = text;
+    this.floaters.appendChild(f);
+    setTimeout(() => f.remove(), 1400);
   }
 
   setObjective(t: string): void {

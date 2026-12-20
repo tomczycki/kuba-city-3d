@@ -26,6 +26,7 @@
         <div class="menu-buttons">
           <button id="btnContinue" class="btn green">▶ Kontynuuj</button>
           <button id="btnNew" class="btn orange">★ Nowa gra</button>
+          <button id="btnSettings" class="btn blue">⚙️ Ustawienia</button>
         </div>
         <div class="controls-grid">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> poruszanie / jazda</div>
@@ -57,6 +58,7 @@
         <div id="speedBar"><i></i></div>
         <div id="speedMode">🚶</div>
       </div>
+      <div id="carHp" class="hidden"><span class="hp-ico">🔧</span><div class="hp-col"><div class="hp-bar"><i></i></div><small></small></div><b>100%</b></div>
       <div id="minimapWrap"><canvas id="minimap" width="240" height="240"></canvas><div class="mm-n">N</div></div>
       <div id="gps" class="hidden">
         <div id="gpsArrow"><svg viewBox="0 0 48 48"><path d="M24 4 L42 26 H30 V44 H18 V26 H6 Z" /></svg></div>
@@ -100,6 +102,14 @@
       <div class="card dialog-card" id="dialogCard"></div>
     </div>
 
+    <!-- ===== USTAWIENIA ===== -->
+    <div id="settings" class="overlay hidden">
+      <div class="card settings-card">
+        <div class="map-head"><h2>⚙️ Ustawienia</h2><button id="settingsClose" class="btn small">Zamknij</button></div>
+        <div id="settingsBody"></div>
+      </div>
+    </div>
+
     <!-- ===== PAUZA / POMOC ===== -->
     <div id="pause" class="overlay hidden">
       <div class="card">
@@ -107,8 +117,7 @@
         <div class="menu-buttons vertical">
           <button id="pResume" class="btn green">▶ Wróć do gry</button>
           <button id="pSave" class="btn blue">💾 Zapisz grę</button>
-          <button id="pGpsLights" class="btn blue">💡 Światła trasy GPS: wł.</button>
-          <button id="pGpsVoice" class="btn blue">🗣️ Głos GPS: wył.</button>
+          <button id="pSettings" class="btn blue">⚙️ Ustawienia (trudność, głos, GPS)</button>
           <button id="pNew" class="btn red">🗑 Nowa gra (usuwa postępy)</button>
         </div>
         <div class="controls-grid">

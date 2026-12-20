@@ -1,82 +1,219 @@
-/** Słownictwo do misji językowych. Aby dodać słówka – dopisz wiersze. */
+/**
+ * Słownictwo do misji językowych. Aby dodać słówka – dopisz wiersze do tabeli RAW.
+ * Format wiersza:  emoji | polski | angielski | hiszpański | kategoria | rodzaj hiszp. (m/f/-) | poziom (0–3)
+ * Poziom = najniższy poziom trudności, na którym słówko się pojawia (0 łatwy … 3 mistrz).
+ */
+export type WordCat = 'animals' | 'food' | 'colors' | 'things' | 'nature' | 'family' | 'numbers' | 'body' | 'clothes' | 'places' | 'school' | 'weather' | 'verbs' | 'jobs';
+
 export interface Word {
   emoji: string;
   pl: string;
   en: string;
   es: string;
-  cat: 'animals' | 'food' | 'colors' | 'things' | 'nature' | 'family' | 'numbers';
+  cat: WordCat;
+  /** rodzaj słowa hiszpańskiego: m, f lub '' (brak rodzajnika) */
+  g: 'm' | 'f' | '';
+  /** najniższy poziom trudności (0–3) */
+  tier: number;
 }
 
-export const VOCAB: Word[] = [
-  { emoji: '🐶', pl: 'pies', en: 'dog', es: 'perro', cat: 'animals' },
-  { emoji: '🐱', pl: 'kot', en: 'cat', es: 'gato', cat: 'animals' },
-  { emoji: '🐴', pl: 'koń', en: 'horse', es: 'caballo', cat: 'animals' },
-  { emoji: '🐟', pl: 'ryba', en: 'fish', es: 'pez', cat: 'animals' },
-  { emoji: '🐦', pl: 'ptak', en: 'bird', es: 'pájaro', cat: 'animals' },
-  { emoji: '🐰', pl: 'królik', en: 'rabbit', es: 'conejo', cat: 'animals' },
-  { emoji: '🐮', pl: 'krowa', en: 'cow', es: 'vaca', cat: 'animals' },
-  { emoji: '🐘', pl: 'słoń', en: 'elephant', es: 'elefante', cat: 'animals' },
-  { emoji: '🐵', pl: 'małpa', en: 'monkey', es: 'mono', cat: 'animals' },
-  { emoji: '🦁', pl: 'lew', en: 'lion', es: 'león', cat: 'animals' },
-  { emoji: '🍎', pl: 'jabłko', en: 'apple', es: 'manzana', cat: 'food' },
-  { emoji: '🍌', pl: 'banan', en: 'banana', es: 'plátano', cat: 'food' },
-  { emoji: '🍞', pl: 'chleb', en: 'bread', es: 'pan', cat: 'food' },
-  { emoji: '🥛', pl: 'mleko', en: 'milk', es: 'leche', cat: 'food' },
-  { emoji: '🧀', pl: 'ser', en: 'cheese', es: 'queso', cat: 'food' },
-  { emoji: '🍕', pl: 'pizza', en: 'pizza', es: 'pizza', cat: 'food' },
-  { emoji: '🍦', pl: 'lody', en: 'ice cream', es: 'helado', cat: 'food' },
-  { emoji: '🍓', pl: 'truskawka', en: 'strawberry', es: 'fresa', cat: 'food' },
-  { emoji: '🥕', pl: 'marchewka', en: 'carrot', es: 'zanahoria', cat: 'food' },
-  { emoji: '💧', pl: 'woda', en: 'water', es: 'agua', cat: 'food' },
-  { emoji: '🏠', pl: 'dom', en: 'house', es: 'casa', cat: 'things' },
-  { emoji: '🚗', pl: 'samochód', en: 'car', es: 'coche', cat: 'things' },
-  { emoji: '📖', pl: 'książka', en: 'book', es: 'libro', cat: 'things' },
-  { emoji: '⚽', pl: 'piłka', en: 'ball', es: 'pelota', cat: 'things' },
-  { emoji: '🚲', pl: 'rower', en: 'bike', es: 'bicicleta', cat: 'things' },
-  { emoji: '🌳', pl: 'drzewo', en: 'tree', es: 'árbol', cat: 'nature' },
-  { emoji: '☀️', pl: 'słońce', en: 'sun', es: 'sol', cat: 'nature' },
-  { emoji: '🌙', pl: 'księżyc', en: 'moon', es: 'luna', cat: 'nature' },
-  { emoji: '⭐', pl: 'gwiazda', en: 'star', es: 'estrella', cat: 'nature' },
-  { emoji: '🌸', pl: 'kwiat', en: 'flower', es: 'flor', cat: 'nature' },
-  { emoji: '🔴', pl: 'czerwony', en: 'red', es: 'rojo', cat: 'colors' },
-  { emoji: '🔵', pl: 'niebieski', en: 'blue', es: 'azul', cat: 'colors' },
-  { emoji: '🟢', pl: 'zielony', en: 'green', es: 'verde', cat: 'colors' },
-  { emoji: '🟡', pl: 'żółty', en: 'yellow', es: 'amarillo', cat: 'colors' },
-  { emoji: '⚫', pl: 'czarny', en: 'black', es: 'negro', cat: 'colors' },
-  { emoji: '⚪', pl: 'biały', en: 'white', es: 'blanco', cat: 'colors' },
-  { emoji: '🟠', pl: 'pomarańczowy', en: 'orange', es: 'naranja', cat: 'colors' },
-  { emoji: '1️⃣', pl: 'jeden', en: 'one', es: 'uno', cat: 'numbers' },
-  { emoji: '2️⃣', pl: 'dwa', en: 'two', es: 'dos', cat: 'numbers' },
-  { emoji: '3️⃣', pl: 'trzy', en: 'three', es: 'tres', cat: 'numbers' },
-  { emoji: '4️⃣', pl: 'cztery', en: 'four', es: 'cuatro', cat: 'numbers' },
-  { emoji: '5️⃣', pl: 'pięć', en: 'five', es: 'cinco', cat: 'numbers' },
-  { emoji: '6️⃣', pl: 'sześć', en: 'six', es: 'seis', cat: 'numbers' },
-  { emoji: '7️⃣', pl: 'siedem', en: 'seven', es: 'siete', cat: 'numbers' },
-  { emoji: '8️⃣', pl: 'osiem', en: 'eight', es: 'ocho', cat: 'numbers' },
-  { emoji: '9️⃣', pl: 'dziewięć', en: 'nine', es: 'nueve', cat: 'numbers' },
-  { emoji: '🔟', pl: 'dziesięć', en: 'ten', es: 'diez', cat: 'numbers' },
-  { emoji: '👩', pl: 'mama', en: 'mother', es: 'madre', cat: 'family' },
-  { emoji: '👨', pl: 'tata', en: 'father', es: 'padre', cat: 'family' },
-  { emoji: '👧', pl: 'dziewczynka', en: 'girl', es: 'niña', cat: 'family' },
-  { emoji: '👦', pl: 'chłopiec', en: 'boy', es: 'niño', cat: 'family' },
-];
+const CATS: Record<string, WordCat> = { a: 'animals', f: 'food', c: 'colors', t: 'things', n: 'nature', m: 'family', '#': 'numbers', b: 'body', l: 'clothes', p: 'places', s: 'school', w: 'weather', v: 'verbs', j: 'jobs' };
 
-/** Krótkie zwroty (pytanie PL → poprawna odpowiedź + błędne). */
-export interface Phrase {
-  pl: string;
-  en: string;
-  es: string;
-  wrongEn: string[];
-  wrongEs: string[];
+const RAW = `
+🔴|czerwony|red|rojo|c|-|0
+🔵|niebieski|blue|azul|c|-|0
+🟢|zielony|green|verde|c|-|0
+🟡|żółty|yellow|amarillo|c|-|0
+⚫|czarny|black|negro|c|-|0
+⚪|biały|white|blanco|c|-|0
+🟠|pomarańczowy|orange|naranja|c|-|0
+🟣|fioletowy|purple|morado|c|-|0
+🟤|brązowy|brown|marrón|c|-|0
+🌸|różowy|pink|rosa|c|-|0
+🐶|pies|dog|perro|a|m|0
+🐱|kot|cat|gato|a|m|0
+🐴|koń|horse|caballo|a|m|0
+🐟|ryba|fish|pez|a|m|0
+🐦|ptak|bird|pájaro|a|m|0
+🐰|królik|rabbit|conejo|a|m|0
+🐮|krowa|cow|vaca|a|f|0
+🐷|świnia|pig|cerdo|a|m|0
+🐑|owca|sheep|oveja|a|f|0
+🦆|kaczka|duck|pato|a|m|0
+🐸|żaba|frog|rana|a|f|0
+🐭|mysz|mouse|ratón|a|m|0
+🦁|lew|lion|león|a|m|0
+🐵|małpa|monkey|mono|a|m|0
+🐘|słoń|elephant|elefante|a|m|1
+🐻|niedźwiedź|bear|oso|a|m|1
+🐯|tygrys|tiger|tigre|a|m|1
+🦒|żyrafa|giraffe|jirafa|a|f|1
+🐢|żółw|turtle|tortuga|a|f|1
+🦋|motyl|butterfly|mariposa|a|f|1
+🐝|pszczoła|bee|abeja|a|f|1
+🐧|pingwin|penguin|pingüino|a|m|1
+🦓|zebra|zebra|cebra|a|f|2
+🐬|delfin|dolphin|delfín|a|m|2
+🦉|sowa|owl|búho|a|m|2
+🐍|wąż|snake|serpiente|a|f|2
+1️⃣|jeden|one|uno|#|-|0
+2️⃣|dwa|two|dos|#|-|0
+3️⃣|trzy|three|tres|#|-|0
+4️⃣|cztery|four|cuatro|#|-|0
+5️⃣|pięć|five|cinco|#|-|0
+6️⃣|sześć|six|seis|#|-|0
+7️⃣|siedem|seven|siete|#|-|0
+8️⃣|osiem|eight|ocho|#|-|0
+9️⃣|dziewięć|nine|nueve|#|-|0
+🔟|dziesięć|ten|diez|#|-|0
+🏠|dom|house|casa|t|f|0
+🚗|samochód|car|coche|t|m|0
+📖|książka|book|libro|t|m|0
+⚽|piłka|ball|pelota|t|f|0
+🚲|rower|bike|bicicleta|t|f|0
+🪑|krzesło|chair|silla|t|f|0
+🛏️|łóżko|bed|cama|t|f|0
+🚪|drzwi|door|puerta|t|f|0
+🔑|klucz|key|llave|t|f|0
+📱|telefon|phone|teléfono|t|m|0
+⏰|zegar|clock|reloj|t|m|0
+☂️|parasol|umbrella|paraguas|t|m|0
+🎩|kapelusz|hat|sombrero|t|m|0
+🧸|miś|teddy bear|osito|t|m|1
+🎈|balon|balloon|globo|t|m|1
+✏️|ołówek|pencil|lápiz|s|m|1
+🎒|plecak|backpack|mochila|s|f|1
+✂️|nożyczki|scissors|tijeras|s|f|1
+🖊️|długopis|pen|bolígrafo|s|m|1
+📝|zeszyt|notebook|cuaderno|s|m|1
+🏫|szkoła|school|escuela|p|f|1
+🍎|jabłko|apple|manzana|f|f|1
+🍌|banan|banana|plátano|f|m|1
+🍞|chleb|bread|pan|f|m|1
+🥛|mleko|milk|leche|f|f|1
+🧀|ser|cheese|queso|f|m|1
+🍕|pizza|pizza|pizza|f|f|1
+🍦|lody|ice cream|helado|f|m|1
+🍓|truskawka|strawberry|fresa|f|f|1
+🥕|marchewka|carrot|zanahoria|f|f|1
+💧|woda|water|agua|f|f|1
+🍇|winogrona|grapes|uvas|f|f|1
+🍉|arbuz|watermelon|sandía|f|f|1
+🍪|ciastko|cookie|galleta|f|f|1
+🥚|jajko|egg|huevo|f|m|1
+🍚|ryż|rice|arroz|f|m|1
+🍫|czekolada|chocolate|chocolate|f|m|1
+🍅|pomidor|tomato|tomate|f|m|1
+🧃|sok|juice|zumo|f|m|1
+🍗|kurczak|chicken|pollo|f|m|2
+🥪|kanapka|sandwich|bocadillo|f|m|2
+🍰|ciasto|cake|pastel|f|m|2
+👩|mama|mother|madre|m|f|1
+👨|tata|father|padre|m|m|1
+👧|dziewczynka|girl|niña|m|f|1
+👦|chłopiec|boy|niño|m|m|1
+👵|babcia|grandmother|abuela|m|f|1
+👴|dziadek|grandfather|abuelo|m|m|1
+👶|dziecko|baby|bebé|m|m|1
+👫|przyjaciel|friend|amigo|m|m|1
+🌳|drzewo|tree|árbol|n|m|1
+☀️|słońce|sun|sol|n|m|1
+🌙|księżyc|moon|luna|n|f|1
+⭐|gwiazda|star|estrella|n|f|1
+🌷|kwiat|flower|flor|n|f|1
+🌊|morze|sea|mar|n|m|1
+⛰️|góra|mountain|montaña|n|f|1
+🏖️|plaża|beach|playa|n|f|1
+🌧️|deszcz|rain|lluvia|w|f|2
+❄️|śnieg|snow|nieve|w|f|2
+💨|wiatr|wind|viento|w|m|2
+☁️|chmura|cloud|nube|w|f|2
+🌈|tęcza|rainbow|arcoíris|w|m|2
+👁️|oko|eye|ojo|b|m|1
+👃|nos|nose|nariz|b|f|1
+👄|usta|mouth|boca|b|f|1
+👂|ucho|ear|oreja|b|f|1
+✋|ręka|hand|mano|b|f|1
+🦶|stopa|foot|pie|b|m|1
+🦷|ząb|tooth|diente|b|m|2
+💪|ramię|arm|brazo|b|m|2
+👕|koszulka|T-shirt|camiseta|l|f|2
+👖|spodnie|trousers|pantalones|l|m|2
+👟|but|shoe|zapato|l|m|2
+🧦|skarpetka|sock|calcetín|l|m|2
+🧢|czapka|cap|gorra|l|f|2
+🧥|kurtka|jacket|chaqueta|l|f|2
+👗|sukienka|dress|vestido|l|m|2
+🧤|rękawiczka|glove|guante|l|m|2
+🏥|szpital|hospital|hospital|p|m|2
+📚|biblioteka|library|biblioteca|p|f|2
+🏪|sklep|shop|tienda|p|f|2
+🏞️|park|park|parque|p|m|2
+🚉|dworzec|station|estación|p|f|2
+🏨|hotel|hotel|hotel|p|m|2
+🎬|kino|cinema|cine|p|m|2
+⛽|stacja benzynowa|petrol station|gasolinera|p|f|2
+☕|kawiarnia|café|cafetería|p|f|2
+🏃|biegać|run|correr|v|-|2
+🍽️|jeść|eat|comer|v|-|2
+😴|spać|sleep|dormir|v|-|2
+🏊|pływać|swim|nadar|v|-|2
+🎤|śpiewać|sing|cantar|v|-|2
+💃|tańczyć|dance|bailar|v|-|2
+🎮|grać|play|jugar|v|-|2
+🥤|pić|drink|beber|v|-|2
+🤸|skakać|jump|saltar|v|-|2
+📃|czytać|read|leer|v|-|2
+🧑‍⚕️|lekarz|doctor|médico|j|m|3
+🧑‍🏫|nauczyciel|teacher|profesor|j|m|3
+🧑‍🚒|strażak|firefighter|bombero|j|m|3
+🧑‍🍳|kucharz|cook|cocinero|j|m|3
+🧑‍✈️|pilot|pilot|piloto|j|m|3
+🧑‍🌾|rolnik|farmer|granjero|j|m|3
+🧑‍🔧|mechanik|mechanic|mecánico|j|m|3
+👮|policjant|police officer|policía|j|m|3
+🎨|malarz|painter|pintor|j|m|3
+🧁|piekarz|baker|panadero|j|m|3
+`;
+
+export const VOCAB: Word[] = RAW.trim()
+  .split('\n')
+  .map((line) => {
+    const [emoji, pl, en, es, c, g, tier] = line.split('|');
+    return { emoji, pl, en, es, cat: CATS[c], g: g === '-' ? '' : (g as 'm' | 'f'), tier: Number(tier) };
+  });
+
+/** słówka dostępne na danym poziomie (0–3) */
+export const vocabFor = (level: number): Word[] => VOCAB.filter((w) => w.tier <= level);
+
+const article = (en: string): string => (/^[aeiou]/i.test(en) ? 'an' : 'a');
+
+/** proste zdanie z użyciem słówka (do odsłuchu w kontekście) */
+export function sentenceFor(w: Word, lang: 'en' | 'es'): string {
+  if (lang === 'en') {
+    switch (w.cat) {
+      case 'colors':
+        return `The car is ${w.en}.`;
+      case 'numbers':
+        return `The number is ${w.en}.`;
+      case 'verbs':
+        return `I like to ${w.en}.`;
+      case 'jobs':
+        return `I want to be ${article(w.en)} ${w.en}.`;
+      default:
+        return `Look at the ${w.en}!`;
+    }
+  }
+  switch (w.cat) {
+    case 'colors':
+      return `El coche es ${w.es}.`;
+    case 'numbers':
+      return `Es el número ${w.es}.`;
+    case 'verbs':
+      return `Me gusta ${w.es}.`;
+    case 'jobs':
+      return `Quiero ser ${w.es}.`;
+    default:
+      return `Veo ${w.g === 'f' ? 'la' : 'el'} ${w.es}.`;
+  }
 }
-
-export const PHRASES: Phrase[] = [
-  { pl: 'Cześć!', en: 'Hello!', es: '¡Hola!', wrongEn: ['Goodbye!', 'Thanks!'], wrongEs: ['¡Adiós!', '¡Gracias!'] },
-  { pl: 'Do widzenia!', en: 'Goodbye!', es: '¡Adiós!', wrongEn: ['Hello!', 'Please!'], wrongEs: ['¡Hola!', '¡Por favor!'] },
-  { pl: 'Dziękuję!', en: 'Thank you!', es: '¡Gracias!', wrongEn: ['Sorry!', 'Hello!'], wrongEs: ['¡Hola!', '¡Adiós!'] },
-  { pl: 'Proszę.', en: 'Please.', es: 'Por favor.', wrongEn: ['Thank you!', 'Goodbye!'], wrongEs: ['¡Gracias!', '¡Hola!'] },
-  { pl: 'Dzień dobry!', en: 'Good morning!', es: '¡Buenos días!', wrongEn: ['Good night!', 'Good bye!'], wrongEs: ['¡Buenas noches!', '¡Adiós!'] },
-  { pl: 'Dobranoc!', en: 'Good night!', es: '¡Buenas noches!', wrongEn: ['Good morning!', 'Hello!'], wrongEs: ['¡Buenos días!', '¡Hola!'] },
-  { pl: 'Jak masz na imię?', en: 'What is your name?', es: '¿Cómo te llamas?', wrongEn: ['How are you?', 'Where are you?'], wrongEs: ['¿Cómo estás?', '¿Dónde estás?'] },
-  { pl: 'Jak się masz?', en: 'How are you?', es: '¿Cómo estás?', wrongEn: ['What is your name?', 'How old are you?'], wrongEs: ['¿Cómo te llamas?', '¿Cuántos años tienes?'] },
-];

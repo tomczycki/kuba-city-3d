@@ -28,7 +28,7 @@ export class Sky {
     this.sun = new DirectionalLight('sun', this.sunDir, scene);
     this.sun.intensity = 0.8;
     this.sun.diffuse = Color3.FromHexString('#fff3d6');
-    this.sun.specular = new Color3(0, 0, 0);
+    this.sun.specular = new Color3(0.8, 0.8, 0.8);
     this.sun.autoUpdateExtends = false;
     this.sun.orthoLeft = -90;
     this.sun.orthoRight = 90;

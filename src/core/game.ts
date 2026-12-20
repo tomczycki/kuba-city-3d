@@ -1,5 +1,7 @@
-import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3 } from '@babylonjs/core';
+import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3, type Mesh } from '@babylonjs/core';
 import { CARS, getCar } from '../config/cars';
+import { defaultMods } from '../config/tuning';
+import type { ImpactResult } from '../entities/carDamage';
 import { MISSIONS, type MissionDef } from '../config/missions';
 import { getLevel } from '../config/difficulty';
 import { Navigation, type NavTarget } from '../nav/navigation';
@@ -20,6 +22,8 @@ import { Effects } from '../world/effects';
 import { MissionNpcs } from '../world/npcs';
 import { Sky } from '../world/sky';
 import { AudioManager } from './audio';
+import { Speech } from './speech';
+import { SettingsUI } from '../ui/settings';
 import { Emitter, type GameEvents } from './events';
 import { Input } from './input';
 import { SaveSystem } from './save';
@@ -50,6 +54,8 @@ export class Game {
   events = new Emitter<GameEvents>();
   missions = new MissionManager(this.save, this.events);
   dialog!: DialogUI;
+  speech!: Speech;
+  settings!: SettingsUI;
   map!: MapRenderer;
   nav!: Navigation;
 
@@ -70,7 +76,7 @@ export class Game {
   private arriveTimer = 0;
 
   get uiOpen(): boolean {
-    return this.dialog.open || this.mapOpen || this.paused;
+    return this.dialog.open || this.mapOpen || this.paused || this.settings.open;
   }
 
   // ------------------------------------------------------------------ INIT
@@ -110,17 +116,29 @@ export class Game {
     this.setupPlayer();
     this.rig = new CameraRig(this.scene, this.phys);
     this.npcs = new MissionNpcs(this.scene, this.mats, this.city);
-    for (const c of this.cars) this.sky.shadows.addShadowCaster(c.model.tilt.getChildMeshes()[0]);
     this.sky.shadows.addShadowCaster(this.player.model.body.getChildMeshes()[0]);
 
     await setLoad(85, 'Interfejs…');
     this.setupPipeline();
-    this.dialog = new DialogUI(this.audio, this.missions);
+    this.speech = new Speech(this.save, {
+      duck: (on) => this.audio.duck(on),
+      toast: (t, k) => this.hud.toast(t, k),
+      soundOn: () => this.audio.sound,
+    });
+    this.dialog = new DialogUI(this.audio, this.missions, this.speech);
+    this.settings = new SettingsUI(this.save, this.speech, this.audio, {
+      onGraphics: (q) => this.applyGraphics(q),
+      onGps: () => {
+        this.nav.lightsOn = this.save.data.settings.gpsLights;
+        this.nav.voiceOn = this.save.data.settings.gpsVoice;
+      },
+      onChange: () => this.syncButtons(),
+    });
     this.map = new MapRenderer(this.city.map);
     this.nav = new Navigation(this.scene);
     this.nav.lightsOn = this.save.data.settings.gpsLights;
     this.nav.voiceOn = this.save.data.settings.gpsVoice;
-    this.nav.onSay = (t) => this.audio.speak(t, 'pl-PL');
+    this.nav.onSay = (t) => this.speech.speak(t, 'pl');
     this.nav.onArrive = (t) => this.onArrive(t);
     this.buildMarkers();
     this.bindUi();
@@ -150,8 +168,26 @@ export class Game {
     });
   }
 
+  applyGraphics(q: 'low' | 'medium' | 'high'): void {
+    this.save.data.settings.graphics = q;
+    const dpr = Math.min(window.devicePixelRatio || 1, q === 'high' ? 1.75 : q === 'medium' ? 1.25 : 1);
+    this.engine.setHardwareScalingLevel(1 / dpr);
+    const p = this.pipe;
+    if (p) {
+      p.bloomEnabled = q !== 'low';
+      p.fxaaEnabled = q !== 'low' || dpr > 1;
+    }
+    const sm = this.sky.shadows.getShadowMap();
+    if (sm) sm.refreshRate = q === 'low' ? 3 : 1;
+    this.sky.sun.shadowEnabled = this.save.data.settings.shadows && q !== 'low';
+    this.save.markDirty();
+  }
+
+  private pipe: DefaultRenderingPipeline | null = null;
+
   private setupPipeline(): void {
     const p = new DefaultRenderingPipeline('pipe', true, this.scene, [this.rig.camera]);
+    this.pipe = p;
     p.fxaaEnabled = true;
     p.bloomEnabled = true;
     p.bloomThreshold = 0.88;
@@ -167,13 +203,24 @@ export class Game {
     void Color3;
   }
 
+  /** (ponownie) rejestruje siatkę nadwozia jako rzucającą cień; usuwa zniszczone */
+  private registerCaster(m: Mesh): void {
+    const sm = this.sky.shadows.getShadowMap();
+    if (sm?.renderList) sm.renderList = sm.renderList.filter((x) => !x.isDisposed());
+    this.sky.shadows.addShadowCaster(m);
+  }
+
   private setupCars(): void {
     const g = this.city.anchor('garage');
     if (g) this.garagePos = { x: g.door.x, z: g.door.z, rot: g.rot };
     CARS.forEach((def, i) => {
       const slot = g?.slots[i] ?? { x: -20 + i * 6, z: -110, rot: 0 };
       const sv = this.save.data.carPos[def.id];
-      const car = new Car(def, this.scene, this.mats, this.phys, sv?.x ?? slot.x, sv?.z ?? slot.z, sv?.yaw ?? slot.rot);
+      const st = (this.save.data.carState[def.id] ??= { hp: 100, mods: defaultMods(def.body, def.plate) });
+      const car = new Car(def, this.scene, this.mats, this.phys, sv?.x ?? slot.x, sv?.z ?? slot.z, sv?.yaw ?? slot.rot, st);
+      car.onChange = () => this.save.markDirty();
+      car.onBody = (m) => this.registerCaster(m);
+      for (const m of car.model.meshes()) this.registerCaster(m);
       car.setLocked(!this.save.data.unlockedCars.includes(def.id));
       this.cars.push(car);
     });
@@ -225,9 +272,13 @@ export class Game {
     this.rig.snap(this.inCar?.x ?? this.player.x, this.inCar?.z ?? this.player.z, this.inCar?.yaw ?? this.player.yaw);
     ($('game') as HTMLCanvasElement).focus();
     this.syncButtons();
+    this.applyGraphics(this.save.data.settings.graphics);
   }
 
   private syncButtons(): void {
+    this.audio.sound = this.save.data.settings.sound;
+    this.audio.music = this.save.data.settings.music;
+    this.audio.apply();
     $('bSound').classList.toggle('off', !this.audio.sound);
     $('bMusic').classList.toggle('off', !this.audio.music || !this.audio.sound);
   }
@@ -263,23 +314,14 @@ export class Game {
     };
     for (const id of ['bMap', 'bSound', 'bMusic', 'bHelp']) $(id).addEventListener('click', () => ($('game') as HTMLCanvasElement).focus());
     this.dialog.onClose = () => ($('game') as HTMLCanvasElement).focus();
-    const syncGps = () => {
-      const st = this.save.data.settings;
-      $('pGpsLights').textContent = `💡 Światła trasy GPS: ${st.gpsLights ? 'wł.' : 'wył.'}`;
-      $('pGpsVoice').textContent = `🗣️ Głos GPS: ${st.gpsVoice ? 'wł.' : 'wył.'}`;
+    $('pSettings').onclick = () => {
+      $('pause').classList.add('hidden');
+      this.settings.toggle(true);
     };
-    syncGps();
-    $('pGpsLights').onclick = () => {
-      const st = this.save.data.settings;
-      st.gpsLights = this.nav.lightsOn = !st.gpsLights;
-      syncGps();
-      this.save.markDirty();
-    };
-    $('pGpsVoice').onclick = () => {
-      const st = this.save.data.settings;
-      st.gpsVoice = this.nav.voiceOn = !st.gpsVoice;
-      syncGps();
-      this.save.markDirty();
+    $('btnSettings').onclick = () => this.settings.toggle(true);
+    this.settings.onClose = () => {
+      if (this.paused) $('pause').classList.remove('hidden');
+      ($('game') as HTMLCanvasElement).focus();
     };
     // --- mapa interaktywna i GPS
     this.map.onPick = (p) => this.onMapPick(p);
@@ -380,7 +422,7 @@ export class Game {
     el.style.animation = '';
     this.arriveTimer = 3;
     $('gps').classList.add('hidden');
-    if (this.save.data.settings.gpsVoice) this.audio.speak('Dotarłeś do celu.', 'pl-PL');
+    if (this.save.data.settings.gpsVoice) this.speech.speak('Dotarłeś do celu.', 'pl');
     this.events.emit('toast', { text: `Jesteś na miejscu: ${t.label}`, kind: 'good' });
   }
 
@@ -569,7 +611,10 @@ export class Game {
   private frame(): void {
     const dt = Math.min(0.05, this.engine.getDeltaTime() / 1000 || 0.016);
     this.t += dt;
-    if (this.state === 'menu') this.menuCamera(dt);
+    if (this.state === 'menu') {
+      if (this.settings.open && this.input.wasPressed('escape')) this.settings.toggle(false);
+      this.menuCamera(dt);
+    }
     else if (this.state === 'play') this.update(dt);
     this.updateSceneBits(dt);
     this.scene.render();
@@ -601,10 +646,11 @@ export class Game {
     const inp = this.input;
     // --- klawisze
     if (inp.wasPressed('escape')) {
-      if (this.mapOpen) this.toggleMap(false);
+      if (this.settings.open) this.settings.toggle(false);
+      else if (this.mapOpen) this.toggleMap(false);
       else if (!this.dialog.open) this.setPaused(!this.paused);
     }
-    if (!this.paused && !this.dialog.open) {
+    if (!this.paused && !this.dialog.open && !this.settings.open) {
       if (inp.wasPressed('m')) this.toggleMap();
     }
     const ui = this.uiOpen;
@@ -652,9 +698,18 @@ export class Game {
     this.sky.follow(tx, tz, dt, this.t);
     this.updateGps(dt, tx, tz, car ? car.yaw : this.player.yaw, !!car);
 
+    // --- uszkodzenia
+    for (const c of this.cars) {
+      if (c.hit) {
+        const h = c.hit;
+        c.hit = null;
+        this.onCarHit(c, h);
+      }
+    }
+
     // --- audio / efekty jazdy
     if (car && !ui) {
-      this.audio.setEngine(true, Math.abs(car.speed) / car.def.maxSpeed, Math.abs(inp.axis(['s', 'arrowdown'], ['w', 'arrowup'])));
+      this.audio.setEngine(true, Math.abs(car.speed) / car.stats().maxSpeed, Math.abs(inp.axis(['s', 'arrowdown'], ['w', 'arrowup'])));
       this.audio.setSkid(car.drifting ? Math.min(1, Math.abs(car.latSpeed) / 6) : 0);
       if (car.lastImpact > 0) {
         this.audio.bump(car.lastImpact);
@@ -692,6 +747,23 @@ export class Game {
     this.save.tick(dt);
   }
 
+  private onCarHit(car: Car, h: ImpactResult): void {
+    const power = Math.min(1, h.dv / 14);
+    // punkt uderzenia: przed/za/obok auta
+    const off = { front: [0, car.def.length / 2], rear: [0, -car.def.length / 2], left: [-car.def.width / 2, 0], right: [car.def.width / 2, 0] }[h.zone];
+    const p = car.local(off[0], off[1]);
+    this.fx.crash(p.x, 0.7, p.z, power);
+    this.audio.crash(h.severity === 'scratch' ? 0.1 : power);
+    this.rig.bump(Math.min(1, 0.15 + power));
+    if (h.points > 0) {
+      this.hud.floatText(`-${h.points} 🔧`);
+      if (h.severity === 'strong') this.hud.toast(`Auć! Mocne uderzenie. Sprawność: ${car.hp}%`, 'bad');
+      else if (car.hp <= 25 && car.hp > 0) this.hud.toast('Auto jest mocno uszkodzone! Zjedź do warsztatu 🔧', 'bad');
+    }
+    if (car.hp === 0) this.hud.toast('Auto potrzebuje pomocy drogowej! Otwórz menu (Esc) i wezwij lawetę 🚚', 'bad');
+    this.save.markDirty();
+  }
+
   private persist(force: boolean): void {
     if (this.state !== 'play') return;
     const d = this.save.data;
@@ -705,9 +777,13 @@ export class Game {
 
   private updateHud(dt: number, car: Car | null, x: number, z: number, spd: number): void {
     const hud = this.hud;
-    const max = car ? car.def.maxSpeed : 8;
+    const max = car ? car.stats().maxSpeed : 8;
     hud.setSpeed(Math.abs(spd) * 3.6, Math.abs(spd) / max, !!car);
     hud.setStreet(streetAt(x, z));
+    if (car) {
+      const pf = car.stats().perf;
+      hud.setCarHp(car.hp, pf.label, pf.color);
+    } else hud.setCarHp(null);
 
     // podpowiedzi
     let prompt: string | null = null;

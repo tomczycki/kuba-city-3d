@@ -1,6 +1,6 @@
 {
   "name": "kuba-city-3d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "KUBA CITY 3D – edukacyjna gra z otwartym światem dla dzieci 7–10 lat (Babylon.js + Rapier).",
@@ -8,7 +8,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "audio:manifest": "node tools/make-audio-manifest.mjs",
+    "audio:phrases": "rolldown tools/list-phrases.ts --platform node --format esm -o .audio-phrases.mjs && node .audio-phrases.mjs && rm .audio-phrases.mjs",
+    "test:gen": "rolldown tests/generators.test.ts --platform node --format esm -o .test-gen.mjs && node .test-gen.mjs; r=$?; rm -f .test-gen.mjs; exit $r",
+    "test:dmg": "rolldown tests/damage.test.ts --platform node --format esm -o .test-dmg.mjs && node .test-dmg.mjs; r=$?; rm -f .test-dmg.mjs; exit $r",
+    "test": "npm run test:gen && npm run test:dmg"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
