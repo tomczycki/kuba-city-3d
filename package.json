@@ -1,0 +1,21 @@
+{
+  "name": "kuba-city-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "KUBA CITY 3D – edukacyjna gra z otwartym światem dla dzieci 7–10 lat (Babylon.js + Rapier).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@dimforge/rapier3d-compat": "^0.21.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,45 @@
+import type { Geo } from '../gfx/geo';
+import type { RNG } from '../core/rng';
+import type { Physics } from '../physics/physics';
+import type { SignReq } from '../gfx/signs';
+
+export interface MapRect {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  rot: number;
+  color: string;
+}
+
+export interface MapLabel {
+  x: number;
+  z: number;
+  text: string;
+  size: number;
+}
+
+/** dane do rysowania mapy (generowane razem ze światem) */
+export class MapData {
+  ground: MapRect[] = [];
+  buildings: MapRect[] = [];
+  water: MapRect[] = [];
+  labels: MapLabel[] = [];
+}
+
+/** kontekst budowy jednego fragmentu świata (bloku) */
+export interface Ctx {
+  g: Geo;
+  glow: Geo;
+  rng: RNG;
+  phys: Physics;
+  signs: SignReq[];
+  map: MapData;
+  /** geometria świateł drogowych (materiały zmieniane w czasie) */
+  tlNS: Geo;
+  tlEW: Geo;
+  /** miejsca monet */
+  coins: { x: number; z: number; v: number }[];
+}
+
+export const Y_WALK = 0.12;
