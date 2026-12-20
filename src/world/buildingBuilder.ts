@@ -614,7 +614,7 @@ function buildGarage(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn): 
   const t = 0.8;
   const wall = '#f1faee';
   // podłoga
-  g.box(0, 0.001, 0, w - t * 2, 0.04, d - t, '#8d99ae');
+  g.box(0, 0.001, 0, w - t * 2, 0.04, d - t, '#c5cbd6');
   // ściany: tył, boki
   g.box(0, 0, -d / 2 + t / 2, w, H, t, wall);
   g.box(-w / 2 + t / 2, 0, 0, t, H, d, wall);
@@ -632,7 +632,10 @@ function buildGarage(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn): 
     glow.box(sx, H - 0.35, 1, 6, 0.12, 0.6, '#fffbe0');
   });
   // dach wystający do przodu + belka z napisem
-  g.box(0, H, 0.5, w + 1, 0.6, d + 2, '#457b9d');
+  // dach z świetlikami nad stanowiskami (jasne wnętrze)
+  g.box(0, H, -7.75, w + 1, 0.6, 5.5, '#457b9d');
+  g.box(0, H, 7.25, w + 1, 0.6, 8.5, '#457b9d');
+  for (const [px, pw] of [[-16.25, 4.5], [-5.5, 5], [5.5, 5], [16.25, 4.5]]) g.box(px, H, -1, pw, 0.6, 8, '#457b9d');
   g.box(0, H - 1.6, d / 2 + 0.55, w + 1, 1.7, 0.4, '#ffb703');
   for (const sx of [-w / 2 + 0.6, -5.5, 5.5, w / 2 - 0.6]) {
     g.box(sx, 0, d / 2 + 0.1, 0.7, H, 0.7, '#ffb703');

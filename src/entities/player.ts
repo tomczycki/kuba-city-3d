@@ -17,6 +17,9 @@ export class Player {
   speed = 0;
   private phase = 0;
   active = true;
+  private jumpY = 0;
+  private jumpV = 0;
+  private idleT = 0;
   // interpolacja
   private px = 0;
   private pz = 0;
@@ -66,6 +69,18 @@ export class Player {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
+  /** skok (efekt wizualny + klatka „w powietrzu”) */
+  jump(): boolean {
+    if (!this.active || this.jumpY > 0.001) return false;
+    this.jumpV = 5.4;
+    this.jumpY = 0.002;
+    return true;
+  }
+
+  get airborne(): boolean {
+    return this.jumpY > 0.001;
+  }
+
   /** po kroku fizyki */
   postStep(): void {
     if (!this.active) return;
@@ -94,15 +109,30 @@ export class Player {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const yaw = this.pyaw + dy * alpha;
     const m = this.model.root;
-    m.position.set(x, 0.12, z);
+    if (this.jumpY > 0) {
+      this.jumpV -= 15 * dt;
+      this.jumpY = Math.max(0, this.jumpY + this.jumpV * dt);
+      if (this.jumpY === 0) this.jumpV = 0;
+    }
+    m.position.set(x, 0.12 + this.jumpY, z);
     m.rotation.y = yaw;
     const sp = this.realSpeed();
     this.phase += sp * dt * (running ? 1.9 : 2.4);
     animateWalk(this.model, this.phase, Math.min(1, sp / 3), running);
-    if (sp < 0.2) {
-      // oddychanie w bezruchu
-      this.model.armL.rotation.x *= 0.8;
-      this.model.armR.rotation.x *= 0.8;
+    if (this.jumpY > 0) {
+      // w powietrzu: ręce w górze, nogi lekko ugięte
+      this.model.armL.rotation.x = -2.6;
+      this.model.armR.rotation.x = -2.6;
+      this.model.legL.rotation.x = -0.5;
+      this.model.legR.rotation.x = 0.4;
+    } else if (sp < 0.2) {
+      // animacja bezruchu: oddychanie i kołysanie rąk
+      this.idleT += dt;
+      this.model.armL.rotation.x = Math.sin(this.idleT * 1.7) * 0.06;
+      this.model.armR.rotation.x = -Math.sin(this.idleT * 1.7) * 0.06;
+      this.model.legL.rotation.x = 0;
+      this.model.legR.rotation.x = 0;
+      this.model.body.position.y = Math.sin(this.idleT * 2.2) * 0.012;
     }
   }
 }

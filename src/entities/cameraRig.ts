@@ -14,6 +14,11 @@ export class CameraRig {
   private pos = new Vector3();
   private tgt = new Vector3();
   private dist = 6;
+  /** tryb widoku: 0 standardowy, 1 blisko, 2 daleko, 3 z maski (tylko w aucie) */
+  view = 0;
+  private aheadS = 0;
+  private tgtS = new Vector3();
+  private tgtInit = false;
 
   constructor(scene: Scene, private phys: Physics) {
     this.camera = new UniversalCamera('cam', new Vector3(0, 5, -10), scene);
@@ -23,11 +28,17 @@ export class CameraRig {
     this.camera.fov = this.fov;
   }
 
+  cycleView(inCar: boolean): string {
+    this.view = (this.view + 1) % (inCar ? 4 : 3);
+    return ['Widok standardowy', 'Widok z bliska', 'Widok z daleka', 'Widok z maski'][this.view];
+  }
+
   bump(strength: number): void {
     this.shake = Math.min(1, this.shake + strength);
   }
 
   snap(x: number, z: number, yaw: number): void {
+    this.tgtInit = false;
     this.yaw = yaw;
     this.offYaw = 0;
     this.pos.set(x - Math.sin(yaw) * 6, 3, z - Math.cos(yaw) * 6);
@@ -50,13 +61,34 @@ export class CameraRig {
     this.yaw += dy * Math.min(1, dt * follow);
 
     const camYaw = this.yaw + this.offYaw;
-    const baseDist = inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0;
+    if (this.view === 3 && inCar) {
+      // widok z maski: kamera tuż przed przednim zderzakiem
+      const hy = t.yaw + this.offYaw * 0.6;
+      const fx = Math.sin(hy),
+        fz = Math.cos(hy);
+      this.camera.position.set(t.x + Math.sin(t.yaw) * 2.1, 1.0, t.z + Math.cos(t.yaw) * 2.1);
+      this.camera.setTarget(new Vector3(this.camera.position.x + fx * 12, 0.9 - this.offPitch * 3, this.camera.position.z + fz * 12));
+      this.fov += (1.1 - this.fov) * Math.min(1, dt * 3);
+      this.camera.fov = this.fov;
+      this.tgtInit = false;
+      return;
+    }
+    const vm = this.view === 1 ? 0.7 : this.view === 2 ? 1.5 : 1;
+    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm;
     const dist = baseDist * this.zoom;
-    const height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) + this.offPitch * 3.5;
+    const height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) + this.offPitch * 3.5;
     const lookY = inCar ? 1.1 : 1.3;
-    const ahead = inCar ? Math.min(6, Math.abs(t.speed) * 0.15) : 0.6;
+    const aheadT = inCar ? Math.min(6, Math.abs(t.speed) * 0.15) : 0.6;
+    this.aheadS += (aheadT - this.aheadS) * Math.min(1, dt * 2.5);
+    const ahead = this.aheadS;
 
     this.tgt.set(t.x + Math.sin(t.yaw) * ahead, lookY, t.z + Math.cos(t.yaw) * ahead);
+    // wygładzony punkt, na który patrzy kamera (mniej drgań przy szybkiej jeździe)
+    if (!this.tgtInit) {
+      this.tgtS.copyFrom(this.tgt);
+      this.tgtInit = true;
+    } else Vector3.LerpToRef(this.tgtS, this.tgt, Math.min(1, dt * 10), this.tgtS);
+    this.tgt.copyFrom(this.tgtS);
     const dirx = -Math.sin(camYaw),
       dirz = -Math.cos(camYaw);
     // unikanie ścian: promień od celu do pozycji kamery

@@ -1,4 +1,4 @@
-import { Mesh, MeshBuilder, Scene, StandardMaterial, Color3 } from '@babylonjs/core';
+import { Color4, DynamicTexture, Mesh, MeshBuilder, ParticleSystem, Scene, StandardMaterial, Color3, Vector3, type InstancedMesh } from '@babylonjs/core';
 
 interface Spark {
   mesh: Mesh;
@@ -23,7 +23,63 @@ export class Effects {
   private mat: StandardMaterial;
   private matBlue: StandardMaterial;
 
+  private skidSrc: Mesh;
+  private skids: { m: InstancedMesh; life: number }[] = [];
+  private skidIdx = 0;
+  private dust: ParticleSystem;
+  private dustPos = new Vector3();
+
   constructor(scene: Scene) {
+    // ślady opon: cienkie ciemne płaty na asfalcie (instancje jednej siatki)
+    const sm = new StandardMaterial('skidm', scene);
+    sm.disableLighting = true;
+    sm.emissiveColor = new Color3(0.05, 0.05, 0.06);
+    sm.alpha = 0.55;
+    sm.zOffset = -2;
+    this.skidSrc = MeshBuilder.CreateGround('skid_src', { width: 0.26, height: 0.8 }, scene);
+    this.skidSrc.material = sm;
+    this.skidSrc.isPickable = false;
+    this.skidSrc.setEnabled(false);
+    for (let i = 0; i < 160; i++) {
+      const m = this.skidSrc.createInstance('skid' + i);
+      m.isPickable = false;
+      m.setEnabled(false);
+      this.skids.push({ m, life: 0 });
+    }
+    // kurz spod kół
+    const tex = new DynamicTexture('dusttex', { width: 64, height: 64 }, scene, true);
+    const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+    const gr = c.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gr.addColorStop(0, 'rgba(255,255,255,0.8)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = gr;
+    c.fillRect(0, 0, 64, 64);
+    tex.hasAlpha = true;
+    tex.update();
+    const ps = new ParticleSystem('dust', 80, scene);
+    ps.particleTexture = tex;
+    ps.emitter = this.dustPos;
+    ps.minEmitBox = new Vector3(-0.2, 0, -0.2);
+    ps.maxEmitBox = new Vector3(0.2, 0, 0.2);
+    ps.direction1 = new Vector3(-0.6, 0.8, -0.6);
+    ps.direction2 = new Vector3(0.6, 1.4, 0.6);
+    ps.minLifeTime = 0.5;
+    ps.maxLifeTime = 1.0;
+    ps.minSize = 0.4;
+    ps.maxSize = 0.9;
+    ps.minEmitPower = 0.3;
+    ps.maxEmitPower = 0.9;
+    ps.color1 = new Color4(0.82, 0.8, 0.76, 0.5);
+    ps.color2 = new Color4(0.7, 0.68, 0.64, 0.4);
+    ps.colorDead = new Color4(0.8, 0.8, 0.8, 0);
+    ps.addSizeGradient(0, 0.5);
+    ps.addSizeGradient(1, 1.8);
+    ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+    ps.emitRate = 0;
+    ps.isLocal = false;
+    ps.start();
+    this.dust = ps;
+
     this.mat = new StandardMaterial('pop', scene);
     this.mat.disableLighting = true;
     this.mat.emissiveColor = Color3.FromHexString('#ffe27a');
@@ -47,6 +103,20 @@ export class Effects {
       m.isPickable = false;
       m.setEnabled(false);
       this.pool.push({ mesh: m, t: 0, life: 0, size: 1 });
+    }
+  }
+
+  /** ślad opony i obłoczek kurzu (przy poślizgu) */
+  skid(x: number, z: number, yaw: number, dust = true): void {
+    const s = this.skids[this.skidIdx++ % this.skids.length];
+    s.life = 14;
+    s.m.position.set(x, 0.135, z);
+    s.m.rotation.y = yaw;
+    s.m.scaling.setAll(1);
+    s.m.setEnabled(true);
+    if (dust) {
+      this.dustPos.set(x, 0.2, z);
+      this.dust.manualEmitCount = 2;
     }
   }
 
@@ -79,6 +149,12 @@ export class Effects {
   }
 
   update(dt: number): void {
+    for (const s of this.skids) {
+      if (s.life <= 0) continue;
+      s.life -= dt;
+      if (s.life < 4) s.m.scaling.x = Math.max(0.02, s.life / 4);
+      if (s.life <= 0) s.m.setEnabled(false);
+    }
     for (const sp of this.sparks) {
       if (sp.life <= 0) continue;
       sp.life -= dt;

@@ -27,6 +27,10 @@ export function tree(c: Ctx, x: number, z: number, kind?: string, y = Y_WALK): v
     g.blob(x - 0.7 * s, y + 4.1 * s, z + 0.4 * s, 1.3 * s, 1.1 * s, 1.3 * s, shade(green, 1.12), rng);
   }
   c.phys.staticCyl(x, z, 0.42, 3);
+  // korona dla kolizji kamery (nie dla gracza)
+  if (k === 'pine') c.phys.addCanopy(x, z, 1.5 * s, y + 1.2 * s, y + 5.8 * s);
+  else if (k === 'poplar') c.phys.addCanopy(x, z, 1.2 * s, y + 1.4 * s, y + 7.0 * s);
+  else c.phys.addCanopy(x, z, 2.3 * s, y + 1.4 * s, y + 5.2 * s);
 }
 
 export function bush(c: Ctx, x: number, z: number, y = Y_WALK, color?: string): void {

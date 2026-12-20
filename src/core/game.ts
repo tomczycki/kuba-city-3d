@@ -78,6 +78,7 @@ export class Game {
   freeCam: { p: Vector3; t: Vector3 } | null = null;
   private mapSel: NavTarget | null = null;
   private arriveTimer = 0;
+  private skidT = 0;
 
   get uiOpen(): boolean {
     return this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active;
@@ -676,6 +677,8 @@ export class Game {
       if (inp.wasPressed('e')) this.interact();
       if (inp.wasPressed('r')) this.returnToGarage();
       if (inp.wasPressed('g')) this.toggleNavKey();
+      if (!this.inCar && inp.wasPressed('space') && this.player.jump()) this.audio.click();
+      if (inp.wasPressed('c')) this.hud.toast('📷 ' + this.rig.cycleView(!!this.inCar), 'info');
     }
 
     // --- fizyka (stały krok)
@@ -730,6 +733,16 @@ export class Game {
     if (car && !ui) {
       this.audio.setEngine(true, Math.abs(car.speed) / car.stats().maxSpeed, Math.abs(inp.axis(['s', 'arrowdown'], ['w', 'arrowup'])));
       this.audio.setSkid(car.drifting ? Math.min(1, Math.abs(car.latSpeed) / 6) : 0);
+      if (car.drifting || (inp.isDown('space') && Math.abs(car.speed) > 7)) {
+        this.skidT -= dt;
+        if (this.skidT <= 0) {
+          this.skidT = 0.045;
+          for (const sx of [-1, 1]) {
+            const p = car.local(sx * car.def.width * 0.42, -car.def.length * 0.3);
+            this.fx.skid(p.x, p.z, car.yaw + Math.atan2(car.latSpeed, Math.max(1, Math.abs(car.speed))) * 0.5, sx > 0);
+          }
+        }
+      }
       if (car.lastImpact > 0) {
         this.audio.bump(car.lastImpact);
         this.rig.bump(Math.min(1, car.lastImpact / 18));

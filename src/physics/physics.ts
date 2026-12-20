@@ -13,6 +13,13 @@ export class Physics {
   world!: RAPIER.World;
   static readonly R = RAPIER;
 
+  /** korony drzew – tylko dla kamery (kolidują z promieniem poziomym) */
+  canopies: { x: number; z: number; r: number; y0: number; y1: number }[] = [];
+
+  addCanopy(x: number, z: number, r: number, y0: number, y1: number): void {
+    this.canopies.push({ x, z, r, y0, y1 });
+  }
+
   async init(): Promise<void> {
     await RAPIER.init();
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -68,7 +75,24 @@ export class Physics {
   rayBuilding(from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, max: number): number {
     const ray = new RAPIER.Ray(from, dir);
     const hit = this.world.castRay(ray, max, true, undefined, RAY_BUILDINGS);
-    return hit ? hit.timeOfImpact : max;
+    let best = hit ? hit.timeOfImpact : max;
+    // korony drzew: przecięcie poziomego promienia z walcem (jeśli kamera jest na wysokości korony)
+    const dx = dir.x,
+      dz = dir.z;
+    for (const c of this.canopies) {
+      if (from.y < c.y0 || from.y > c.y1) continue;
+      const ox = c.x - from.x,
+        oz = c.z - from.z;
+      const along = ox * dx + oz * dz;
+      if (along < -c.r || along > best + c.r) continue;
+      const d2 = ox * ox + oz * oz;
+      if (d2 < c.r * c.r) continue; // cel stoi pod koroną – nie blokuj
+      const perp2 = d2 - along * along;
+      if (perp2 > c.r * c.r) continue;
+      const t = along - Math.sqrt(c.r * c.r - perp2);
+      if (t > 0 && t < best) best = t;
+    }
+    return best;
   }
 
   /** czy w punkcie jest wolne miejsce na kulę o promieniu r */
