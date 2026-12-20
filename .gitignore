@@ -5,3 +5,4 @@ dist
 .audio-phrases.mjs
 .test-gen.mjs
 .test-dmg.mjs
+tests/e2e/.shots

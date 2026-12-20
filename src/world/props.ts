@@ -62,7 +62,7 @@ export function bench(c: Ctx, x: number, z: number, rot = 0, y = Y_WALK): void {
   g.box(-0.75, 0, 0, 0.1, 0.45, 0.5, '#3d405b');
   g.box(0.75, 0, 0, 0.1, 0.45, 0.5, '#3d405b');
   g.popT();
-  c.phys.staticBox(x, z, 1.8, 0.6, 0.9, rot);
+  c.phys.staticBox(x, z, 1.8, 0.6, 0.67, rot);
 }
 
 export function hydrant(c: Ctx, x: number, z: number, y = Y_WALK): void {
@@ -164,7 +164,7 @@ export function parkedCar(c: Ctx, x: number, z: number, rot: number): void {
   const style = pick(c.rng, ['hatch', 'sedan', 'sport'] as const);
   const L = style === 'hatch' ? 3.6 : 4.4;
   addParkedCar(c.g, c.glow, { style, length: L, width: 1.85, body: pick(c.rng, ['#ef476f', '#06d6a0', '#118ab2', '#ffd166', '#f8f9fa', '#9b5de5', '#f77f00', '#8ecae6']), accent: '#ffffff' }, x, z, rot);
-  c.phys.staticBox(x, z, 1.9, L, 1.4, rot);
+  c.phys.staticBox(x, z, 1.9, L, 1.15, rot);
 }
 
 export function goalPost(c: Ctx, x: number, z: number, rot: number): void {

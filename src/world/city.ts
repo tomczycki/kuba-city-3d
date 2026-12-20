@@ -129,6 +129,7 @@ export class City {
     const bc = blockCenter(b.i, b.j);
     const H = WORLD.blockSize / 2;
     c.g.box(bc.x, 0, bc.z, WORLD.blockSize, Y_WALK, WORLD.blockSize, SLAB_COLORS[b.kind], { top: SLAB_COLORS[b.kind] });
+    c.phys.addSurface(bc.x, bc.z, WORLD.blockSize, WORLD.blockSize, 0, Y_WALK);
     this.map.ground.push({ x: bc.x, z: bc.z, w: WORLD.blockSize, d: WORLD.blockSize, rot: 0, color: SLAB_COLORS[b.kind] });
 
     const depthOf = (ids?: string[]) => (ids && ids.length ? Math.max(...ids.map((id) => BUILDINGS[id].d)) : 0);

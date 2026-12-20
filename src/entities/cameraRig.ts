@@ -17,6 +17,7 @@ export class CameraRig {
   /** tryb widoku: 0 standardowy, 1 blisko, 2 daleko, 3 z maski (tylko w aucie) */
   view = 0;
   private aheadS = 0;
+  private hS = 3;
   private tgtS = new Vector3();
   private tgtInit = false;
 
@@ -44,7 +45,7 @@ export class CameraRig {
     this.pos.set(x - Math.sin(yaw) * 6, 3, z - Math.cos(yaw) * 6);
   }
 
-  update(dt: number, input: Input, t: { x: number; z: number; yaw: number; speed: number; maxSpeed: number }, inCar: boolean): void {
+  update(dt: number, input: Input, t: { x: number; z: number; yaw: number; speed: number; maxSpeed: number; y?: number }, inCar: boolean): void {
     // mysz: przeciąganie obraca kamerę
     this.offYaw += input.mouseDX * 0.006;
     this.offPitch = Math.max(-0.5, Math.min(0.9, this.offPitch + input.mouseDY * 0.004));
@@ -76,8 +77,9 @@ export class CameraRig {
     const vm = this.view === 1 ? 0.7 : this.view === 2 ? 1.5 : 1;
     const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm;
     const dist = baseDist * this.zoom;
-    const height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) + this.offPitch * 3.5;
-    const lookY = inCar ? 1.1 : 1.3;
+    const by = (t.y ?? 0.12) - 0.12; // gdy gracz stoi na ławce/schodach, kamera unosi się razem z nim
+    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) + this.offPitch * 3.5 + by;
+    const lookY = (inCar ? 1.1 : 1.3) + by;
     const aheadT = inCar ? Math.min(6, Math.abs(t.speed) * 0.15) : 0.6;
     this.aheadS += (aheadT - this.aheadS) * Math.min(1, dt * 2.5);
     const ahead = this.aheadS;
@@ -92,7 +94,17 @@ export class CameraRig {
     const dirx = -Math.sin(camYaw),
       dirz = -Math.cos(camYaw);
     // unikanie ścian: promień od celu do pozycji kamery
-    const hit = this.phys.rayBuilding({ x: t.x, y: height, z: t.z }, { x: dirx, y: 0, z: dirz }, dist + 0.6);
+    // korony drzew: zamiast przysuwać kamerę do postaci, obniżamy ją pod koronę (widać pień i postać, bez zielonej plamy)
+    const under = this.phys.canopyUnder(t.x, t.z);
+    let cb = this.phys.rayCanopy({ x: t.x, y: height, z: t.z }, { x: dirx, z: dirz }, dist + 0.6);
+    const need = cb.t < dist + 0.3 ? cb.y0 : under;
+    if (need !== null && need > 0) {
+      height = Math.min(height, Math.max(by + 0.9, need - 0.3));
+      cb = this.phys.rayCanopy({ x: t.x, y: height, z: t.z }, { x: dirx, z: dirz }, dist + 0.6);
+    }
+    this.hS += (height - this.hS) * Math.min(1, dt * (height < this.hS ? 9 : 3));
+    height = this.hS;
+    const hit = Math.min(cb.t, this.phys.rayBuilding({ x: t.x, y: height, z: t.z }, { x: dirx, y: 0, z: dirz }, dist + 0.6));
     this.dist += ((Math.min(dist, hit - 0.6)) - this.dist) * Math.min(1, dt * (hit < dist ? 20 : 3));
     const d = Math.max(1.6, this.dist);
     this.pos.set(t.x + dirx * d, height, t.z + dirz * d);

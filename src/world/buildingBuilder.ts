@@ -37,6 +37,7 @@ export function buildBuilding(c: Ctx, defId: string, x: number, z: number, rot: 
     c.signs.push({ text, bg, fg, w: sw, h: sh, x: wx(lx, lz) + a * 0.06, y: ly + Y0, z: wz(lx, lz) + b * 0.06, nx: a, nz: b });
   };
 
+  c.surf = (lx, lz, bw, bd, top) => c.phys.addSurface(wx(lx, lz), wz(lx, lz), bw, bd, rot, Y0 + top);
   g.pushT(x, Y0, z, rot);
   glow.pushT(x, Y0, z, rot);
 
@@ -430,7 +431,11 @@ function feature(F: FeatureCtx, f: { t: string; [k: string]: unknown }): void {
       break;
     }
     case 'steps': {
-      for (let i = 0; i < 4; i++) g.box(0, 0, d / 2 + 0.6 + i * 0.5, 7 - i * 0.4, 0.14 * (4 - i), 1, '#d9d2c3');
+      for (let i = 0; i < 4; i++) {
+        g.box(0, 0, d / 2 + 0.6 + i * 0.5, 7 - i * 0.4, 0.14 * (4 - i), 1, '#d9d2c3');
+        // stopnie do wchodzenia: każdy ma 0,5 m głębokości i 14 cm wysokości
+        F.c.surf?.(0, d / 2 + 0.35 + i * 0.5, 7 - i * 0.4, 0.5, 0.14 * (4 - i));
+      }
       break;
     }
     case 'dome': {

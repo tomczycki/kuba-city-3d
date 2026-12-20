@@ -3,6 +3,8 @@ import { buildCharacter, type CharModel } from '../entities/character';
 import { Geo } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';
 import type { City } from './city';
+import type { Physics } from '../physics/physics';
+import type { Collider } from '@dimforge/rapier3d-compat';
 
 /** Warsztat KUBA GARAGE: ruchoma brama, mechanik, stanowisko obsługi, strefa wjazdu. Sam budynek buduje buildingBuilder. */
 export class WorkshopSite {
@@ -20,8 +22,10 @@ export class WorkshopSite {
   private gate: TransformNode | null = null;
   private gateOpen = 0;
   private work = 0;
+  private gateCol: Collider | null = null;
+  private gateSolid = true;
 
-  constructor(private scene: Scene, mats: Mats, city: City) {
+  constructor(private scene: Scene, mats: Mats, city: City, phys: Physics) {
     const p = city.anchor('workshop');
     this.ok = !!p;
     if (!p) return;
@@ -47,6 +51,8 @@ export class WorkshopSite {
     this.gate.position.set(gp.x, 0.12, gp.z);
     this.gate.rotation.y = p.rot;
     gm.parent = this.gate;
+    // kolizja zamkniętej bramy (wyłączana, gdy brama jest otwarta)
+    this.gateCol = phys.staticBox(gp.x, gp.z, 10, 0.5, 4.4, p.rot);
 
     // mechanik
     const m = buildCharacter(scene, mats, { shirt: '#1d78c1', pants: '#1d78c1', skin: '#f2c19b', hair: '#3b2a1a', cap: '#ff7b00', shoes: '#222' }, 'mechanic');
@@ -69,6 +75,11 @@ export class WorkshopSite {
   }
 
   /** zaczyna/kończy animację naprawy (mechanik macha kluczem) */
+  /** czy brama jest teraz zamknięta (ma kolizję) */
+  get gateClosed(): boolean {
+    return this.gateSolid;
+  }
+
   setWorking(v: boolean): void {
     this.work = v ? 1 : 0;
   }
@@ -79,6 +90,14 @@ export class WorkshopSite {
     const near = Math.hypot(nearX - this.door.x, nearZ - this.door.z) < 24 || this.inside(nearX, nearZ, 3);
     this.gateOpen += ((near ? 1 : 0) - this.gateOpen) * Math.min(1, dt * 2.6);
     if (this.gate) this.gate.position.y = 0.12 + this.gateOpen * 4.3;
+    // histereza: brama staje się przejezdna, gdy uniesie się o ~1,4 m; zamyka kolizję dopiero gdy prawie opadnie
+    if (this.gateCol) {
+      const solid = this.gateSolid ? this.gateOpen < 0.35 : this.gateOpen < 0.15;
+      if (solid !== this.gateSolid) {
+        this.gateSolid = solid;
+        this.gateCol.setEnabled(solid);
+      }
+    }
     if (this.mechanic) {
       const m = this.mechanic.model;
       const w = this.work;

@@ -1,7 +1,7 @@
 import { WORLD } from '../config/world';
 import { pick, range } from '../core/rng';
 import type { Ctx } from './ctx';
-import { Y_WALK } from './ctx';
+import { Y_CURB, Y_WALK } from './ctx';
 import { bench, bin, busStop, hydrant, lamp, tree } from './props';
 
 const C = WORLD.roadCenters;
@@ -21,7 +21,8 @@ export function buildRoads(c: Ctx, avoid: Pt[]): void {
   const { g, rng } = c;
   const sw = (x0: number, z0: number, x1: number, z1: number) => {
     if (x1 - x0 < 0.01 || z1 - z0 < 0.01) return;
-    g.box((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, Y_WALK, z1 - z0, SIDEWALK, { top: '#d6d9e0' });
+    g.box((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, Y_CURB, z1 - z0, SIDEWALK, { top: '#d6d9e0' });
+    c.phys.addSurface((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, Y_CURB);
   };
   const near = (x: number, z: number, r: number) => avoid.some((p) => Math.hypot(p.x - x, p.z - z) < r);
 

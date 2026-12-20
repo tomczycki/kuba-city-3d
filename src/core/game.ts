@@ -67,6 +67,7 @@ export class Game {
   race!: RaceFlow;
   progress = new Progress(this.save);
   private blockCheck = 0;
+  private pendingLevels: number[] = [];
   map!: MapRenderer;
   nav!: Navigation;
 
@@ -139,7 +140,7 @@ export class Game {
     });
     this.dialog = new DialogUI(this.audio, this.missions, this.speech);
     this.race = new RaceFlow(this);
-    this.ws = new WorkshopFlow(this, new WorkshopSite(this.scene, this.mats, this.city), new WorkshopUI(this.audio), buildTowTruck(this.scene, this.mats));
+    this.ws = new WorkshopFlow(this, new WorkshopSite(this.scene, this.mats, this.city, this.phys), new WorkshopUI(this.audio), buildTowTruck(this.scene, this.mats));
     this.settings = new SettingsUI(this.save, this.speech, this.audio, {
       onGraphics: (q) => this.applyGraphics(q),
       onGps: () => {
@@ -167,7 +168,10 @@ export class Game {
     });
     this.events.on('toast', ({ text, kind }) => this.hud.toast(text, kind));
     this.progress.onChange = () => this.refreshLevel();
-    this.progress.onLevelUp = (lv) => this.showLevelUp(lv);
+    this.progress.onLevelUp = (lv) => {
+      this.pendingLevels.push(lv);
+      this.flushLevelUp();
+    };
     this.progress.onAchievement = (a) => this.hud.toast(`🏆 Osiągnięcie: ${a.icon} ${a.name}!`, 'good');
     this.refreshLevel();
     this.events.on('missionDone', ({ id, stars }) => {
@@ -255,6 +259,7 @@ export class Game {
       z = s?.z ?? gp.z + fz * 2.5;
     const yaw = s?.yaw ?? gp.rot + Math.PI;
     this.player = new Player(this.scene, this.mats, this.phys, x, z, yaw);
+    this.player.carSurfaces = () => this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length }));
     this.player.postStep();
     const inCarId = this.save.data.inCar;
     if (inCarId) {
@@ -751,7 +756,7 @@ export class Game {
     if (this.freeCam) {
       this.rig.camera.position.copyFrom(this.freeCam.p);
       this.rig.camera.setTarget(this.freeCam.t);
-    } else if (!ui || this.state === 'play') this.rig.update(dt, inp, { x: tx, z: tz, yaw: tyaw, speed: spd, maxSpeed: car ? car.def.maxSpeed : 8 }, !!car);
+    } else if (!ui || this.state === 'play') this.rig.update(dt, inp, { x: tx, z: tz, yaw: tyaw, speed: spd, maxSpeed: car ? car.def.maxSpeed : 8, y: car ? 0.12 : this.player.visY }, !!car);
     this.sky.follow(tx, tz, dt, this.t);
     this.updateGps(dt, tx, tz, car ? car.yaw : this.player.yaw, !!car);
 
@@ -804,6 +809,7 @@ export class Game {
       this.hud.setCoinsLeft(this.coins.remaining);
     }
 
+    this.flushLevelUp();
     this.blockCheck -= dt;
     if (this.blockCheck <= 0) {
       this.blockCheck = 0.5;
@@ -845,6 +851,17 @@ export class Game {
     const l = levelOf(this.save.data.xp);
     $('lvlVal').textContent = String(l.level);
     ($('lvlBar').firstElementChild as HTMLElement).style.width = `${Math.round((l.cur / l.next) * 100)}%`;
+  }
+
+  /** czy na ekranie jest okno, które nie powinno być zasłonięte oknem awansu */
+  private blockingOverlay(): boolean {
+    return !$('raceRes').classList.contains('hidden') || this.dialog.open || this.ws.ui.open || !!this.ws.active || this.paused || this.settings.open || this.mapOpen || this.race.active;
+  }
+
+  /** awans czeka w kolejce, dopóki nie zamkniesz okna wyniku wyścigu / quizu / warsztatu */
+  private flushLevelUp(): void {
+    if (!this.pendingLevels.length || this.blockingOverlay() || !$('levelUp').classList.contains('hidden')) return;
+    this.showLevelUp(this.pendingLevels.shift()!);
   }
 
   private showLevelUp(level: number): void {

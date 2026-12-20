@@ -213,8 +213,6 @@ export class RaceFlow {
       g.save.data.money += prize;
       g.events.emit('money', { total: g.save.data.money, delta: prize });
     }
-    g.progress.addXp(15 + (medal >= 0 ? (3 - medal) * 15 : 0));
-    g.progress.unlock('racer');
     g.save.save();
     g.audio.fanfare();
     const m = medal >= 0 ? MEDALS[medal] : null;
@@ -228,6 +226,9 @@ export class RaceFlow {
       <div class="rr-limits">🥇 ${fmt(r.medals[0])} · 🥈 ${fmt(r.medals[1])} · 🥉 ${fmt(r.medals[2])}</div>
       <div class="menu-buttons"><button class="btn orange" id="rrAgain">↻ Jeszcze raz</button><button class="btn green" id="rrOk">Gotowe</button></div>`;
     $('raceRes').classList.remove('hidden');
+    // XP dopiero po pokazaniu wyniku – ewentualny awans poczeka w kolejce, aż zamkniesz to okno
+    g.progress.addXp(15 + (medal >= 0 ? (3 - medal) * 15 : 0));
+    g.progress.unlock('racer');
     g.input.clear();
     $('rrOk').onclick = () => {
       $('raceRes').classList.add('hidden');

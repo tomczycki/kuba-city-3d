@@ -40,6 +40,10 @@ export interface Ctx {
   tlEW: Geo;
   /** miejsca monet */
   coins: { x: number; z: number; v: number }[];
+  /** rejestruje powierzchnię do stania w układzie świata (ustawiane przez buildBuilding) */
+  surf?: (lx: number, lz: number, w: number, d: number, top: number) => void;
 }
 
 export const Y_WALK = 0.12;
+/** wysokość krawężnika: chodnik przy jezdni jest wyższy od asfaltu (0,05) o 15 cm */
+export const Y_CURB = 0.2;

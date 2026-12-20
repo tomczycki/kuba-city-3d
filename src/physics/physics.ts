@@ -6,6 +6,33 @@ export const G_BUILDING = 0x0003ffff;
 const RAY_BUILDINGS = 0xffff0002;
 
 /**
+ * Warstwy wysokości (bity członkostwa): gracz dynamicznie wyłącza z kolizji te warstwy,
+ * których szczyt ma pod stopami – dzięki temu może wskoczyć na ławkę, murek lub auto.
+ * T0 – progi do 0,3 m (zawsze do przekroczenia), A – do 0,55, B – do 1,0, C – do 1,6, CAR – samochody.
+ */
+export const TIER = { T0: 0x0008, A: 0x0010, B: 0x0020, C: 0x0040, CAR: 0x0080 };
+export const TIER_TOP = { T0: 0.3, A: 0.55, B: 1.0, C: 1.25, CAR: 1.12 };
+export const GROUND_ROAD = 0.05;
+export const CAR_STAND_TOP = 1.15;
+
+/** powierzchnia, na której można stanąć (chodnik, schodek, ławka…) */
+export interface Surface {
+  cx: number;
+  cz: number;
+  hx: number;
+  hz: number;
+  c: number;
+  s: number;
+  top: number;
+  r?: number;
+}
+
+function tierGroups(h: number): number {
+  const t = h <= TIER_TOP.T0 ? TIER.T0 : h <= TIER_TOP.A ? TIER.A : h <= TIER_TOP.B ? TIER.B : h <= TIER_TOP.C ? TIER.C : 0;
+  return t ? ((t << 16) | 0xffff) >>> 0 : G_DEFAULT;
+}
+
+/**
  * Cienka warstwa na Rapier. Świat jest "2.5D": ciała poruszają się po płaszczyźnie XZ
  * (translacja Y zablokowana), obracają się tylko wokół osi Y.
  */
@@ -20,6 +47,30 @@ export class Physics {
     this.canopies.push({ x, z, r, y0, y1 });
   }
 
+  surfaces: Surface[] = [];
+
+  addSurface(cx: number, cz: number, w: number, d: number, rot: number, top: number): void {
+    this.surfaces.push({ cx, cz, hx: w / 2, hz: d / 2, c: Math.cos(rot), s: Math.sin(rot), top });
+  }
+
+  /** najwyższa powierzchnia pod punktem, której szczyt ≤ maxTop (domyślnie jezdnia) */
+  groundAt(x: number, z: number, maxTop: number): number {
+    let best = GROUND_ROAD;
+    for (const f of this.surfaces) {
+      if (f.top > maxTop || f.top <= best) continue;
+      const dx = x - f.cx,
+        dz = z - f.cz;
+      if (f.r !== undefined) {
+        if (dx * dx + dz * dz <= f.r * f.r) best = f.top;
+        continue;
+      }
+      const lx = f.c * dx - f.s * dz,
+        lz = f.s * dx + f.c * dz;
+      if (Math.abs(lx) <= f.hx && Math.abs(lz) <= f.hz) best = f.top;
+    }
+    return best;
+  }
+
   async init(): Promise<void> {
     await RAPIER.init();
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -31,12 +82,14 @@ export class Physics {
   }
 
   staticBox(cx: number, cz: number, w: number, d: number, h: number, rot = 0, building = false): RAPIER.Collider {
-    const desc = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(cx, h / 2, cz).setRotation(this.yawQuat(rot)).setFriction(0).setCollisionGroups(building ? G_BUILDING : G_DEFAULT);
+    const desc = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(cx, h / 2, cz).setRotation(this.yawQuat(rot)).setFriction(0).setCollisionGroups(building ? G_BUILDING : tierGroups(h));
+    if (!building && h > 0.12 && h <= TIER_TOP.C) this.addSurface(cx, cz, w, d, rot, h);
     return this.world.createCollider(desc);
   }
 
   staticCyl(cx: number, cz: number, r: number, h: number, building = false): RAPIER.Collider {
-    const desc = RAPIER.ColliderDesc.cylinder(h / 2, r).setTranslation(cx, h / 2, cz).setFriction(0).setCollisionGroups(building ? G_BUILDING : G_DEFAULT);
+    const desc = RAPIER.ColliderDesc.cylinder(h / 2, r).setTranslation(cx, h / 2, cz).setFriction(0).setCollisionGroups(building ? G_BUILDING : tierGroups(h));
+    if (!building && h > 0.12 && h <= TIER_TOP.C) this.surfaces.push({ cx, cz, hx: r, hz: r, c: 1, s: 0, top: h, r });
     return this.world.createCollider(desc);
   }
 
@@ -51,8 +104,18 @@ export class Physics {
       .setAngularDamping(2)
       .setCcdEnabled(true);
     const body = this.world.createRigidBody(bd);
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setFriction(0).setRestitution(0.15).setDensity(2.5), body);
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setFriction(0).setRestitution(0.15).setDensity(2.5).setCollisionGroups(((TIER.CAR << 16) | 0xffff) >>> 0), body);
     return body;
+  }
+
+  /** grupy kolizji gracza: wyłącza warstwy, których szczyt jest pod stopami */
+  playerGroups(feetY: number): number {
+    let f = 0xffff & ~TIER.T0;
+    if (feetY >= TIER_TOP.A - 0.06) f &= ~TIER.A;
+    if (feetY >= TIER_TOP.B - 0.06) f &= ~TIER.B;
+    if (feetY >= TIER_TOP.C - 0.06) f &= ~TIER.C;
+    if (feetY >= CAR_STAND_TOP - 0.1) f &= ~TIER.CAR;
+    return ((0x0001 << 16) | f) >>> 0;
   }
 
   createPlayerBody(x: number, z: number): RAPIER.RigidBody {
@@ -63,7 +126,7 @@ export class Physics {
       .setLinearDamping(0)
       .setCcdEnabled(true);
     const body = this.world.createRigidBody(bd);
-    this.world.createCollider(RAPIER.ColliderDesc.capsule(0.45, 0.38).setFriction(0).setDensity(0.4), body);
+    this.world.createCollider(RAPIER.ColliderDesc.capsule(0.45, 0.38).setFriction(0).setDensity(0.4).setCollisionGroups(this.playerGroups(0)), body);
     return body;
   }
 
@@ -75,7 +138,13 @@ export class Physics {
   rayBuilding(from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, max: number): number {
     const ray = new RAPIER.Ray(from, dir);
     const hit = this.world.castRay(ray, max, true, undefined, RAY_BUILDINGS);
-    let best = hit ? hit.timeOfImpact : max;
+    return hit ? hit.timeOfImpact : max;
+  }
+
+  /** korony drzew: najbliższe przecięcie poziomego promienia (t) i dolna krawędź korony (y0); t=max gdy brak */
+  rayCanopy(from: { x: number; y: number; z: number }, dir: { x: number; z: number }, max: number): { t: number; y0: number } {
+    let best = max;
+    let y0 = 0;
     // korony drzew: przecięcie poziomego promienia z walcem (jeśli kamera jest na wysokości korony)
     const dx = dir.x,
       dz = dir.z;
@@ -90,9 +159,23 @@ export class Physics {
       const perp2 = d2 - along * along;
       if (perp2 > c.r * c.r) continue;
       const t = along - Math.sqrt(c.r * c.r - perp2);
-      if (t > 0 && t < best) best = t;
+      if (t > 0 && t < best) {
+        best = t;
+        y0 = c.y0;
+      }
     }
-    return best;
+    return { t: best, y0 };
+  }
+
+  /** dolna krawędź najniższej korony drzewa nad punktem (gdy stoimy pod drzewem) albo null */
+  canopyUnder(x: number, z: number): number | null {
+    let y0: number | null = null;
+    for (const c of this.canopies) {
+      const dx = c.x - x,
+        dz = c.z - z;
+      if (dx * dx + dz * dz < c.r * c.r && (y0 === null || c.y0 < y0)) y0 = c.y0;
+    }
+    return y0;
   }
 
   /** czy w punkcie jest wolne miejsce na kulę o promieniu r */
