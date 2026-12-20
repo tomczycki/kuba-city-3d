@@ -28,6 +28,8 @@ export class Effects {
   private skidIdx = 0;
   private dust: ParticleSystem;
   private dustPos = new Vector3();
+  /** 0..1 – ilość cząsteczek zależnie od poziomu grafiki */
+  quality = 1;
 
   constructor(scene: Scene) {
     // ślady opon: cienkie ciemne płaty na asfalcie (instancje jednej siatki)
@@ -116,7 +118,7 @@ export class Effects {
     s.m.setEnabled(true);
     if (dust) {
       this.dustPos.set(x, 0.2, z);
-      this.dust.manualEmitCount = 2;
+      this.dust.manualEmitCount = this.quality < 0.5 ? 1 : 2;
     }
   }
 

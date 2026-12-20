@@ -44,6 +44,7 @@ Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM
 - **XP, osiągnięcia, wyścigi** – poziomy gracza, 8 osiągnięć, 3 wyścigi na czas z odliczaniem, punktami kontrolnymi i medalami.
 
 Testy: `npm test` (generatory zadań i system uszkodzeń), `npm run typecheck`.
+Testy przeglądarkowe (Playwright, headless Chromium): `npm run test:e2e` (buduje grę i uruchamia scenariusze z `tests/e2e/`). Wolny bot jeżdżący po wyścigach: `E2E_SLOW=1 npm run test:e2e` lub `node tests/e2e/run.mjs race-bot` (opcje `E2E_RACE=r1|r2|r3`, `E2E_CAR=mini|cruiser|racer`). Wymaga zainstalowanego `playwright` (lokalnie lub globalnie).
 
 ## Uruchomienie lokalne
 

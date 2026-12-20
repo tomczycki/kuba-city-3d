@@ -12,6 +12,10 @@ let failed = 0;
 try {
   for (const f of specs) {
     const m = await import(join(dir, f));
+    if (m.slow && !only.length && !process.env.E2E_SLOW) {
+      console.log(`\n⏭ ${m.name} (wolny – uruchom: E2E_SLOW=1 npm run test:e2e lub node tests/e2e/run.mjs ${f.replace('.spec.mjs', '')})`);
+      continue;
+    }
     console.log(`\n▶ ${m.name}`);
     try {
       const t = await m.run();

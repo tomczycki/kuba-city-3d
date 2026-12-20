@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 (niewdrożone – bez publikacji na Hostingerze)
+### Dodano
+- Fizyczne krawężniki (15 cm nad jezdnią) i schody przed budynkami z płynnym wchodzeniem/schodzeniem (podnoszone kolana, pochylenie sylwetki).
+- Prawdziwa fizyka skoku (≈1,4 m): wskakiwanie na ławki, murki i zaparkowane auta; mniejsza kontrola w powietrzu.
+- Kamera pod drzewami i przy przeszkodach: obniża się pod koronę, nie wchodzi w ściany, podąża za wysokością postaci.
+- Kolizja bramy warsztatu (zamknięta blokuje, otwiera się po podejściu).
+- Kolejka okien: awans na kolejny poziom czeka, aż zamkniesz wynik wyścigu / dialog / warsztat.
+- Opcjonalny licznik FPS (Ustawienia → Gra): FPS, średni i najgorszy czas klatki.
+- Testy przeglądarkowe Playwright w repozytorium (`npm run test:e2e`): ruch, kamera/okna, regresja, wymowa (zamockowana), grafika/FPS oraz bot jeżdżący po wyścigach (`E2E_SLOW=1`).
+
+### Zmieniono
+- Medale wyścigów skalibrowane botem jadącym Kubą Mini: Mała pętla 36/48/68 s, Wielka pętla 66/88/127 s, Miejski zygzak 101/135/194 s.
+- Poziomy grafiki: Wysoka (do 1,75×, bloom, cień 2048), Średnia (do 1,25×, lekki bloom, cień 1024 co 2. klatkę), Niska (80% rozdzielczości, bez bloomu/FXAA/winiety/cieni, mniej kurzu).
+- Wybór głosów: ścisłe dopasowanie języka (np. `et-EE` nie jest już brane za `en`/`es`).
+
+### Znane ograniczenia
+- Krawężniki są fizyczne tylko dla postaci (auta nadal po nich przejeżdżają).
+- Postać stojąca na dachu auta nie jedzie razem z nim.
+
 ## 0.2.0
 ### Dodano
 - Interaktywna mapa (klikalne ikony, zoom, przesuwanie), nawigacja GPS po grafie ulic (A*), ponowne wyznaczanie trasy, strzałka skrętu, światełka na drodze, słup światła i dźwięk na celu, opcjonalny lektor.

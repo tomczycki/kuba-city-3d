@@ -25,7 +25,7 @@ const KNOWN = /samantha|daniel|karen|moira|serena|alex|monica|paulina|jorge|dieg
 
 export function scoreVoice(v: { name: string; lang: string; localService?: boolean }, lang: SpeechLang): number {
   const l = v.lang.toLowerCase().replace('_', '-');
-  if (!l.startsWith(lang)) return -1;
+  if (l !== lang && !l.startsWith(lang + '-')) return -1;
   if (BAD.test(v.name)) return 1;
   let s = 20;
   const idx = PREFERRED[lang].indexOf(l);

@@ -54,6 +54,7 @@ export class SettingsUI {
     this.body.innerHTML = `
       <h3>🎮 Gra</h3>
       <div class="set-row">${tog('sound', '🔊 Dźwięk', s.sound)}${tog('music', '🎵 Muzyka', s.music)}</div>
+      <div class="set-row">${tog('showFps', '📈 Pokaż licznik FPS', s.showFps)}</div>
       <div class="set-row"><b>🖥️ Grafika</b><div class="seg">${(['low', 'medium', 'high'] as const).map((q) => `<button class="${s.graphics === q ? 'on' : ''}" data-gfx="${q}">${q === 'low' ? 'Niska' : q === 'medium' ? 'Średnia' : 'Wysoka'}</button>`).join('')}</div></div>
       <h3>📍 GPS</h3>
       <div class="set-row">${tog('gpsLights', '💡 Światła trasy na jezdni', s.gpsLights)}${tog('gpsVoice', '🗣️ Głos nawigacji po polsku', s.gpsVoice)}</div>

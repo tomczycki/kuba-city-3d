@@ -296,3 +296,7 @@ input[type=range] { width: 180px; }
 .rr-medal { font-size: 90px; }
 .rr-time { font-size: 54px; font-weight: 900; color: #e03131; }
 .rr-limits { font-size: 15px; opacity: .8; margin: 6px 0; }
+
+/* licznik FPS (opcjonalny, Ustawienia → Gra) */
+#fps { position: fixed; left: 8px; bottom: 8px; z-index: 60; background: rgba(0,0,0,.55); color: #9f9; font: 700 12px/1.3 ui-monospace, monospace; padding: 3px 7px; border-radius: 6px; pointer-events: none; white-space: pre; }
+#fps.hidden { display: none; }

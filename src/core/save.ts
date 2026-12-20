@@ -25,6 +25,8 @@ export interface SaveData {
     sound: boolean;
     music: boolean;
     shadows: boolean;
+    /** opcjonalny licznik FPS w rogu ekranu */
+    showFps: boolean;
     gpsLights: boolean;
     gpsVoice: boolean;
     graphics: 'low' | 'medium' | 'high';
@@ -94,6 +96,7 @@ export function defaultSave(): SaveData {
       sound: true,
       music: true,
       shadows: true,
+      showFps: false,
       gpsLights: true,
       gpsVoice: false,
       graphics: 'high',

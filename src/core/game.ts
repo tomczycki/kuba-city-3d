@@ -191,22 +191,38 @@ export class Game {
     });
   }
 
+  /**
+   * Trzy poziomy grafiki (każdy świadomie tańszy od poprzedniego):
+   *  - Wysoka: rozdzielczość do 1,75× (ostre ekrany), bloom pół-rozdz., FXAA, cień 2048 co klatkę.
+   *  - Średnia: rozdzielczość do 1,25×, lekki bloom (ćwierć-rozdz., mały kernel), FXAA, cień 1024 co 2. klatkę.
+   *  - Niska: rozdzielczość 0,8× (renderujemy 80% pikseli), bez bloomu/FXAA/winiety/cieni, mniej świateł i cząsteczek.
+   */
   applyGraphics(q: 'low' | 'medium' | 'high'): void {
     this.save.data.settings.graphics = q;
-    const dpr = Math.min(window.devicePixelRatio || 1, q === 'high' ? 1.75 : q === 'medium' ? 1.25 : 1);
-    this.engine.setHardwareScalingLevel(1 / dpr);
+    const dpr = window.devicePixelRatio || 1;
+    const scale = q === 'high' ? Math.min(dpr, 1.75) : q === 'medium' ? Math.min(dpr, 1.25) : 0.8;
+    this.engine.setHardwareScalingLevel(1 / scale);
     const p = this.pipe;
     if (p) {
       p.bloomEnabled = q !== 'low';
-      p.fxaaEnabled = q !== 'low' || dpr > 1;
+      p.bloomScale = q === 'high' ? 0.5 : 0.25;
+      p.bloomKernel = q === 'high' ? 48 : 24;
+      p.fxaaEnabled = q !== 'low';
+      p.imageProcessing.vignetteEnabled = q !== 'low';
     }
     const sm = this.sky.shadows.getShadowMap();
-    if (sm) sm.refreshRate = q === 'low' ? 3 : 1;
-    this.sky.sun.shadowEnabled = this.save.data.settings.shadows && q !== 'low';
+    const shadowsOn = this.save.data.settings.shadows && q !== 'low';
+    if (sm) {
+      sm.refreshRate = q === 'high' ? 1 : 2;
+      const size = q === 'high' ? 2048 : 1024;
+      if (shadowsOn && sm.getSize().width !== size) sm.resize(size);
+    }
+    this.sky.sun.shadowEnabled = shadowsOn;
+    this.fx.quality = q === 'low' ? 0.4 : q === 'medium' ? 0.7 : 1;
     this.save.markDirty();
   }
 
-  private pipe: DefaultRenderingPipeline | null = null;
+  pipe: DefaultRenderingPipeline | null = null;
 
   private setupPipeline(): void {
     const p = new DefaultRenderingPipeline('pipe', true, this.scene, [this.rig.camera]);
@@ -674,6 +690,35 @@ export class Game {
     this.updateSceneBits(dt);
     this.scene.render();
     this.input.endFrame();
+    this.tickFps(dt);
+  }
+
+  private fpsAcc = 0;
+  private fpsFrames = 0;
+  private fpsWorst = 0;
+  private fpsEl: HTMLElement | null = null;
+
+  /** opcjonalny licznik FPS: średnia z 0,5 s + najgorsza klatka (ms) */
+  private tickFps(dt: number): void {
+    const on = this.save.data.settings.showFps;
+    this.fpsEl ??= document.getElementById('fps');
+    const el = this.fpsEl;
+    if (!el) return;
+    if (!on) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    const ms = this.engine.getDeltaTime();
+    this.fpsAcc += ms;
+    this.fpsFrames++;
+    this.fpsWorst = Math.max(this.fpsWorst, ms);
+    void dt;
+    if (this.fpsAcc >= 500) {
+      const fps = (this.fpsFrames * 1000) / this.fpsAcc;
+      el.textContent = `${fps.toFixed(0)} FPS\n${(this.fpsAcc / this.fpsFrames).toFixed(1)} ms (max ${this.fpsWorst.toFixed(0)})`;
+      this.fpsAcc = this.fpsFrames = this.fpsWorst = 0;
+    }
   }
 
   private menuCamera(dt: number): void {
@@ -982,6 +1027,7 @@ export class Game {
       this.rig.snap(x, z, yaw ?? (this.inCar ? this.inCar.yaw : this.player.yaw));
     },
     begin: () => this.begin(),
+    races: RACES,
     freeCam: (p: number[] | null, t?: number[]) => {
       this.freeCam = p && t ? { p: new Vector3(p[0], p[1], p[2]), t: new Vector3(t[0], t[1], t[2]) } : null;
     },
