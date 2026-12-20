@@ -13,8 +13,11 @@ Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM
 | Shift | bieg |
 | Spacja | hamulec ręczny (drift) |
 | E | wsiadanie / wysiadanie, rozmowa z nauczycielem, zakup auta w garażu (naciśnij E dwa razy) |
-| M | mapa miasta |
-| R | powrót do garażu |
+| M | mapa miasta (klikalne ikony, zoom, przesuwanie, „Ustaw GPS”) |
+| R | powrót do garażu (nie naprawia auta!) |
+| G | włącz / wyłącz nawigację GPS |
+| C | zmiana kamery (standardowa / blisko / daleko / z maski) |
+| Spacja (pieszo) | skok |
 | Esc | pauza |
 | Mysz (przeciąganie) | obrót kamery |
 | 1–4 | odpowiedzi w misjach |
@@ -29,6 +32,18 @@ Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM
 - ok. 480 monet (odnawiają się codziennie),
 - trzy misje: **Pani Liczba** (matematyka), **Mr. Tom** (angielski), **Señora Luna** (hiszpański),
 - automatyczny zapis (LocalStorage, klucz `kubacity3d.save.v1`).
+
+## Nowości w wersji 0.2
+
+- **Mapa i GPS** – klikalna mapa (M) z misjami, garażem, warsztatem i wyścigami; dowolny punkt jako cel; fioletowa trasa po prawdziwych ulicach (A*), przeliczana po zjechaniu z drogi, strzałka skrętu, słup światła na celu, podpowiedzi głosowe.
+- **Wymowa i poziomy** – Web Speech API z automatycznym wyborem najlepszego głosu (en-GB/US, es-ES/MX, pl-PL), przyciski Posłuchaj / Wolniej / Powtórz, ustawienia głosu. 4 poziomy trudności dla każdego przedmiotu (50 / 100 / 200 / 350 monet bazowo), ponad 150 słów na język, losowa matematyka, podpowiedzi i wyjaśnienia. Architektura pod własne pliki MP3: `public/audio/README.md`.
+- **Uszkodzenia** – 100 pkt sprawności, wgniecenia, pęknięte światła, lekki dym, spadek osiągów w pięciu przedziałach. Bez ognia i wybuchów.
+- **KUBA GARAGE** – warsztat z bramą, mechanikiem Maxem, naprawą (2 monety za punkt), zadaniem edukacyjnym za tańszą/darmową naprawę oraz **holownikiem** (menu pauzy, za darmo).
+- **Tuning** – 18 lakierów (połysk/metalik/mat), pasy, tablica, 5 felg, 3 spoilery, światła, neony, 3 poziomy silnika/hamulców/przyczepności; podgląd na żywo przed zakupem; stan zapisywany osobno dla każdego auta.
+- **Kamera i świat** – widoki (C), kolizje kamery z budynkami i koronami drzew, ślady opon i kurz, skok.
+- **XP, osiągnięcia, wyścigi** – poziomy gracza, 8 osiągnięć, 3 wyścigi na czas z odliczaniem, punktami kontrolnymi i medalami.
+
+Testy: `npm test` (generatory zadań i system uszkodzeń), `npm run typecheck`.
 
 ## Uruchomienie lokalne
 
@@ -67,14 +82,15 @@ Uwagi:
 
 ```
 src/
-  config/     ← dane: world, cars, buildings, districts, missions, vocab
-  core/       ← game (pętla), input, audio, save, events, rng
+  config/     ← dane: world, cars, buildings, districts, missions, vocab, tuning, races, difficulty
+  core/       ← game (pętla), input, audio, speech, save, events, rng, progress, workshopFlow, raceFlow
+  nav/        ← graf ulic, A*, nawigacja GPS
   gfx/        ← geo (generator brył), materials, signs, carModel
-  world/      ← city, roads, buildingBuilder, yards, props, coins, sky, npcs
+  world/      ← city, roads, buildingBuilder, yards, props, coins, sky, npcs, workshop, effects
   entities/   ← player, car, character, cameraRig
   physics/    ← opakowanie Rapiera
   missions/   ← generatory pytań, menedżer misji
-  ui/         ← hud, minimap, dialog
+  ui/         ← hud, minimap, dialog, settings, workshop, tuningPanel
 ```
 
 ### Jak dodać…
