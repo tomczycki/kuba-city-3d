@@ -9,7 +9,7 @@ const SIZE = MARGIN * 2 * S;
 export interface MapMarker {
   /** identyfikator do klikania (np. 'mission:math') */
   id?: string;
-  kind?: 'mission' | 'garage' | 'workshop' | 'car' | 'custom';
+  kind?: 'mission' | 'garage' | 'workshop' | 'car' | 'custom' | 'race';
   x: number;
   z: number;
   icon: string;

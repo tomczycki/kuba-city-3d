@@ -29,6 +29,7 @@ export interface TuningDeps {
   save(): void;
   markDirty(): void;
   refreshMoney(): void;
+  onBuy?(): void;
 }
 
 /** Zakładki tuningu w warsztacie: podgląd na żywo przed zakupem, zakup raz – zakładanie za darmo. */
@@ -182,6 +183,7 @@ export class TuningPanel {
     this.pending = null;
     this.d.audio.buy();
     this.d.toast('Kupione i założone! 🎉', 'good');
+    this.d.onBuy?.();
     this.d.save();
     this.d.refreshMoney();
     this.draw();

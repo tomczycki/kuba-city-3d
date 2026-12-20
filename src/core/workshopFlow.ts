@@ -42,6 +42,10 @@ export class WorkshopFlow {
 
   constructor(private g: Game, readonly site: WorkshopSite, readonly ui: WorkshopUI, private truck: TransformNode) {
     this.tuning = new TuningPanel({
+      onBuy: () => {
+        g.progress.addXp(8);
+        g.progress.unlock('tuner');
+      },
       audio: g.audio,
       money: () => g.save.data.money,
       spend: (n) => {

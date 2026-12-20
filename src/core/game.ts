@@ -4,6 +4,7 @@ import { defaultMods } from '../config/tuning';
 import type { ImpactResult } from '../entities/carDamage';
 import { MISSIONS, type MissionDef } from '../config/missions';
 import { getLevel } from '../config/difficulty';
+import { RACES } from '../config/races';
 import { Navigation, type NavTarget } from '../nav/navigation';
 import { snapToRoad } from '../nav/roadGraph';
 import { streetAt } from '../config/world';
@@ -23,6 +24,9 @@ import { MissionNpcs } from '../world/npcs';
 import { WorkshopSite, buildTowTruck } from '../world/workshop';
 import { WorkshopUI } from '../ui/workshop';
 import { WorkshopFlow } from './workshopFlow';
+import { RaceFlow } from './raceFlow';
+import { ACHIEVEMENTS, Progress, levelOf } from './progress';
+import { WORLD } from '../config/world';
 import { Sky } from '../world/sky';
 import { AudioManager } from './audio';
 import { Speech } from './speech';
@@ -60,6 +64,9 @@ export class Game {
   speech!: Speech;
   settings!: SettingsUI;
   ws!: WorkshopFlow;
+  race!: RaceFlow;
+  progress = new Progress(this.save);
+  private blockCheck = 0;
   map!: MapRenderer;
   nav!: Navigation;
 
@@ -81,7 +88,7 @@ export class Game {
   private skidT = 0;
 
   get uiOpen(): boolean {
-    return this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active;
+    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active || !!this.race?.locked;
   }
 
   // ------------------------------------------------------------------ INIT
@@ -131,6 +138,7 @@ export class Game {
       soundOn: () => this.audio.sound,
     });
     this.dialog = new DialogUI(this.audio, this.missions, this.speech);
+    this.race = new RaceFlow(this);
     this.ws = new WorkshopFlow(this, new WorkshopSite(this.scene, this.mats, this.city), new WorkshopUI(this.audio), buildTowTruck(this.scene, this.mats));
     this.settings = new SettingsUI(this.save, this.speech, this.audio, {
       onGraphics: (q) => this.applyGraphics(q),
@@ -158,7 +166,12 @@ export class Game {
       this.hud.setMoney(total, delta);
     });
     this.events.on('toast', ({ text, kind }) => this.hud.toast(text, kind));
-    this.events.on('missionDone', ({ id }) => {
+    this.progress.onChange = () => this.refreshLevel();
+    this.progress.onLevelUp = (lv) => this.showLevelUp(lv);
+    this.progress.onAchievement = (a) => this.hud.toast(`🏆 Osiągnięcie: ${a.icon} ${a.name}!`, 'good');
+    this.refreshLevel();
+    this.events.on('missionDone', ({ id, stars }) => {
+      this.progress.missionDone(id, stars);
       this.hud.toast(`Misja ukończona: ${MISSIONS.find((m) => m.id === id)?.title}!`, 'good');
     });
 
@@ -377,7 +390,7 @@ export class Game {
       if (m.kind === 'mission') {
         const def = MISSIONS.find((q) => 'mission:' + q.id === m.id)!;
         this.mapSel = this.missionTarget(def);
-      } else this.mapSel = { x: m.x, z: m.z, label: m.label ?? 'Cel', icon: m.icon, kind: m.kind === 'garage' ? 'garage' : m.kind === 'workshop' ? 'workshop' : 'car', id: m.id };
+      } else this.mapSel = { x: m.x, z: m.z, label: m.label ?? 'Cel', icon: m.icon, kind: m.kind === "garage" ? "garage" : m.kind === "workshop" ? "workshop" : m.kind === "race" ? "race" : "car", id: m.id };
     } else {
       const s = snapToRoad(p.point.x, p.point.z);
       this.map.selected = null;
@@ -406,6 +419,7 @@ export class Game {
       extra = `<span>${lv.icon} ${lv.name}</span><span>🎁 do ${Math.round(lv.base * 1.2)} 🪙</span>`;
     } else if (t.kind === 'garage') desc = 'Tu parkują Twoje samochody.';
     else if (t.kind === 'workshop') desc = 'Naprawa i tuning samochodów.';
+    else if (t.kind === 'race') desc = 'Wyścig na czas! Wjedź na start autem i naciśnij E. Do zdobycia medale i nagrody.';
     else if (t.kind === 'car') desc = 'Twój samochód.';
     else desc = 'Cel przesunięty na najbliższą ulicę.';
     const active = this.nav.active && this.nav.target && Math.hypot(this.nav.target.x - t.x, this.nav.target.z - t.z) < 1;
@@ -461,6 +475,7 @@ export class Game {
   private setPaused(v: boolean): void {
     if (this.dialog.open) return;
     this.paused = v;
+    if (v) this.fillAchievements();
     $('pause').classList.toggle('hidden', !v);
     this.input.clear();
   }
@@ -542,6 +557,8 @@ export class Game {
   }
 
   private interact(): void {
+    const rs = this.inCar ? this.race.nearStart(this.inCar.x, this.inCar.z) : null;
+    if (rs) return this.race.begin(rs);
     if (this.ws.canEnter(this.inCar ? this.inCar.x : this.player.x, this.inCar ? this.inCar.z : this.player.z, !!this.inCar)) {
       if (this.inCar || !this.cars.some((c) => Math.hypot(c.x - this.player.x, c.z - this.player.z) < 3.2)) return this.ws.enter();
     }
@@ -583,6 +600,8 @@ export class Game {
         this.save.save();
         this.events.emit('money', { total: this.save.data.money, delta: 0 });
         this.audio.buy();
+        this.progress.addXp(50);
+        this.progress.unlock('first_car');
         this.events.emit('toast', { text: `Kupiono: ${car.def.name}! 🎉`, kind: 'good' });
         this.enterCar(car, true);
       }
@@ -609,6 +628,7 @@ export class Game {
   }
 
   private returnToGarage(): void {
+    this.race.cancel();
     const g = this.city.anchor('garage');
     if (!g) return;
     if (this.inCar) {
@@ -706,6 +726,7 @@ export class Game {
     this.player.render(alpha, dt, running);
     for (const c of this.cars) c.render(alpha, dt);
     this.ws.update(dt, this.t);
+    this.race.update(dt, this.t);
 
     // --- cel kamery
     const car = this.inCar;
@@ -749,6 +770,7 @@ export class Game {
         car.lastImpact = 0;
       }
       this.save.data.stats.meters += Math.abs(car.speed) * dt;
+      this.progress.drive(Math.abs(car.speed) * dt);
     } else {
       this.audio.setEngine(false, 0, 0);
       this.audio.setSkid(0);
@@ -760,6 +782,7 @@ export class Game {
       this.save.data.money += c.v;
       this.save.data.coinsTaken.push(c.id);
       this.save.data.stats.coins++;
+      this.progress.addXp(1);
       this.events.emit('money', { total: this.save.data.money, delta: c.v });
       this.audio.coin(c.v >= 5);
       this.fx.pop(c.x, 1.2, c.z, c.v >= 5);
@@ -767,6 +790,13 @@ export class Game {
       this.hud.setCoinsLeft(this.coins.remaining);
     }
 
+    this.blockCheck -= dt;
+    if (this.blockCheck <= 0) {
+      this.blockCheck = 0.5;
+      const bi = WORLD.blockCenters.findIndex((c) => Math.abs(tx - c) < WORLD.blockSize / 2);
+      const bj = WORLD.blockCenters.findIndex((c) => Math.abs(tz - c) < WORLD.blockSize / 2);
+      if (bi >= 0 && bj >= 0 && this.progress.visit(bi, bj)) this.hud.toast('🧭 Nowa dzielnica odkryta! +5 XP', 'info');
+    }
     this.updateHud(dt, car, tx, tz, spd);
     this.npcs.update(this.t, this.missions.nextMission()?.id ?? null, new Set(MISSIONS.filter((m) => this.missions.isDone(m.id)).map((m) => m.id)));
 
@@ -788,12 +818,37 @@ export class Game {
     this.audio.crash(h.severity === 'scratch' ? 0.1 : power);
     this.rig.bump(Math.min(1, 0.15 + power));
     if (h.points > 0) {
+      this.progress.damaged();
       this.hud.floatText(`-${h.points} 🔧`);
       if (h.severity === 'strong') this.hud.toast(`Auć! Mocne uderzenie. Sprawność: ${car.hp}%`, 'bad');
       else if (car.hp <= 25 && car.hp > 0) this.hud.toast('Auto jest mocno uszkodzone! Zjedź do warsztatu 🔧', 'bad');
     }
     if (car.hp === 0) this.hud.toast('Auto potrzebuje pomocy drogowej! Otwórz menu (Esc) i wezwij lawetę 🚚', 'bad');
     this.save.markDirty();
+  }
+
+  private refreshLevel(): void {
+    const l = levelOf(this.save.data.xp);
+    $('lvlVal').textContent = String(l.level);
+    ($('lvlBar').firstElementChild as HTMLElement).style.width = `${Math.round((l.cur / l.next) * 100)}%`;
+  }
+
+  private showLevelUp(level: number): void {
+    $('luNum').textContent = String(level);
+    $('levelUp').classList.remove('hidden');
+    this.audio.fanfare();
+    this.input.clear();
+    $('luOk').onclick = () => {
+      $('levelUp').classList.add('hidden');
+      ($('game') as HTMLCanvasElement).focus();
+    };
+  }
+
+  private fillAchievements(): void {
+    $('achGrid').innerHTML = ACHIEVEMENTS.map((a) => {
+      const on = this.progress.has(a.id);
+      return `<div class="ach ${on ? 'on' : ''}" title="${a.desc}"><span>${on ? a.icon : '🔒'}</span><b>${a.name}</b><small>${a.desc}</small></div>`;
+    }).join('');
   }
 
   private persist(force: boolean): void {
@@ -820,7 +875,11 @@ export class Game {
     // podpowiedzi
     let prompt: string | null = null;
     if (!this.uiOpen) {
-      if (car && this.ws.canEnter(car.x, car.z, true)) prompt = '<kbd>E</kbd> 🔧 Warsztat KUBA GARAGE';
+      const rs = car ? this.race.nearStart(car.x, car.z) : null;
+      if (rs) {
+        const b = this.race.best(rs.id);
+        prompt = `<kbd>E</kbd> ${rs.icon} Start wyścigu: ${rs.name}${b ? ` (rekord ${b.best.toFixed(1)} s)` : ''}`;
+      } else if (car && this.ws.canEnter(car.x, car.z, true)) prompt = '<kbd>E</kbd> 🔧 Warsztat KUBA GARAGE';
       else if (car) {
         prompt = Math.abs(car.speed) < 6 ? '<kbd>E</kbd> wysiądź' : null;
       } else {
@@ -861,7 +920,7 @@ export class Game {
     // mapa
     const markers = this.collectMarkers();
     const nt = this.nav.target;
-    const st: MapState = { x, z, yaw: car ? car.yaw : this.player.yaw, markers, coins: this.coins.list, route: this.nav.remainingPath(), target: nt ? { x: nt.x, z: nt.z, icon: nt.icon } : null };
+    const st: MapState = { x, z, yaw: car ? car.yaw : this.player.yaw, markers, coins: this.coins.list, route: this.nav.remainingPath(), target: this.race.nextTarget() ?? (nt ? { x: nt.x, z: nt.z, icon: nt.icon } : null) };
     const camYaw = this.rig.heading;
     st.yaw = this.mapOpen ? 0 : camYaw;
     if (this.mapOpen) {
@@ -872,6 +931,7 @@ export class Game {
 
   private collectMarkers(): MapMarker[] {
     const out: MapMarker[] = [];
+    for (const r of RACES) out.push({ id: 'race:' + r.id, kind: 'race', x: r.pts[0][0], z: r.pts[0][1], icon: r.icon, color: r.color, important: true, label: 'Wyścig: ' + r.name });
     if (this.ws.site.ok) out.push({ id: 'workshop:main', kind: 'workshop', x: this.ws.site.door.x, z: this.ws.site.door.z, icon: '🔧', color: '#ff7b00', important: true, label: 'KUBA GARAGE – warsztat' });
     const next = this.missions.nextMission();
     for (const n of this.npcs.list) {
