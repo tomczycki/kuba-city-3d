@@ -59,6 +59,7 @@ export class MissionManager {
 
   /** maksymalna możliwa nagroda za misję na danym poziomie */
   maxReward(def: MissionDef): number {
+    if (def.workshop) return 0;
     return Math.round(getLevel(this.level(def)).base * 1.2);
   }
 
@@ -131,12 +132,19 @@ export class MissionManager {
     const ratio = s.firstTry / total;
     const stars = ratio >= 0.99 ? 3 : ratio >= 0.65 ? 2 : 1;
     const base = getLevel(s.level).base;
-    const reward = Math.round(base * (0.5 + 0.5 * ratio)) + (stars === 3 ? Math.round(base * 0.2) : 0);
+    const wsTask = !!s.def.workshop;
+    const reward = wsTask ? 0 : Math.round(base * (0.5 + 0.5 * ratio)) + (stars === 3 ? Math.round(base * 0.2) : 0);
     const p = this.progress(s.def.id);
     const d = this.save.data;
-    d.missions[s.def.id] = { done: p.done + 1, bestStars: Math.max(p.bestStars, stars), correct: p.correct + s.firstTry };
+    if (!wsTask) d.missions[s.def.id] = { done: p.done + 1, bestStars: Math.max(p.bestStars, stars), correct: p.correct + s.firstTry };
     this.stat().missions++;
     d.money += reward;
+    if (wsTask) {
+      this.save.save();
+      const res: FinishResult = { stars, reward: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level };
+      this.session = null;
+      return res;
+    }
     // opcjonalne automatyczne dopasowanie trudności
     let levelChange: 'up' | 'down' | null = null;
     let newLevel = s.level;

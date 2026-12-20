@@ -16,6 +16,8 @@ export interface MissionDef {
   rewardPerCorrect: number;
   bonus3Stars: number;
   lang?: string; // język syntezatora mowy
+  /** zadanie od mechanika: zamiast monet daje zniżkę/darmową naprawę, nie jest misją z mapy */
+  workshop?: boolean;
   npc: {
     name: string;
     emoji: string;
@@ -47,3 +49,11 @@ export const MISSIONS: MissionDef[] = [
     outro: '¡Muy bien! ¡Excelente! Bardzo dobrze!',
   },
 ];
+
+/** Zadanie mechanika Maxa z warsztatu KUBA GARAGE (nie ma znacznika na mapie, nie liczy się do misji). */
+export const WORKSHOP_TASK: MissionDef = {
+  id: 'workshop_task', order: 99, title: 'Zadanie mechanika', desc: 'Rozwiąż 3 zadania, a Max naprawi auto taniej lub za darmo.', subject: 'math', icon: '🔧', color: '#ff7b00', generator: 'math', rounds: 3, rewardPerCorrect: 0, bonus3Stars: 0, workshop: true,
+  npc: { name: 'Mechanik Max', emoji: '👨‍🔧', building: 'workshop', side: 0, look: { shirt: '#1d78c1', pants: '#1d78c1', skin: '#f2c19b', hair: '#3b2a1a', cap: '#ff7b00' } },
+  intro: 'Cześć Kuba! Jestem Max, mechanik. Rozwiąż 3 zadania z liczbami, a naprawię Twoje auto taniej – albo za darmo, jeśli brakuje Ci monet!',
+  outro: 'Brawo! Dobra robota. Biorę się za naprawę!',
+};

@@ -20,6 +20,9 @@ import { City } from '../world/city';
 import { Coins } from '../world/coins';
 import { Effects } from '../world/effects';
 import { MissionNpcs } from '../world/npcs';
+import { WorkshopSite, buildTowTruck } from '../world/workshop';
+import { WorkshopUI } from '../ui/workshop';
+import { WorkshopFlow } from './workshopFlow';
 import { Sky } from '../world/sky';
 import { AudioManager } from './audio';
 import { Speech } from './speech';
@@ -56,6 +59,7 @@ export class Game {
   dialog!: DialogUI;
   speech!: Speech;
   settings!: SettingsUI;
+  ws!: WorkshopFlow;
   map!: MapRenderer;
   nav!: Navigation;
 
@@ -71,12 +75,12 @@ export class Game {
   private objTimer = 0;
   private saveTimer = 0;
   private lastPlayerRun = false;
-  private freeCam: { p: Vector3; t: Vector3 } | null = null;
+  freeCam: { p: Vector3; t: Vector3 } | null = null;
   private mapSel: NavTarget | null = null;
   private arriveTimer = 0;
 
   get uiOpen(): boolean {
-    return this.dialog.open || this.mapOpen || this.paused || this.settings.open;
+    return this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active;
   }
 
   // ------------------------------------------------------------------ INIT
@@ -126,6 +130,7 @@ export class Game {
       soundOn: () => this.audio.sound,
     });
     this.dialog = new DialogUI(this.audio, this.missions, this.speech);
+    this.ws = new WorkshopFlow(this, new WorkshopSite(this.scene, this.mats, this.city), new WorkshopUI(this.audio), buildTowTruck(this.scene, this.mats));
     this.settings = new SettingsUI(this.save, this.speech, this.audio, {
       onGraphics: (q) => this.applyGraphics(q),
       onGps: () => {
@@ -313,7 +318,14 @@ export class Game {
       this.save.markDirty();
     };
     for (const id of ['bMap', 'bSound', 'bMusic', 'bHelp']) $(id).addEventListener('click', () => ($('game') as HTMLCanvasElement).focus());
-    this.dialog.onClose = () => ($('game') as HTMLCanvasElement).focus();
+    this.dialog.onClose = () => {
+      ($('game') as HTMLCanvasElement).focus();
+      this.ws.onDialogClosed(this.t);
+    };
+    $('pTow').onclick = () => {
+      this.setPaused(false);
+      this.ws.startTow();
+    };
     $('pSettings').onclick = () => {
       $('pause').classList.add('hidden');
       this.settings.toggle(true);
@@ -501,7 +513,7 @@ export class Game {
     this.events.emit('enterCar', { id: car.def.id });
   }
 
-  private exitCar(): void {
+  exitCar(): void {
     const car = this.inCar;
     if (!car) return;
     if (Math.abs(car.speed) > 6) {
@@ -529,6 +541,9 @@ export class Game {
   }
 
   private interact(): void {
+    if (this.ws.canEnter(this.inCar ? this.inCar.x : this.player.x, this.inCar ? this.inCar.z : this.player.z, !!this.inCar)) {
+      if (this.inCar || !this.cars.some((c) => Math.hypot(c.x - this.player.x, c.z - this.player.z) < 3.2)) return this.ws.enter();
+    }
     if (this.inCar) return this.exitCar();
     const px = this.player.x,
       pz = this.player.z;
@@ -648,9 +663,12 @@ export class Game {
     if (inp.wasPressed('escape')) {
       if (this.settings.open) this.settings.toggle(false);
       else if (this.mapOpen) this.toggleMap(false);
-      else if (!this.dialog.open) this.setPaused(!this.paused);
+      else if (this.ws.ui.open && !this.dialog.open && this.t - this.ws.lastDialogClose > 0.15) {
+        if (!this.ws.ui.busy) this.ws.close();
+      }
+      else if (!this.dialog.open && !this.ws.active && this.t - this.ws.lastDialogClose > 0.15) this.setPaused(!this.paused);
     }
-    if (!this.paused && !this.dialog.open && !this.settings.open) {
+    if (!this.paused && !this.dialog.open && !this.settings.open && !this.ws.active) {
       if (inp.wasPressed('m')) this.toggleMap();
     }
     const ui = this.uiOpen;
@@ -684,6 +702,7 @@ export class Game {
     const running = inp.isDown('shift') && this.player.realSpeed() > 4.5;
     this.player.render(alpha, dt, running);
     for (const c of this.cars) c.render(alpha, dt);
+    this.ws.update(dt, this.t);
 
     // --- cel kamery
     const car = this.inCar;
@@ -788,7 +807,8 @@ export class Game {
     // podpowiedzi
     let prompt: string | null = null;
     if (!this.uiOpen) {
-      if (car) {
+      if (car && this.ws.canEnter(car.x, car.z, true)) prompt = '<kbd>E</kbd> 🔧 Warsztat KUBA GARAGE';
+      else if (car) {
         prompt = Math.abs(car.speed) < 6 ? '<kbd>E</kbd> wysiądź' : null;
       } else {
         let bd = 4.6,
@@ -802,7 +822,8 @@ export class Game {
         }
         const npc = this.npcs.nearest(x, z, 4.6);
         const nd = npc ? Math.hypot(npc.x - x, npc.z - z) : 99;
-        if (npc && nd < bd) prompt = `<kbd>E</kbd> porozmawiaj: ${npc.def.npc.name} ${npc.def.icon}`;
+        if (!bc && this.ws.canEnter(x, z, false)) prompt = '<kbd>E</kbd> 🔧 Porozmawiaj z mechanikiem Maxem';
+        else if (npc && nd < bd) prompt = `<kbd>E</kbd> porozmawiaj: ${npc.def.npc.name} ${npc.def.icon}`;
         else if (bc) prompt = bc.locked ? `🔒 ${bc.def.name} – <kbd>E</kbd> kup za ${bc.def.price} 🪙` : `<kbd>E</kbd> wsiądź: ${bc.def.name}`;
       }
     }
@@ -838,6 +859,7 @@ export class Game {
 
   private collectMarkers(): MapMarker[] {
     const out: MapMarker[] = [];
+    if (this.ws.site.ok) out.push({ id: 'workshop:main', kind: 'workshop', x: this.ws.site.door.x, z: this.ws.site.door.z, icon: '🔧', color: '#ff7b00', important: true, label: 'KUBA GARAGE – warsztat' });
     const next = this.missions.nextMission();
     for (const n of this.npcs.list) {
       out.push({ id: 'mission:' + n.def.id, kind: 'mission', x: n.x, z: n.z, icon: n.def.icon, color: n.def.color, important: true, pulse: next?.id === n.def.id, label: n.def.title });

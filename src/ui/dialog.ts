@@ -51,7 +51,7 @@ export class DialogUI {
       <div class="bubble">${again ? `Znowu ty! Zagramy jeszcze raz? (Ukończono: ${p.done}×)` : def.intro}</div>
       <div class="lvl-title">Wybierz poziom trudności:</div>
       <div class="lvl-row">${chips}</div>
-      <div class="lvl-desc" id="lvlDesc">${lv.icon} ${lv.name}: ${lv.short}. Nagroda do <b>${this.missions.maxReward(def)} 🪙</b></div>
+      <div class="lvl-desc" id="lvlDesc">${lv.icon} ${lv.name}: ${lv.short}. ${def.workshop ? 'Nagroda: <b>tańsza lub darmowa naprawa 🔧</b>' : `Nagroda do <b>${this.missions.maxReward(def)} 🪙</b>`}</div>
       <div class="menu-buttons">
         <button class="btn green" id="dgStart">▶ Zaczynamy!</button>
         <button class="btn blue" id="dgLater">Później</button>
@@ -211,14 +211,15 @@ export class DialogUI {
       <div class="stars">${stars}</div>
       <div class="bubble">${def.outro}</div>
       <div>Poprawnie od razu: <b>${r.firstTry} / ${r.total}</b></div>
-      <div class="reward">+${r.reward} <span class="coin-ico" style="vertical-align:-6px"></span> monet!</div>
+      ${def.workshop ? '<div class="reward">🔧 Naprawa gotowa do startu!</div>' : `<div class="reward">+${r.reward} <span class="coin-ico" style="vertical-align:-6px"></span> monet!</div>`}
       ${note}
       <div class="menu-buttons">
         <button class="btn green" id="dgDone">Dziękuję!</button>
-        <button class="btn orange" id="dgAgain2">↻ Jeszcze raz</button>
+        ${def.workshop ? '' : '<button class="btn orange" id="dgAgain2">↻ Jeszcze raz</button>'}
       </div>`);
     document.getElementById('dgDone')!.onclick = () => this.close();
-    document.getElementById('dgAgain2')!.onclick = () => this.openIntro(def);
+    const again2 = document.getElementById('dgAgain2');
+    if (again2) again2.onclick = () => this.openIntro(def);
     this.onFinished?.(def, r.stars);
   }
 

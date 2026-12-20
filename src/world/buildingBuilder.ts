@@ -47,6 +47,9 @@ export function buildBuilding(c: Ctx, defId: string, x: number, z: number, rot: 
   if (def.kind === 'garage') {
     H = buildGarage(c, def, collide, sign);
     for (const sx of [-11, 0, 11]) slots.push({ x: wx(sx, -1.5), z: wz(sx, -1.5), rot });
+  } else if (def.kind === 'workshop') {
+    H = buildWorkshop(c, def, collide, sign);
+    slots.push({ x: wx(0, -3.5), z: wz(0, -3.5), rot });
   } else if (def.kind === 'gas') {
     H = buildGas(c, def, collide, sign);
   } else if (def.kind === 'station') {
@@ -641,5 +644,83 @@ function buildGarage(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn): 
   for (let i = 0; i < 4; i++) g.cylX(-w / 2 + 2 + (i % 2) * 1.2, 0.5 + Math.floor(i / 2) * 0.7, -d / 2 + 1.5, 0.5, 0.45, 10, '#22232b');
   g.box(w / 2 - 3, 0, -d / 2 + 1.2, 3.6, 1.6, 0.9, '#e63946');
   g.box(w / 2 - 3, 1.6, -d / 2 + 1.2, 3.8, 0.12, 1.0, '#c1121f');
+  return H + 4;
+}
+
+/** KUBA GARAGE: jasny warsztat z bramą (brama jest osobnym obiektem – patrz world/workshop.ts), podnośnikami i narzędziami. */
+function buildWorkshop(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn): number {
+  const { g, glow } = c;
+  const { w, d } = def;
+  const H = 6;
+  const t = 0.7;
+  const wall = '#fbfbfd';
+  const gate = 5; // połowa szerokości wjazdu
+  // jasna podłoga + żółte pasy bezpieczeństwa
+  g.box(0, 0.001, 0, w - t * 2, 0.04, d - t, '#e7ebf0');
+  g.box(0, 0.045, -3.5, 12, 0.02, 10, '#cfd6de');
+  for (const sx of [-6.2, 6.2]) g.flat(sx - 0.12, -8.5, sx + 0.12, 1.5, 0.08, '#ffd23f');
+  g.flat(-6.2, -8.62, 6.2, -8.38, 0.08, '#ffd23f');
+  // ściany: tył, boki (niebieski pas na dole), front z wjazdem
+  g.box(0, 0, -d / 2 + t / 2, w, H, t, wall);
+  g.box(-w / 2 + t / 2, 0, 0, t, H, d, wall);
+  g.box(w / 2 - t / 2, 0, 0, t, H, d, wall);
+  g.box(0, 0, -d / 2 + t + 0.02, w - 2 * t, 1.1, 0.06, '#1d78c1');
+  collide(0, -d / 2 + t / 2, w, t, H);
+  collide(-w / 2 + t / 2, 0, t, d, H);
+  collide(w / 2 - t / 2, 0, t, d, H);
+  const fw = w / 2 - gate;
+  for (const sg of [-1, 1]) {
+    g.box(sg * (gate + fw / 2), 0, d / 2 - t / 2, fw, H, t, wall);
+    g.box(sg * (gate + fw / 2), 0, d / 2 - t / 2 + 0.03, fw, 1.1, t, '#1d78c1');
+    collide(sg * (gate + fw / 2), d / 2 - t / 2, fw, t, H);
+    // słupy ramy bramy
+    g.box(sg * (gate + 0.2), 0, d / 2 - t / 2, 0.5, 4.4, t + 0.3, '#ff7b00');
+  }
+  g.box(0, 4.4, d / 2 - t / 2, gate * 2 + 0.9, H - 4.4, t + 0.3, '#ff7b00');
+  // dach z świetlikiem (żeby w środku było jasno)
+  const roof = '#1d78c1';
+  g.box(0, H, -d / 2 + 4.5, w + 1, 0.5, 9, roof);
+  g.box(0, H, d / 2 - 3.5, w + 1, 0.5, 7, roof);
+  g.box(-(w / 2 + 0.5 - 4.5), H, 0.5, 9, 0.5, d - 16, roof);
+  g.box(w / 2 + 0.5 - 4.5, H, 0.5, 9, 0.5, d - 16, roof);
+  // jasne panele oświetleniowe pod dachem
+  for (const sx of [-10, -4, 4, 10]) glow.box(sx, H - 0.2, -7, 3.2, 0.12, 0.7, '#fffbe0');
+  for (const sx of [-10, 10]) glow.box(sx, H - 0.2, 2, 3.2, 0.12, 0.7, '#fffbe0');
+  // neon + szyld nad bramą
+  g.box(0, H + 0.5, d / 2 - 0.3, 16, 3.3, 0.5, '#14213d');
+  glow.box(0, H + 0.45, d / 2 - 0.02, 16.4, 0.14, 0.14, '#ff7b00');
+  glow.box(0, H + 3.75, d / 2 - 0.02, 16.4, 0.14, 0.14, '#ff7b00');
+  glow.box(-8.1, H + 0.45, d / 2 - 0.02, 0.14, 3.44, 0.14, '#ff7b00');
+  glow.box(8.1, H + 0.45, d / 2 - 0.02, 0.14, 3.44, 0.14, '#ff7b00');
+  sign('KUBA GARAGE', '#14213d', '#ffd23f', 14.6, 2.4, 0, H + 1.0, d / 2 - 0.02, 0, 1);
+  sign('🔧 NAPRAWA · TUNING', '#ff7b00', '#ffffff', 10, 0.9, 0, 4.9, d / 2 + 0.2, 0, 1);
+  // podnośniki po bokach stanowiska
+  for (const sx of [-9.5, 9.5]) {
+    g.box(sx - 1.6, 0, -6.5, 0.35, 3.4, 0.35, '#ffb703');
+    g.box(sx + 1.6, 0, -6.5, 0.35, 3.4, 0.35, '#ffb703');
+    g.box(sx, 3.2, -6.5, 3.6, 0.3, 0.5, '#e63946');
+    g.box(sx, 0.05, -6.5, 3.6, 0.2, 1.4, '#495057');
+    collide(sx, -6.5, 3.8, 1.5, 3.5);
+  }
+  // stanowisko obsługi na środku: wyraźna platforma
+  g.box(0, 0.045, -3.5, 7.4, 0.07, 9.2, '#ffd23f');
+  g.box(0, 0.1, -3.5, 7.0, 0.04, 8.8, '#adb5bd');
+  // ściana z narzędziami (tablica) + skrzynia narzędziowa
+  g.box(-9, 1.2, -d / 2 + t + 0.06, 8, 3, 0.12, '#8d99ae');
+  const tools = ['#e63946', '#ffd23f', '#06d6a0', '#118ab2', '#ef476f', '#f8f9fa'];
+  for (let i = 0; i < 9; i++) g.box(-12.4 + i * 0.85, 1.6 + (i % 3) * 0.7, -d / 2 + t + 0.15, 0.18, 0.9, 0.12, tools[i % tools.length]);
+  g.box(-3.5, 0, -d / 2 + 1.1, 2.6, 1.3, 1.0, '#e63946');
+  g.box(-3.5, 1.3, -d / 2 + 1.1, 2.8, 0.1, 1.1, '#c1121f');
+  // regały z pudłami i opony
+  for (const lvl of [0, 1.4, 2.8]) {
+    g.box(10, lvl, -d / 2 + 1.2, 6.5, 0.12, 1.5, '#6c757d');
+    for (let i = 0; i < 4; i++) g.box(7.6 + i * 1.55, lvl + 0.12, -d / 2 + 1.2, 1.2, 0.9, 1.1, ['#ffb703', '#8ecae6', '#ff7b00', '#b5e48c'][(i + lvl * 2 | 0) % 4]);
+  }
+  for (let i = 0; i < 4; i++) {
+    g.cylX(w / 2 - 3, 0.38 + i * 0.7, 3.5, 0.38, 0.5, 12, '#22232b');
+    g.cylX(-w / 2 + 3, 0.38 + i * 0.7, 3.5, 0.38, 0.5, 12, '#22232b');
+  }
+  collide(w / 2 - 3, 3.5, 0.9, 1, 3);
+  collide(-w / 2 + 3, 3.5, 0.9, 1, 3);
   return H + 4;
 }

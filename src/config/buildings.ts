@@ -28,7 +28,7 @@ export interface FeatureSpec {
 export interface BuildingDef {
   id: string;
   name: string;
-  kind?: 'standard' | 'garage' | 'station' | 'round' | 'stepped' | 'gas';
+  kind?: 'standard' | 'garage' | 'workshop' | 'station' | 'round' | 'stepped' | 'gas';
   w: number;
   d: number;
   floors: [number, number];
@@ -193,6 +193,10 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   garage: {
     id: 'garage', name: 'Garaż Kuby', kind: 'garage', w: 36, d: 22, floors: [1, 1], fh: 6, walls: ['#f1faee'], trim: '#ffb703',
     windows: win({ style: 'none' }), ground: 'none', roof: { type: 'flat', color: '#457b9d' }, features: [], mapColor: '#ffb703',
+  },
+  workshop: {
+    id: 'workshop', name: 'KUBA GARAGE – warsztat', kind: 'workshop', w: 30, d: 24, floors: [1, 1], fh: 6, walls: ['#ffffff'], trim: '#ff7b00',
+    windows: win({ style: 'none' }), ground: 'none', roof: { type: 'flat', color: '#1d78c1' }, features: [], mapColor: '#ff7b00',
   },
   factory: {
     id: 'factory', name: 'Fabryka zabawek', w: 36, d: 24, floors: [1, 1], fh: 8, walls: ['#b56576', '#a4506b'], trim: '#6d6875',

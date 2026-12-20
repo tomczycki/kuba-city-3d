@@ -45,7 +45,7 @@ export const BLOCKS: BlockLayout[] = [
   // --- południe ---
   { i: 0, j: 0, name: 'Sportowa', kind: 'sport', yard: 'sports', rows: { N: ['sports_hall'] } },
   { i: 1, j: 0, name: 'Warsztaty', kind: 'industrial', yard: 'parking',
-    rows: { N: ['garage', 'toyshop', 'bakery'], S: ['warehouse'] } },
+    rows: { N: ['garage', 'toyshop', 'bakery'], S: ['workshop', 'warehouse'] } },
   { i: 2, j: 0, name: 'Dworzec', kind: 'plaza', yard: 'plaza', rows: { N: ['train_station'], S: ['gas_station'] } },
   { i: 3, j: 0, name: 'Park Południowy', kind: 'park', yard: 'park', rows: {} },
 ];
