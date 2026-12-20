@@ -1,5 +1,5 @@
 import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
-import { NEONS, STRIPES } from '../config/tuning';
+import { NEONS, STRIPES, paintColor } from '../config/tuning';
 import type { CarMods } from '../core/save';
 import { Geo, shade, type V3 } from './geo';
 import type { Mats } from './materials';
@@ -109,7 +109,7 @@ function damageGeo(g: Geo, glow: Geo, s: CarSpec, paint: string, hp: number): vo
 export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}): void {
   const m = look.mods;
   const hp = look.hp ?? 100;
-  const paint = m?.paint ?? s.body;
+  const paint = paintColor(m?.paint ?? s.body);
   const L = s.length,
     W = s.width;
   const dark = DARK;
@@ -346,7 +346,7 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
       const hp = look.hp ?? 100;
       const tier = damageTier(hp);
       const key = JSON.stringify([mods, tier, hp < 45, hp < 65, hp < 40, hp < 30]);
-      const spec: CarSpec = { ...s, body: mods?.paint ?? s.body };
+      const spec: CarSpec = { ...s, body: paintColor(mods?.paint ?? s.body) };
       if (key !== lastKey) {
         lastKey = key;
         bodyMesh?.dispose();

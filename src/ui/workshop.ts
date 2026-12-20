@@ -25,6 +25,8 @@ export interface WsHooks {
   rotate(dir: number): void;
   /** rysuje zawartość zakładek tuningu (etap 5); zwraca HTML i podpina zdarzenia */
   tuning?(tab: WsTab, host: HTMLElement): void;
+  /** przed pełnym przerysowaniem (zmiana zakładki): porzuć niekupiony podgląd */
+  beforeRender?(): void;
   exitCar(): void;
 }
 
@@ -62,6 +64,7 @@ export class WorkshopUI {
 
   render(extra = ''): void {
     if (!this.open) return;
+    this.hooks.beforeRender?.();
     const car = this.hooks.car();
     const tabs = WS_TABS.map((t) => `<button class="ws-tab ${t.id === this.tab ? 'on' : ''}" data-t="${t.id}"><span>${t.icon}</span><b>${t.name}</b></button>`).join('');
     this.card.innerHTML = `
@@ -117,6 +120,12 @@ export class WorkshopUI {
   }
 
   /** pasek postępu naprawy */
+  /** odśwież licznik monet bez przerysowywania panelu */
+  refreshMoney(): void {
+    const el = document.getElementById('wsMoney');
+    if (el) el.textContent = String(this.hooks.money());
+  }
+
   progress(p: number): void {
     const el = document.getElementById('wsProg');
     if (el) el.style.width = `${Math.round(p * 100)}%`;

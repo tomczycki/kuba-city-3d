@@ -246,3 +246,28 @@ input[type=range] { width: 180px; }
 .ws-foot .btn.green { font-size: 20px; padding: 8px 18px; }
 #fade { position: fixed; inset: 0; z-index: 60; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s; }
 #fade.on { opacity: 1; }
+
+/* tuning */
+.tn-title { font-weight: 800; margin: 6px 0 4px; font-size: 16px; }
+.sw-grid { display: grid; grid-template-columns: repeat(var(--cols, 6), 1fr); gap: 5px; }
+.sw { font-family: var(--font); position: relative; border: 3px solid var(--ink); border-radius: 12px; background: #f1f3f5; padding: 3px; cursor: pointer; min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sw.sel { outline: 4px solid #ff7b00; background: #fff3bf; }
+.sw.own::after { content: '✓'; position: absolute; top: -7px; right: -4px; font-size: 13px; background: #51cf66; color: #fff; border-radius: 50%; width: 16px; height: 16px; line-height: 16px; border: 2px solid var(--ink); }
+.sw small { font-size: 11px; font-weight: 800; }
+.sw-c { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(0,0,0,.35); display: block; }
+.sw-e { font-size: 22px; }
+.buy-bar { margin-top: 8px; padding: 8px; border-radius: 12px; background: #fff3bf; border: 3px solid var(--ink); font-size: 16px; }
+.buy-bar .btn-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.buy-bar .btn.green { font-size: 17px; padding: 6px 12px; }
+.buy-bar .short { color: #c1121f; font-weight: 800; margin: 4px 0; }
+.plate-row { display: flex; gap: 6px; }
+.plate-row input { flex: 1; font-family: var(--font); font-size: 22px; font-weight: 900; text-transform: uppercase; text-align: center; border: 3px solid var(--ink); border-radius: 10px; padding: 4px; background: #fffbe6; min-width: 0; }
+.up-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 2px dashed #ced4da; }
+.up-ic { font-size: 30px; }
+.up-info { flex: 1; font-size: 14px; line-height: 1.15; }
+.up-bars { display: flex; gap: 4px; margin: 3px 0; }
+.up-bars i { width: 26px; height: 10px; border: 2px solid var(--ink); border-radius: 5px; background: #fff; }
+.up-bars i.on { background: #51cf66; }
+.maxed { color: #2b8a3e; }
+#wsCard > * { flex-shrink: 0; }
+.ws-foot { position: sticky; bottom: -14px; background: rgba(255,255,255,.97); padding: 6px 0 2px; }

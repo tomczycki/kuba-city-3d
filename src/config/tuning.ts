@@ -32,6 +32,11 @@ export const PAINTS: PaintDef[] = [
   { id: 'xsand', name: 'Piaskowy mat', color: '#d9c08a', finish: 'matte' },
 ];
 
+/** wartość lakieru: id z katalogu lub (domyślnie) bezpośrednio kolor #hex */
+export function paintColor(p: string): string {
+  return PAINTS.find((x) => x.id === p)?.color ?? p;
+}
+
 export interface RimDef {
   name: string;
   price: number;

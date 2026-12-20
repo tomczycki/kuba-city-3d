@@ -2,6 +2,7 @@ import { Vector3, type TransformNode } from '@babylonjs/core';
 import { WORKSHOP_TASK } from '../config/missions';
 import { PRICES } from '../config/tuning';
 import type { Car } from '../entities/car';
+import { TuningPanel } from '../ui/tuningPanel';
 import type { WorkshopUI } from '../ui/workshop';
 import type { WorkshopSite } from '../world/workshop';
 import type { Game } from './game';
@@ -37,9 +38,24 @@ export class WorkshopFlow {
   private taskDone = false;
   private dragging = false;
   lastDialogClose = -9;
+  private tuning: TuningPanel;
 
   constructor(private g: Game, readonly site: WorkshopSite, readonly ui: WorkshopUI, private truck: TransformNode) {
+    this.tuning = new TuningPanel({
+      audio: g.audio,
+      money: () => g.save.data.money,
+      spend: (n) => {
+        g.save.data.money -= n;
+        g.events.emit('money', { total: g.save.data.money, delta: -n });
+      },
+      toast: (t, k) => g.hud.toast(t, k),
+      save: () => g.save.save(),
+      markDirty: () => g.save.markDirty(),
+      refreshMoney: () => ui.refreshMoney(),
+    });
     ui.bind({
+      tuning: (tab, host) => this.tuning.render(tab, host),
+      beforeRender: () => this.tuning.revert(),
       car: () => this.car,
       money: () => g.save.data.money,
       repair: (m) => this.startRepair(m),
@@ -102,6 +118,7 @@ export class WorkshopFlow {
     const bay = this.site.bay;
     car.teleport(bay.x, bay.z, bay.rot);
     this.car = car;
+    this.tuning.begin(car);
     this.ang = bay.rot + 0.9;
     this.camT = 0;
     this.camFrom.copyFrom(g.rig.camera.position);
@@ -114,6 +131,7 @@ export class WorkshopFlow {
   close(): void {
     const g = this.g;
     if (this.job) return;
+    this.tuning.revert();
     this.car = null;
     this.ui.hide();
     g.freeCam = null;
@@ -271,6 +289,7 @@ export class WorkshopFlow {
         truck.setEnabled(false);
         this.tow = null;
         this.car = car;
+        this.tuning.begin(car);
         this.camT = 1;
         this.ui.show('repair');
         g.hud.show(false);

@@ -62,6 +62,8 @@ export interface CarMods {
 export interface CarSave {
   hp: number; // 0..100
   mods: CarMods;
+  /** kupione elementy tuningu, np. 'paint:red', 'rims:2' (zakup raz – zakładanie za darmo) */
+  owned?: string[];
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

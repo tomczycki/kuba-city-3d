@@ -1,7 +1,7 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat';
 import { Color4, DynamicTexture, Mesh, MeshBuilder, ParticleSystem, Scene, Vector3 } from '@babylonjs/core';
 import type { CarDef } from '../config/cars';
-import { UPGRADES } from '../config/tuning';
+import { UPGRADES, paintColor } from '../config/tuning';
 import type { CarSave } from '../core/save';
 import { ContactTracker, damageTierOf, perfFor, type ImpactResult } from './carDamage';
 import { buildCarModel, WHEEL_R, type CarModel } from '../gfx/carModel';
@@ -59,7 +59,7 @@ export class Car {
   constructor(public def: CarDef, private scene: Scene, mats: Mats, private phys: Physics, x: number, z: number, yaw: number, state: CarSave) {
     this.state = state;
     this.body = phys.createCarBody(x, z, yaw, def.width / 2, def.length / 2);
-    this.model = buildCarModel(scene, mats, { ...def, body: state.mods.paint }, def.id, state.mods.plate);
+    this.model = buildCarModel(scene, mats, { ...def, body: paintColor(state.mods.paint) }, def.id, state.mods.plate);
     this.model.onRebuild = (body) => this.onBody?.(body);
     this.refreshLook();
     this.setupSmoke();
