@@ -1,7 +1,8 @@
 /**
  * Zapisy gry: trzy profile (Kuba, Tata, Gość), każdy w osobnym kluczu localStorage, z kopią zapasową,
  * eksportem i importem do pliku oraz opcjonalnym PIN-em (ochrona przed przypadkową zmianą, nie zabezpieczenie).
- * Stary zapis (kubacity3d.save.v1) trafia do profilu Kuby; oryginału nigdy nie usuwamy.
+ * Zapisy sprzed 0.4 (kubacity3d.save.v1, a w wersji opublikowanej także .dad i .guest) trafiają do
+ * profili Kuby, Taty i Gościa; oryginałów nigdy nie usuwamy.
  * Wszystko zostaje w tej przeglądarce – inne urządzenie nie ma dostępu do postępów.
  */
 import type { TrafficLevel } from '../traffic/traffic';
@@ -22,6 +23,8 @@ export const PROFILES: readonly { id: ProfileId; name: string; icon: string }[] 
 ];
 
 export const LEGACY_KEY = 'kubacity3d.save.v1';
+/** klucze sprzed 0.4: opublikowana wersja miała już profile (Tata i Gość z dopiskiem) */
+export const LEGACY_KEYS: Record<ProfileId, string> = { kuba: LEGACY_KEY, tata: `${LEGACY_KEY}.dad`, gosc: `${LEGACY_KEY}.guest` };
 export const INDEX_KEY = 'kubacity3d.profiles.v1';
 export const profileKey = (id: ProfileId) => `kubacity3d.profile.${id}.v2`;
 /**
@@ -34,6 +37,7 @@ const BACKUP_KINDS = [
   { id: 'nowa-gra', label: 'Sprzed „Nowej gry”', suffix: 'przed-nowa-gra', slots: 3 },
   { id: 'import', label: 'Sprzed importu', suffix: 'przed-importem', slots: 3 },
   { id: 'przywrocenie', label: 'Sprzed przywrócenia', suffix: 'przed-przywroceniem', slots: 3 },
+  { id: 'stara-wersja', label: 'Z poprzedniej wersji gry', suffix: 'ze-starej-wersji', slots: 2 },
 ] as const;
 type BackupKind = (typeof BACKUP_KINDS)[number]['id'];
 /** np. „nowa-gra” (najnowsza) albo „nowa-gra:2” (starsza) */
@@ -105,6 +109,8 @@ export interface SaveData {
   daily: DailyState;
   /** rozpoczęte zadanie w mieście (wraca po wczytaniu) */
   task: { id: ActivityId; data: Record<string, unknown> } | null;
+  /** przewrócone latarnie, znaki i kosze: „rodzaj:x,z” → kierunek upadku (rad) */
+  fallen: Record<string, number>;
 }
 
 export interface CarMods {
@@ -145,6 +151,8 @@ interface ProfileIndex {
   v: 1;
   last: ProfileId;
   pins: Partial<Record<ProfileId, { salt: string; hash: string }>>;
+  /** savedAt ostatnio przejętego zapisu sprzed 0.4 */
+  legacy?: Partial<Record<ProfileId, number>>;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -200,6 +208,7 @@ export function defaultSave(): SaveData {
     owned: [],
     daily: { date: '', items: [], bonus: false },
     task: null,
+    fallen: {},
   };
 }
 
@@ -212,12 +221,20 @@ export function upgrade(raw: unknown): SaveData | null {
   d.owned = Array.isArray(d.owned) ? d.owned.filter((x) => typeof x === 'string') : [];
   if (d.task && !(isObj(d.task) && typeof d.task.id === 'string')) d.task = null;
   if (!['off', 'low', 'medium', 'high'].includes(d.settings.traffic)) d.settings.traffic = 'medium';
+  if (!isObj(d.fallen)) d.fallen = {};
+  // opublikowana wersja zapisywała przewrócone latarnie jako "x,z" → kąt osi obrotu
+  const lamps = (d as { fallenLamps?: unknown }).fallenLamps;
+  if (isObj(lamps)) for (const [k, a] of Object.entries(lamps)) if (typeof a === 'number') d.fallen[`lamp:${k}`] ??= Math.atan2(-Math.sin(a), Math.cos(a));
+  delete (d as { fallenLamps?: unknown }).fallenLamps;
   if (raw.v === 1) {
     d.v = 2;
     // w v1 głos nawigacji był domyślnie wyłączony – nowa nawigacja mówi (można wyciszyć przyciskiem 🔊)
     d.settings.gpsVoice = true;
-    // „wysoka” była domyślną – teraz domyślna jest automatyczna; świadomy wybór niższej zostaje
-    if (d.settings.graphics === 'high') d.settings.graphics = 'auto';
+    // dawne „światła na jezdni” to nie nowa linia trasy – wyłączenie tamtych nie może jej ukryć
+    d.settings.gpsLights = true;
+    // „wysoka” (na dotyku „średnia”) była domyślną – teraz domyślna jest automatyczna; świadomy wybór niższej zostaje
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (d.settings.graphics === 'high' || (coarse && d.settings.graphics === 'medium')) d.settings.graphics = 'auto';
   }
   return d;
 }
@@ -256,8 +273,18 @@ function parse(raw: string | null): SaveData | null {
   }
 }
 
+/** opublikowana wersja przed 0.4 pamiętała wybranego gracza w karcie przeglądarki */
+function oldChoice(): ProfileId {
+  try {
+    const name = sessionStorage.getItem('kc.profile');
+    return PROFILES.find((p) => p.name === name)?.id ?? 'kuba';
+  } catch {
+    return 'kuba';
+  }
+}
+
 function readIndex(): ProfileIndex {
-  const def: ProfileIndex = { v: 1, last: 'kuba', pins: {} };
+  const def: ProfileIndex = { v: 1, last: oldChoice(), pins: {} };
   try {
     const d = JSON.parse(store.get(INDEX_KEY) ?? 'null') as ProfileIndex | null;
     if (d && d.v === 1 && PROFILES.some((p) => p.id === d.last)) return { ...def, ...d };
@@ -269,13 +296,45 @@ function readIndex(): ProfileIndex {
 
 const writeIndex = (i: ProfileIndex) => store.set(INDEX_KEY, JSON.stringify(i));
 
-/** stary zapis sprzed profili → profil Kuby (tylko gdy Kuba nie ma jeszcze zapisu) */
-export function migrateLegacy(): boolean {
-  if (store.get(profileKey('kuba'))) return false;
-  const old = parse(store.get(LEGACY_KEY));
-  if (!old) return false;
-  old.savedAt = Date.now();
-  return store.set(profileKey('kuba'), JSON.stringify(old));
+function markLegacy(id: ProfileId, stamp: number): void {
+  const i = readIndex();
+  i.legacy = { ...i.legacy, [id]: stamp };
+  writeIndex(i);
+}
+
+/** zapisy sprzed 0.4 → profile (tylko gdy profil nie ma jeszcze nowego zapisu); zwraca liczbę przeniesionych */
+export function migrateLegacy(): number {
+  let n = 0;
+  for (const { id } of PROFILES) {
+    if (store.get(profileKey(id))) continue;
+    const old = parse(store.get(LEGACY_KEYS[id]));
+    if (!old) continue;
+    const stamp = old.savedAt;
+    old.savedAt ||= Date.now();
+    if (!store.set(profileKey(id), JSON.stringify(old))) continue;
+    markLegacy(id, stamp);
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Po przeniesieniu stara wersja mogła jeszcze coś zapisać (otwarta karta, powrót do niej). Profil od
+ * przeniesienia nietknięty → bierze nowszy zapis. Grany już w 0.4 → nowszy trafia do kopii (zwraca true).
+ */
+function takeOldChanges(id: ProfileId): boolean {
+  const raw = store.get(LEGACY_KEYS[id]);
+  const old = parse(raw);
+  const seen = readIndex().legacy?.[id];
+  // bez nowego zapisu nie ma z czym porównywać – stary jest wtedy bieżącym (patrz load)
+  if (!old || old.savedAt <= (seen ?? 0) || !store.get(profileKey(id))) return false;
+  if (seen && storedAt(id) === seen) {
+    if (store.set(profileKey(id), JSON.stringify(old))) markLegacy(id, old.savedAt);
+    return false;
+  }
+  if (!pushBackup(id, 'stara-wersja', raw!)) return false;
+  markLegacy(id, old.savedAt);
+  return true;
 }
 
 /** znacznik czasu zapisu w pamięci przeglądarki (0 = brak albo nieczytelny) */
@@ -335,6 +394,8 @@ export class SaveSystem {
   readonly profile: ProfileId;
   /** główny zapis był uszkodzony – wczytano kopię */
   restoredFromBackup = false;
+  /** stara wersja gry zapisała coś po przeniesieniu – trafiło do kopii */
+  oldVersionCopy = false;
   /** po imporcie / przywróceniu / nowej grze nic już nie nadpisujemy – strona się przeładuje */
   frozen = false;
   /** inna karta zapisała nowsze postępy */
@@ -350,6 +411,7 @@ export class SaveSystem {
   constructor(profile?: ProfileId) {
     migrateLegacy();
     this.profile = profile ?? readIndex().last;
+    this.oldVersionCopy = takeOldChanges(this.profile);
     this.data = this.load() ?? defaultSave();
     this.seen = storedAt(this.profile);
     // monety odnawiają się każdego dnia
@@ -369,14 +431,17 @@ export class SaveSystem {
   }
 
   hasSave(): boolean {
-    return !!store.get(profileKey(this.profile)) || (this.profile === 'kuba' && !!parse(store.get(LEGACY_KEY)));
+    return !!store.get(profileKey(this.profile)) || !!parse(store.get(LEGACY_KEYS[this.profile]));
   }
 
   private load(): SaveData | null {
     const key = profileKey(this.profile);
     const raw = store.get(key);
-    // migracja mogła się nie udać (brak miejsca) – wtedy stary zapis nadal jest postępami Kuby
-    if (!raw && this.profile === 'kuba') return parse(store.get(LEGACY_KEY));
+    // migracja mogła się nie udać (brak miejsca) – wtedy stary zapis nadal jest postępami tego gracza
+    if (!raw) {
+      const old = parse(store.get(LEGACY_KEYS[this.profile]));
+      if (old) return old;
+    }
     const d = parse(raw);
     if (d) {
       // kopia stanu z początku sesji (świeża, pusta gra nie nadpisuje kopii)
@@ -435,9 +500,14 @@ export class SaveSystem {
     }
   }
 
+  /** zapis do skopiowania przed nadpisaniem (także jeszcze nieprzeniesiony sprzed 0.4) */
+  private current(): string | null {
+    return store.get(profileKey(this.profile)) ?? store.get(LEGACY_KEYS[this.profile]);
+  }
+
   /** „Nowa gra” – poprzedni zapis zostaje jako kopia; false = brak miejsca, niczego nie zmieniono */
   reset(): boolean {
-    const raw = store.get(profileKey(this.profile));
+    const raw = this.current();
     if (raw && !pushBackup(this.profile, 'nowa-gra', raw)) return false;
     const fresh = defaultSave();
     // pusty zapis zamiast usuwania klucza – inaczej stary zapis v1 wróciłby przez migrację
@@ -452,7 +522,7 @@ export class SaveSystem {
   restore(id: BackupId): boolean {
     const b = this.backups().find((x) => x.id === id);
     if (!b) return false;
-    const raw = store.get(profileKey(this.profile));
+    const raw = this.current();
     if (raw && !pushBackup(this.profile, 'przywrocenie', raw)) return false;
     return this.replace(b.data);
   }
@@ -487,7 +557,7 @@ export class SaveSystem {
 
   /** wczytuje zaimportowany zapis do bieżącego profilu (poprzedni zostaje jako kopia) */
   importData(data: SaveData): boolean {
-    const raw = store.get(profileKey(this.profile));
+    const raw = this.current();
     if (raw && !pushBackup(this.profile, 'import', raw)) return false;
     return this.replace(data);
   }
@@ -504,7 +574,7 @@ export class SaveSystem {
   }
 
   static summary(id: ProfileId): SaveSummary | null {
-    const d = parse(store.get(profileKey(id))) ?? (id === 'kuba' ? parse(store.get(LEGACY_KEY)) : null);
+    const d = parse(store.get(profileKey(id))) ?? parse(store.get(LEGACY_KEYS[id]));
     return d ? { money: d.money, xp: d.xp, missions: Object.values(d.missions).reduce((a, m) => a + m.done, 0), savedAt: d.savedAt } : null;
   }
 

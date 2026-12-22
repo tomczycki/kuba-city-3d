@@ -190,6 +190,7 @@ export class Game {
     this.city.build();
     this.dayTime = this.save.data.timeOfDay;
     this.destruct = new Destructibles(this.city.breakables, this.city.props, this.phys);
+    this.destruct.load(this.save.data.fallen);
 
     await setLoad(70, 'Monety, samochody i ludzie…');
     this.fx = new Effects(this.scene);
@@ -579,6 +580,7 @@ export class Game {
     $('whoIco').textContent = this.save.info.icon;
     $('pauseWho').textContent = `${this.save.info.icon} ${this.save.info.name}`;
     if (this.save.restoredFromBackup) this.hud.toast('Główny zapis był uszkodzony – wczytano kopię.', 'bad');
+    if (this.save.oldVersionCopy) this.hud.toast('📦 Jest też zapis ze starej wersji gry. Rodzic znajdzie go w Ustawieniach → Zapis gry.', 'info');
     // nawigacja z poprzedniej gry rusza dalej
     const t = this.save.data.activeNav;
     if (t && !this.nav.active) this.startNav(t);
@@ -1550,6 +1552,7 @@ export class Game {
     d.inCar = car ? car.def.id : null;
     for (const c of this.cars) d.carPos[c.def.id] = { x: c.x, z: c.z, yaw: c.yaw };
     d.activeNav = this.nav.target ? { ...this.nav.target } : null;
+    d.fallen = this.destruct.snapshot();
     d.task = this.tasks.serialize();
     d.timeOfDay = Math.round(this.dayTime);
     this.save.markDirty();

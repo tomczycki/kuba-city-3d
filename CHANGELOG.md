@@ -16,7 +16,7 @@
 ### Profile i zapisy
 - Profile Kuba, Tata i Gość z osobnymi postępami; opcjonalny PIN.
 - „Zapisz i wyjdź”, eksport i import do pliku, kopie zapasowe z przywracaniem.
-- Migracja starego zapisu do profilu Kuby (stary klucz zostaje nienaruszony); starsza karta nie nadpisuje nowszego zapisu.
+- Zapisy z poprzedniej, opublikowanej wersji trafiają do profili Kuby, Taty i Gościa (stare klucze zostają nienaruszone), także te dopisane przez starą wersję później (w razie konfliktu jako kopia); starsza karta nie nadpisuje nowszego zapisu.
 
 ### Grafika i świat
 - Nowe drzewa (6 gatunków), proceduralne tekstury asfaltu, chodników i trawy, cienie kontaktowe, odbicia nieba w lakierze i szybach, miękkie cienie, mgła i niebo z chmurami.
@@ -26,7 +26,7 @@
 
 ### Auta, kolizje, postać
 - Płynne przyspieszanie i hamowanie, skręt zależny od prędkości, kontrolowany poślizg, zawieszenie, koła na krawężnikach, światła STOP i cofania, ślady opon, dźwięk silnika z biegami; każde auto prowadzi się inaczej.
-- Przewracane latarnie (gasną), znaki i kosze; „Napraw miasto” w menu pauzy.
+- Przewracane latarnie (gasną), znaki i kosze, zapamiętywane w profilu (także latarnie przewrócone w poprzedniej wersji); „Napraw miasto” w menu pauzy.
 - Nowe animacje chodu, biegu, schodów, skoku, lądowania, bezczynności i wsiadania; kamera przy ścianach i przy cofaniu, obchodzi pień drzewa, który zasłaniałby postać.
 - Wygląd postaci (kolory i czapka) zapisany w profilu.
 
@@ -54,7 +54,7 @@
 - Po dotknięciu odpowiedzi na telefonie podświetlenie nie zostaje na następnym pytaniu.
 
 ### Do sprawdzenia przed publikacją
-- W repozytorium nie ma commita `79e3502` ani części funkcji opisywanych jako opublikowane – wersja na Hostingerze może zawierać nowsze, lokalne zmiany (szczegóły w `PLAN.md`).
+- Kodu opublikowanej wersji (w tym commita `79e3502`) nie ma w repozytorium. Porównanie plików ze strony: jej funkcje są w 0.4, a zapisy się przenoszą (szczegóły w `PLAN.md`).
 
 ## 0.3.0 (niewdrożone – bez publikacji na Hostingerze)
 ### Dodano

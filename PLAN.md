@@ -5,14 +5,17 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 
 ## Ważne ustalenia (przeczytaj przed integracją i publikacją)
 
-1. **Brak commita `79e3502`** w zdalnym repozytorium (sprawdzone po `git fetch`: tylko `main` = `13d4752`
-   i gałąź robocza). Kod w repo nie ma też funkcji, o których mowa w zadaniu (profile Kuba/Tata/Gość,
-   sterowanie dotykowe, przewracane latarnie). Wygląda na to, że wersja na Hostingerze powstała z nowszych,
-   lokalnych zmian spoza repo. **Przed publikacją trzeba je dołączyć albo świadomie porzucić** – nowa paczka
-   nie może po cichu nadpisać działających funkcji.
-2. **Zapisy z opublikowanej wersji** – ich format nie jest znany z repo. Migracja nigdy nie usuwa obcych
-   kluczy `localStorage`; po uzyskaniu dostępu do strony trzeba sprawdzić jej klucze i dopisać adapter.
-3. Sieć sesji blokuje `kubacity.ptstudio.pl` – porównanie z publikacją po udostępnieniu domeny.
+1. **Kodu opublikowanej wersji nie ma w repozytorium** (commita `79e3502` też nie; na zdalnym są tylko `main`
+   = `13d4752` i gałąź robocza). Porównanie z plikami z https://kubacity.ptstudio.pl/ (22.12): to 0.3 z
+   repozytorium plus profile (sessionStorage `kc.profile`), sterowanie dotykowe (gałka także w aucie) i
+   przewracane latarnie zapamiętywane w zapisie. Wszystko to jest w 0.4; różnice widoczne dla gracza: w aucie ◀ ▶ zamiast
+   gałki, osiągnięcia w pauzie, grafika „automatyczna”. Źródła tamtej wersji warto dodać na osobnej gałęzi.
+2. **Zapisy opublikowanej wersji**: `kubacity3d.save.v1` (Kuba), `…v1.dad` (Tata), `…v1.guest` (Gość), format
+   v1; `fallenLamps`: `"x,z"` → kąt osi obrotu. Migracja w `core/save.ts` (testy `migration.spec.mjs` i próba
+   na prawdziwych zapisach z opublikowanej gry). Starych kluczy nie usuwać – umożliwiają powrót.
+   Indeks profili pamięta `savedAt` przejętego starego zapisu; nowszy (stara wersja grała po przeniesieniu)
+   zastępuje profil niegrany w 0.4, a dla granego trafia do kopii `…ze-starej-wersji`.
+3. Do porównań z opublikowaną wersją środowisko sesji potrzebuje dostępu sieciowego do domeny strony.
 
 ## Etapy i stan
 
@@ -47,8 +50,9 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 - `src/core/save.ts`: profile `kuba`, `tata`, `gosc`; klucz `kubacity3d.profile.<id>.v2`, kopie `.bak`
   (początek sesji), `.przed-nowa-gra`, `.przed-importem`; indeks `kubacity3d.profiles.v1` (ostatni profil,
   PIN-y jako sól + skrót).
-- Migracja `kubacity3d.save.v1` → profil Kuby (tylko gdy Kuba nie ma zapisu); stary klucz zostaje
-  nienaruszony. „Nowa gra” zapisuje pusty stan (nie usuwa klucza, żeby migracja nie wróciła).
+- Migracja `kubacity3d.save.v1` / `.dad` / `.guest` → profile Kuby, Taty i Gościa (tylko gdy profil nie ma
+  nowego zapisu); stare klucze zostają nienaruszone. „Nowa gra” zapisuje pusty stan (nie usuwa klucza, żeby
+  migracja nie wróciła).
 - Zmiana profilu i „Zapisz i wyjdź” przez przeładowanie strony. Starsza karta (także wczytana w tle) nie
   nadpisze nowszego zapisu: `save()` porównuje `savedAt` i pokazuje ostrzeżenie `#saveWarn`.
 - Kopie „Sprzed Nowej gry / importu / przywrócenia” trzymają po 3 wersje; przy rotacji nigdy nie wypada
@@ -72,7 +76,8 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 ### Fizyka, kolizje, animacje (Etap 3)
 - `src/world/destructibles.ts`: latarnie, znaki i kosze. Słabe uderzenie (< próg) – chwianie, auto stoi na
   koliderze; mocne – kolider wyłączony przed krokiem fizyki, obiekt pada w kierunku jazdy, auto `knock()`
-  (lekkie zarysowanie), latarnia gaśnie. „Napraw miasto” w pauzie (nie zapisuje się – po wczytaniu całe).
+  (lekkie zarysowanie), latarnia gaśnie. Stan w zapisie profilu (`save.fallen`: `"rodzaj:x,z"` → kierunek);
+  „Napraw miasto” w pauzie stawia wszystko.
 - Auta: płynny gaz, hamulec ręczny z kontrolowanym poślizgiem, parametry na auto (`response`, `drift`,
   `roll`, `spring`, `engine` w `config/cars.ts`), koła na krawężnikach + nadwozie na sprężynie, światła STOP
   i cofania, drzwi przy wsiadaniu, dźwięk silnika z „biegami”.

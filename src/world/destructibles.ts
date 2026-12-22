@@ -1,7 +1,7 @@
 /**
  * Przewracane latarnie, znaki i kosze na śmieci. Lekkie uderzenie – obiekt tylko się chwieje (auto
  * zatrzymuje fizyka), mocne – przewraca się w kierunku jazdy, przestaje blokować, a latarnia gaśnie.
- * „Napraw miasto” stawia wszystko z powrotem (stan nie jest zapisywany – po wczytaniu gry miasto jest całe).
+ * Przewrócone rzeczy są w zapisie profilu; „Napraw miasto” stawia wszystko z powrotem.
  */
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Car } from '../entities/car';
@@ -74,6 +74,39 @@ export class Destructibles {
       if (cell) cell.push(it);
       else this.grid.set(k, [it]);
     }
+  }
+
+  /** kładzie obiekty zapamiętane w zapisie; dopasowanie do najbliższego tego rodzaju (≤ 2,5 m) */
+  load(fallen: Record<string, number>): void {
+    for (const [k, yaw] of Object.entries(fallen)) {
+      const m = /^(lamp|sign|bin):(-?[\d.]+),(-?[\d.]+)$/.exec(k);
+      if (!m || !Number.isFinite(yaw)) continue;
+      const x = Number(m[2]),
+        z = Number(m[3]);
+      let best: Item | null = null,
+        bd = 2.5;
+      for (const it of this.near(x, z)) {
+        const d = Math.hypot(it.b.x - x, it.b.z - z);
+        if (it.b.kind === m[1] && it.state === 'ok' && d < bd) {
+          best = it;
+          bd = d;
+        }
+      }
+      if (!best) continue;
+      const cfg = BREAK_CFG[best.b.kind];
+      this.knockOut(best, Math.sin(yaw), Math.cos(yaw));
+      best.state = 'down';
+      best.angle = cfg.angle;
+      this.apply(best, cfg.angle, cfg.lift * Math.sin(cfg.angle));
+    }
+  }
+
+  /** stan przewróconych rzeczy do zapisu */
+  snapshot(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const it of this.items)
+      if (it.state === 'falling' || it.state === 'down') out[`${it.b.kind}:${+it.b.x.toFixed(2)},${+it.b.z.toFixed(2)}`] = +Math.atan2(it.dx, it.dz).toFixed(3);
+    return out;
   }
 
   /** ile obiektów jest teraz przewróconych */
@@ -149,20 +182,24 @@ export class Destructibles {
 
   private topple(it: Item, dx: number, dz: number, speed: number): void {
     it.state = 'falling';
-    it.dx = dx;
-    it.dz = dz;
     it.angle = it.angle > 0 ? it.angle : 0.05;
     it.vel = Math.min(3.5, 0.6 + speed * 0.18);
     it.slide = it.b.kind === 'bin' ? Math.min(4, speed * 0.35) : 0;
+    this.knockOut(it, dx, dz);
+    this.active.add(it);
+    this.onBreak?.(it.b.x, it.b.z, it.b.kind);
+  }
+
+  /** przewrócony obiekt przestaje blokować, a latarnia gaśnie */
+  private knockOut(it: Item, dx: number, dz: number): void {
+    it.dx = dx;
+    it.dz = dz;
     it.b.collider.setEnabled(false);
     if (it.surface) it.surface.off = true;
-    // latarnia gaśnie
     if (it.b.kind === 'lamp') {
       this.props.setMatrix(it.b.parts[1], ZERO);
       if (it.b.pool) this.props.setMatrix(it.b.pool, ZERO);
     }
-    this.active.add(it);
-    this.onBreak?.(it.b.x, it.b.z, it.b.kind);
   }
 
   private wobble(it: Item, dx: number, dz: number, speed: number): void {

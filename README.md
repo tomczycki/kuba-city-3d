@@ -62,7 +62,7 @@ Płynne przyspieszanie i hamowanie, skręt zależny od prędkości, hamulec ręc
 - **Kopie zapasowe:** gra trzyma kopię z początku sesji oraz sprzed „Nowej gry”, importu i przywrócenia (Ustawienia → Zapis gry → Przywróć kopię).
 - **Eksport / import:** Ustawienia → Zapis gry. Eksport tworzy plik JSON; import na innym urządzeniu (lub po wyczyszczeniu przeglądarki) przywraca postępy.
 - **PIN** (opcjonalny) chroni profil przed przypadkową zmianą na wspólnym urządzeniu. To nie jest zabezpieczenie przed kimś, kto ma dostęp do przeglądarki.
-- Zapis z wersji 0.1–0.3 (`kubacity3d.save.v1`) trafia do profilu Kuby; stary klucz zostaje nienaruszony.
+- Zapisy z poprzedniej wersji (`kubacity3d.save.v1`, a ze strony opublikowanej także `…v1.dad` i `…v1.guest`) trafiają do profili Kuby, Taty i Gościa. Stare klucze zostają nienaruszone. Jeśli stara wersja zapisze coś później (otwarta karta, powrót do niej), profil niegrany w 0.4 przejmie te postępy, a grany dostanie je jako kopię „Z poprzedniej wersji gry”.
 
 ## Grafika i wydajność
 
@@ -101,7 +101,7 @@ Wynik builda trafia do katalogu `dist/`.
 **Zanim cokolwiek wgrasz, zrób kopię zapasową strony:**
 
 1. W hPanel → **Pliki → Menedżer plików** wejdź do katalogu strony, zaznacz wszystko (także pliki ukryte, np. `.htaccess`), **spakuj** i **pobierz** ZIP na komputer. Dzięki temu można wrócić do poprzedniej wersji.
-2. Jeśli stara wersja gry ma eksport zapisu, zrób go na urządzeniach graczy. Zapisy zostają w przeglądarce, ale kopia w pliku nie zaszkodzi.
+2. Nie czyść danych przeglądarki na urządzeniach graczy – zapisy są tylko tam (poprzednia opublikowana wersja nie ma eksportu; 0.4 przenosi jej postępy sama).
 
 **Wdrożenie:**
 
@@ -109,7 +109,7 @@ Wynik builda trafia do katalogu `dist/`.
 4. Wgraj zawartość (pliki `index.html`, `assets/`, `.htaccess`) do katalogu strony, zastępując stare pliki.
 5. Otwórz stronę i odśwież bez pamięci podręcznej (Ctrl+F5; na telefonie zamknij kartę i otwórz ją ponownie).
 
-**Powrót do poprzedniej wersji:** wgraj i rozpakuj ZIP z kroku 1.
+**Powrót do poprzedniej wersji:** wgraj i rozpakuj ZIP z kroku 1. Stara wersja zobaczy postępy sprzed aktualizacji. To, co gracz zdobędzie po powrocie, po ponownym wdrożeniu 0.4 będzie w kopiach profilu (Ustawienia → Zapis gry).
 
 Uwagi:
 - Plik `.htaccess` (z `public/`) ustawia typy MIME dla `.js`/`.wasm`, kompresję i cache. Jeśli go nie widzisz w menedżerze, włącz pokazywanie plików ukrytych.
