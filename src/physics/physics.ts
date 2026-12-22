@@ -211,6 +211,21 @@ export class Physics {
     return { t: best, y0 };
   }
 
+  /** czy pień drzewa stoi na poziomym odcinku od postaci (a) do kamery (b) – korony są osadzone na pniach */
+  trunkBetween(ax: number, az: number, bx: number, bz: number, r = 0.7): boolean {
+    const dx = bx - ax,
+      dz = bz - az;
+    const len2 = dx * dx + dz * dz || 1;
+    for (const c of this.canopies) {
+      const t = ((c.x - ax) * dx + (c.z - az) * dz) / len2;
+      if (t < 0.1 || t > 1.05) continue;
+      const px = ax + dx * t - c.x,
+        pz = az + dz * t - c.z;
+      if (px * px + pz * pz < r * r) return true;
+    }
+    return false;
+  }
+
   /** dolna krawędź najniższej korony drzewa nad punktem (gdy stoimy pod drzewem) albo null */
   canopyUnder(x: number, z: number): number | null {
     let y0: number | null = null;

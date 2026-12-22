@@ -35,7 +35,8 @@ export async function run() {
   const before = await camY();
   await page.keyboard.down('s');
   const reversing = await until(page, () => window.__game.game.cars[0].speed < -2, null, { timeout: 60000, step: 200 });
-  await page.waitForTimeout(2500);
+  // kamera podnosi się płynnie, klatka po klatce – czekamy na efekt, nie na stały czas
+  await until(page, (y) => window.__game.game.rig.camera.position.y - y > 1, before, { timeout: 20000, step: 200 });
   const after = await camY();
   await page.screenshot({ path: `${SHOTS}/camera_reverse.png` });
   await page.keyboard.up('s');

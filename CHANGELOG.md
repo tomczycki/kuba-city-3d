@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.4.0 (niewdrożone – bez publikacji na Hostingerze)
+
+### Nawigacja GPS
+- Dotknięcie misji lub zadania (na mapie lub liście) od razu włącza GPS i zamyka mapę.
+- Ciągła, świecąca fioletowa linia na jezdni, chodnikach i placach, z animowanymi szewronami, dużymi strzałkami przed skrętami i pinezką nad celem.
+- Panel: odległość do celu i do następnego skrętu, „Zawróć”, przeliczanie po złym skręcie, przycisk anulowania.
+- Głos po polsku („Za 50 metrów skręć w prawo”), gdy urządzenie ma polski głos.
+- Prowadzenie autem i pieszo, z wyjazdem z garażu i dojściem do samych drzwi.
+
+### Telefon i tablet
+- Gałka, Skok i Bieg pieszo; ◀ ▶, Gaz, Hamulec, Ręczny i Wysiądź w aucie; podpowiedź „wsiądź / porozmawiaj” działa jak przycisk.
+- Kilka palców naraz, obrót kamery palcem, bez przewijania i zoomu strony, bezpieczne obszary ekranu, układ pionowy i poziomy.
+
+### Profile i zapisy
+- Profile Kuba, Tata i Gość z osobnymi postępami; opcjonalny PIN.
+- „Zapisz i wyjdź”, eksport i import do pliku, kopie zapasowe z przywracaniem.
+- Migracja starego zapisu do profilu Kuby (stary klucz zostaje nienaruszony); starsza karta nie nadpisuje nowszego zapisu.
+
+### Grafika i świat
+- Nowe drzewa (6 gatunków), proceduralne tekstury asfaltu, chodników i trawy, cienie kontaktowe, odbicia nieba w lakierze i szybach, miękkie cienie, mgła i niebo z chmurami.
+- Przystanki, hydranty, kosze, znaki, klomby, place zabaw, parkingi.
+- Cykl dnia i nocy (30 minut) z latarniami, reflektorami i oknami; opcja „Zawsze dzień”.
+- Grafika: automatyczna, niska, średnia, wysoka.
+
+### Auta, kolizje, postać
+- Płynne przyspieszanie i hamowanie, skręt zależny od prędkości, kontrolowany poślizg, zawieszenie, koła na krawężnikach, światła STOP i cofania, ślady opon, dźwięk silnika z biegami; każde auto prowadzi się inaczej.
+- Przewracane latarnie (gasną), znaki i kosze; „Napraw miasto” w menu pauzy.
+- Nowe animacje chodu, biegu, schodów, skoku, lądowania, bezczynności i wsiadania; kamera przy ścianach i przy cofaniu, obchodzi pień drzewa, który zasłaniałby postać.
+- Wygląd postaci (kolory i czapka) zapisany w profilu.
+
+### Ruch uliczny i mieszkańcy
+- Auta AI na pasach: skrzyżowania, czerwone światło, omijanie przeszkód, ustępowanie graczowi i pieszym; spacerowicze, których nie da się potrącić.
+- Ustawienie natężenia: wyłączony, mały, średni, duży; mniej obiektów przy niskiej grafice.
+
+### Nowe misje, sklep i personalizacja
+- Zadania w mieście: kurier, taksówka, poszukiwacz skarbów, mistrz parkowania, szkoła jazdy (prawo jazdy), zbieranie słówek po angielsku i hiszpańsku.
+- Misje „Zakupy i reszta” (ceny i reszta) oraz „Znaki drogowe”.
+- Wyzwania dnia bez serii i kar; sklep za monety: auta (w tym terenówka i lodowóz), dodatki do stroju; nowe lakiery i felgi w warsztacie.
+- Więcej treści w szkołach: 209 słówek na język (było ok. 150), nowe zwroty, zdania, układanki, dialogi, historyjki i sytuacje po angielsku i hiszpańsku; w matematyce 9 nowych typów zadań (kształty, dwa razy i połowa, dni tygodnia, metry i centymetry, obwód, ułamki, liczby rzymskie, mnożenie rzędów).
+- Powitania zwracają się do aktywnego gracza (Kuba, Tata, Gość), a nie zawsze do Kuby.
+
+### Wydajność i rozmiar
+- Silnik Babylon.js dołączany moduł po module: plik silnika 2,2 MB zamiast 7,5 MB (po kompresji ok. 0,5 MB zamiast 1,6 MB), szybsze wczytywanie.
+- Koła zaparkowanych aut rysowane jako instancje – mniej wywołań rysowania.
+- Czas skryptów na klatkę zbliżony do 0.3 (o ok. 1–3 ms więcej w pomiarach) mimo większej liczby obiektów.
+
+### Naprawiono
+- Przymierzalnia: na niskich i wąskich ekranach górne wiersze kolorów były poza zasięgiem.
+- Zamknięcie pytania tuż po dobrej odpowiedzi blokowało zadanie; przytrzymana spacja od razu zamykała okno wyniku; pytanie taksówki wracało w pętli; paczka znikała po zmianie stroju.
+- Błędna odmiana w zadaniach z matematyki („23 jabłek”, „5 lizaki”, „3 naklejek”).
+- Bryła wiaty przystankowej przy drogach północ–południe była przesunięta w stronę jezdni.
+- Po dotknięciu odpowiedzi na telefonie podświetlenie nie zostaje na następnym pytaniu.
+
+### Do sprawdzenia przed publikacją
+- W repozytorium nie ma commita `79e3502` ani części funkcji opisywanych jako opublikowane – wersja na Hostingerze może zawierać nowsze, lokalne zmiany (szczegóły w `PLAN.md`).
+
 ## 0.3.0 (niewdrożone – bez publikacji na Hostingerze)
 ### Dodano
 - Fizyczne krawężniki (15 cm nad jezdnią) i schody przed budynkami z płynnym wchodzeniem/schodzeniem (podnoszone kolana, pochylenie sylwetki).

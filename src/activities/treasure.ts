@@ -1,5 +1,5 @@
 /** Poszukiwacz skarbów: trzy skrzynie w mieście – wskazówka „blisko czego” i termometr ciepło–zimno. */
-import type { Mesh } from '@babylonjs/core';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { PLACES } from '../config/places';
 import { WORLD } from '../config/world';
 import { pick, randInt, shuffle } from '../core/rng';

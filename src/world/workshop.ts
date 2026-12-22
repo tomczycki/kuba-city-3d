@@ -1,4 +1,6 @@
-import { Mesh, Scene, TransformNode } from '@babylonjs/core';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { buildCharacter, type CharModel } from '../entities/character';
 import { Geo } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';

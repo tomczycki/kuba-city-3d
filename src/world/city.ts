@@ -1,4 +1,8 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { BUILDINGS } from '../config/buildings';
 import { BLOCKS, type BlockLayout } from '../config/districts';
 import { WORLD, blockCenter } from '../config/world';
@@ -125,7 +129,7 @@ export class City {
   private buildGround(): void {
     const ground = MeshBuilder.CreateGround('ground', { width: 3000, height: 3000 }, this.scene);
     const m = new StandardMaterial('groundmat', this.scene);
-    const tex = (this.mats.grass.diffuseTexture as import('@babylonjs/core').Texture).clone();
+    const tex = (this.mats.grass.diffuseTexture as import('@babylonjs/core/Materials/Textures/texture').Texture).clone();
     tex.uScale = tex.vScale = 3000 / TEX_SCALE.grass;
     m.diffuseTexture = tex;
     m.diffuseColor = Color3.FromHexString('#8fdc54');

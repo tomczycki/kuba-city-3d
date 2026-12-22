@@ -30,6 +30,12 @@ export async function run() {
   t.ok(settled && (cam.under === null || cam.y < cam.under), 'kamera pod drzewem jest poza koroną (pod nią lub przed nią)', cam);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${SHOTS}/camera_tree.png` });
+  const hidden = await G(() => {
+    const g = window.__game.game;
+    const p = g.rig.camera.position;
+    return g.phys.trunkBetween(g.player.x, g.player.z, p.x, p.z, 0.55);
+  });
+  t.ok(!hidden, 'pień drzewa nie zasłania postaci przed kamerą');
   const dist = await G(() => {
     const g = window.__game.game;
     const p = g.rig.camera.position;

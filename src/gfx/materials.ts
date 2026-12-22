@@ -1,4 +1,8 @@
-import { Color3, FresnelParameters, Scene, StandardMaterial, type Texture } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { asphaltTexture, blobTexture, envTexture, grassTexture, lightTexture, pavingTexture } from './textures';
 
 /** kolor „szkła” okien zapalanych wieczorem (kolory wierzchołków są przez niego dzielone) */

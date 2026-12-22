@@ -1,6 +1,6 @@
 {
   "name": "kuba-city-3d",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "KUBA CITY 3D – edukacyjna gra z otwartym światem dla dzieci 7–10 lat (Babylon.js + Rapier).",

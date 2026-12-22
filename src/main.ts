@@ -1,4 +1,5 @@
 import './style.css';
+import './gfx/babylonFeatures';
 import { Game } from './core/game';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;

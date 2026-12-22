@@ -24,7 +24,7 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 | 3 | Fizyka aut, kolizje i niszczone obiekty, animacje, kamera, wygląd postaci | ✅ (testy: physics, movement, look, camera-ui) |
 | 4 | Ruch uliczny i piesi | ✅ (testy: traffic – jednostkowe i e2e; gps z ruchem) |
 | 5 | Nowe misje, wyzwania dzienne, sklep i personalizacja | ✅ (testy: activities – jednostkowe i e2e, generators) |
-| 6 | Testy całości (5 rozdzielczości, scenariusz Taty), README, CHANGELOG, paczka ZIP, raport | ⬜ |
+| 6 | Testy całości (5 rozdzielczości, scenariusz Taty), README, CHANGELOG, paczka ZIP, raport | ✅ (`docs/RAPORT-0.4.md`) |
 
 ## Decyzje architektoniczne
 
@@ -39,7 +39,7 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
   głos polski (`speechSynthesis`, pomijany bez polskiego głosu i podczas quizu).
 
 ### Sterowanie mobilne (Etap 1)
-- Warstwa dotykowa: pieszo joystick (względem kamery) + Skok/Bieg/Akcja; w aucie kierowanie ◀ ▶ + Gaz/Hamulec/
+- Warstwa dotykowa: pieszo joystick (względem kamery) + Skok/Bieg (podpowiedź działa jak przycisk akcji); w aucie kierowanie ◀ ▶ + Gaz/Hamulec/
   Ręczny/Wysiądź. Pointer Events (kilka palców naraz), obrót kamery palcem po ekranie, bez przewijania i zoomu,
   `env(safe-area-inset-*)`, układy pion i poziom.
 
@@ -128,6 +128,29 @@ Babylon.js 7,5 MB (import całego pakietu – do zoptymalizowania), Rapier 4,3 M
 
 Czasy klatek (SwiftShader) nieco lepsze niż przed zmianami, ale wywołań rysowania o ok. 50% więcej –
 do ograniczenia w etapie 6 (`tools/bench.mjs`).
+
+### Etap 6 – poprawki po testach całości
+- Ekspozycja obrazu jest zapisywana tylko po realnej zmianie (`applyDaylight`): zapis w każdej klatce
+  unieważniał shadery wszystkich materiałów i podwajał czas skryptów (ok. 13 → 6–8 ms na tej maszynie).
+  Nie ustawiać w pętli gry właściwości `imageProcessing` ani innych, które unieważniają materiały.
+- Kamera obraca się lekko w bok, gdy pień drzewa stoi między nią a postacią (`phys.trunkBetween`).
+- Powitania z imieniem profilu (`core/greet.ts`, znaczniki `{imie}` / `{name}`).
+- Babylon.js tylko przez głębokie importy; efekty uboczne silnika w `src/gfx/babylonFeatures.ts`.
+  Import z `'@babylonjs/core'` przywróciłby 7,5 MB silnika.
+- Raport: `docs/RAPORT-0.4.md`. Paczka: `npm run build`, potem ZIP zawartości `dist/` (z `.htaccess`).
+
+### Po etapie 6 (finalny build)
+| Widok | pieszo: rys. / tys. trójk. / skrypty ms | auto | GPS: rys. / skrypty ms |
+|---|---|---|---|
+| 1920×1080 | 239 / 243 / 8,0 | 258 / 363 / 7,9 | 267 / 6,7 |
+| 1366×768 | 237 / 244 / 6,8 | 255 / 364 / 6,7 | 266 / 7,2 |
+| 390×844 (DPR 2) | 191 / 213 / 6,9 | 206 / 295 / 7,2 | 216 / 6,5 |
+| 844×390 (DPR 2) | 244 / 244 / 7,9 | 267 / 368 / 7,4 | 281 / 6,6 |
+| 1024×768 | 220 / 237 / 7,6 | 245 / 340 / 6,8 | 257 / 7,3 |
+
+Scena: 1211 siatek, 531 tys. wierzchołków, 95 materiałów, 45 tekstur. Paczka: 7,1 MB (2,3 MB gzip).
+Skrypty w 0.3: 4,8–7,3 ms. Jeśli na telefonie zabraknie klatek, najwięcej da łączenie modeli drzew
+(6 gatunków × sektor) i mniej siatek na auto.
 
 ## Jak sprawdzać
 

@@ -174,6 +174,61 @@ const RAW = `
 👮|policjant|police officer|policía|j|m|3
 🎨|malarz|painter|pintor|j|m|3
 🧁|piekarz|baker|panadero|j|m|3
+🚌|autobus|bus|autobús|t|m|1
+🚆|pociąg|train|tren|t|m|1
+✈️|samolot|plane|avión|t|m|1
+🚢|statek|ship|barco|t|m|1
+🪟|okno|window|ventana|t|f|1
+📺|telewizor|TV|televisión|t|f|1
+🖥️|komputer|computer|ordenador|t|m|1
+🚕|taksówka|taxi|taxi|t|m|2
+🚚|ciężarówka|truck|camión|t|m|2
+🏍️|motocykl|motorbike|moto|t|f|2
+🚁|helikopter|helicopter|helicóptero|t|m|2
+🚦|sygnalizator|traffic lights|semáforo|t|m|2
+🛁|wanna|bathtub|bañera|t|f|2
+🪥|szczoteczka do zębów|toothbrush|cepillo de dientes|t|m|2
+🧹|miotła|broom|escoba|t|f|3
+🗺️|mapa|map|mapa|s|m|2
+📏|linijka|ruler|regla|s|f|2
+🖍️|kredka|crayon|cera|s|f|2
+🏦|bank|bank|banco|p|m|2
+🏛️|muzeum|museum|museo|p|m|2
+🏰|zamek|castle|castillo|p|m|2
+🌉|most|bridge|puente|p|m|2
+🛝|plac zabaw|playground|parque infantil|p|m|2
+🍐|gruszka|pear|pera|f|f|2
+🍋|cytryna|lemon|limón|f|m|2
+🥔|ziemniak|potato|patata|f|f|2
+🥗|sałatka|salad|ensalada|f|f|2
+🍲|zupa|soup|sopa|f|f|2
+🥩|mięso|meat|carne|f|f|2
+🍑|brzoskwinia|peach|melocotón|f|m|3
+🍯|miód|honey|miel|f|f|3
+🦊|lis|fox|zorro|a|m|2
+🐺|wilk|wolf|lobo|a|m|2
+🐳|wieloryb|whale|ballena|a|f|2
+🐜|mrówka|ant|hormiga|a|f|3
+🐊|krokodyl|crocodile|cocodrilo|a|m|3
+🌲|las|forest|bosque|n|m|2
+🍃|liść|leaf|hoja|n|f|2
+🔥|ogień|fire|fuego|n|m|2
+🏝️|wyspa|island|isla|n|f|3
+🌋|wulkan|volcano|volcán|n|m|3
+⛈️|burza|storm|tormenta|w|f|2
+🌫️|mgła|fog|niebla|w|f|3
+❤️|serce|heart|corazón|b|m|2
+🦵|noga|leg|pierna|b|f|2
+👆|palec|finger|dedo|b|m|2
+🧠|mózg|brain|cerebro|b|m|3
+✍️|pisać|write|escribir|v|-|2
+🖌️|malować|paint|pintar|v|-|2
+🚶|chodzić|walk|caminar|v|-|2
+🎧|słuchać|listen|escuchar|v|-|2
+🗣️|mówić|speak|hablar|v|-|2
+👀|patrzeć|look|mirar|v|-|2
+😂|śmiać się|laugh|reír|v|-|2
+🤗|przytulać|hug|abrazar|v|-|2
 `;
 
 export const VOCAB: Word[] = RAW.trim()

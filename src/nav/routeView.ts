@@ -2,7 +2,13 @@
  * Trasa GPS w 3D: świecąca fioletowa wstęga na nawierzchni (z poświatą), płynące szewrony,
  * duże strzałki na skrętach, znak nad skrzyżowaniem i oznaczenie celu.
  */
-import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { NavTarget, NavView } from './navigation';
 import type { Route } from './planner';
 import type { TurnDir } from './roadGraph';

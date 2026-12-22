@@ -1,4 +1,11 @@
-import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { NEONS, STRIPES, paintColor } from '../config/tuning';
 import type { CarMods } from '../core/save';
 import { Geo, shade, type V3 } from './geo';
@@ -468,7 +475,8 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
   let bodyMesh: Mesh | null = null;
   let glassMesh: Mesh | null = null;
   let glowMesh: Mesh | null = null;
-  const wheelMeshes: Mesh[] = [];
+  const wheelMeshes: AbstractMesh[] = []; // [0] to wzorzec, reszta to jego instancje
+  let wheelProto: Mesh | null = null;
   let plateMat: StandardMaterial | null = null;
   const plateMeshes: Mesh[] = [];
   let neonMesh: Mesh | null = null;
@@ -497,7 +505,8 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
         d.pivot.rotation.y = -d.side * k * 1.1;
       }
     },
-    meshes: () => [bodyMesh, glassMesh, glowMesh, ...wheelMeshes].filter((m): m is Mesh => !!m),
+    // wzorzec koła rzuca cień za cały komplet
+    meshes: () => [bodyMesh, glassMesh, glowMesh, wheelProto].filter((m): m is Mesh => !!m),
     apply(look: CarLook) {
       const mods = look.mods;
       const hp = look.hp ?? 100;
@@ -541,15 +550,17 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
       const rims = mods?.rims ?? 0;
       if (rims !== lastRims) {
         lastRims = rims;
-        wheelMeshes.forEach((w) => w.dispose());
+        for (let i = wheelMeshes.length - 1; i >= 0; i--) wheelMeshes[i].dispose(); // najpierw instancje
         wheelMeshes.length = 0;
         const wg = new Geo();
         wheelGeo(wg, rims);
         const proto = wg.toMesh(name + '_wheel', scene, mats.flat)!;
         proto.unfreezeWorldMatrix();
         proto.doNotSyncBoundingInfo = false;
+        wheelProto = proto;
+        // instancje: cztery koła rysowane jednym wywołaniem
         wheels.forEach((w, i) => {
-          const mesh: Mesh = i === 0 ? proto : proto.clone(`${name}_wheel${i}`);
+          const mesh: AbstractMesh = i === 0 ? proto : proto.createInstance(`${name}_wheel${i}`);
           mesh.parent = w.spin;
           wheelMeshes.push(mesh);
         });

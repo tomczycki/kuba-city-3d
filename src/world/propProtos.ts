@@ -2,7 +2,10 @@
  * Wzorce powtarzalnych obiektów: drzewa (sześć gatunków z uproszczoną wersją w oddali),
  * latarnie, kosze, hydranty, ławki, znaki drogowe i cienie kontaktowe.
  */
-import { Color3, Material, Scene, StandardMaterial } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Material } from '@babylonjs/core/Materials/material';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { makeRng, range, type RNG } from '../core/rng';
 import { Geo, hex, shade, type V3 } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';

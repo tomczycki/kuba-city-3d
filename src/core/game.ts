@@ -1,4 +1,11 @@
-import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3, type AbstractMesh, type Mesh, type TransformNode } from '@babylonjs/core';
+import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { Scene } from '@babylonjs/core/scene';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CYCLE, DAY_START, FIXED_DAY } from '../config/time';
 import { Geo } from '../gfx/geo';
 import { dayLook, phaseOf } from '../world/daynight';
@@ -15,6 +22,7 @@ import { itemKey, type LookItem } from '../config/shop';
 import { TaskPanel } from '../ui/taskPanel';
 import { ShopUI } from '../ui/shop';
 import { DAILY_BONUS, checkDay, trackDaily, type DailyKind } from './daily';
+import { greet } from './greet';
 import { RACES } from '../config/races';
 import { Navigation, type NavInfo, type NavPos, type NavTarget } from '../nav/navigation';
 import { NavGrid } from '../nav/navGrid';
@@ -231,6 +239,7 @@ export class Game {
       soundOn: () => this.audio.sound,
     });
     this.dialog = new DialogUI(this.audio, this.missions, this.speech);
+    this.dialog.personalize = (text) => greet(text, this.save.profile);
     this.race = new RaceFlow(this);
     this.ws = new WorkshopFlow(this, new WorkshopSite(this.scene, this.mats, this.city, this.phys), new WorkshopUI(this.audio), buildTowTruck(this.scene, this.mats));
     this.settings = new SettingsUI(this.save, this.speech, this.audio, {
@@ -435,7 +444,9 @@ export class Game {
     m.lampBulb.emissiveColor.set(0.72 + 0.68 * n, 0.72 + 0.5 * n, 0.68 + 0.16 * n);
     m.lampPool.alpha = 0.62 * n;
     m.headBeam.alpha = 0.45 * n;
-    if (this.pipe) this.pipe.imageProcessing.exposure = look.exposure;
+    // zapis ekspozycji unieważnia shadery wszystkich materiałów, więc tylko gdy naprawdę się zmieni
+    const exposure = Math.round(look.exposure * 100) / 100;
+    if (this.pipe && this.pipe.imageProcessing.exposure !== exposure) this.pipe.imageProcessing.exposure = exposure;
   }
 
   /** tylko pobliskie bryły rzucają cień (reszta i tak nie mieści się w mapie cieni) */
@@ -1513,6 +1524,7 @@ export class Game {
 
   private showLevelUp(level: number): void {
     $('luNum').textContent = String(level);
+    $('luText').textContent = greet('Świetnie Ci idzie, {imie}!', this.save.profile);
     $('levelUp').classList.remove('hidden');
     this.audio.fanfare();
     this.input.clear();

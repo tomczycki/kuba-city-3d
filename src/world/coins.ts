@@ -1,4 +1,7 @@
-import { InstancedMesh, Mesh, MeshBuilder, Scene } from '@babylonjs/core';
+import { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
 import { Geo } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';
 import type { Physics } from '../physics/physics';

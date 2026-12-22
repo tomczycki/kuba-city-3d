@@ -1,5 +1,9 @@
 /** Zbieranie słówek w parku: polecenie po angielsku albo hiszpańsku → znajdź właściwą rzecz. */
-import { Color3, Matrix, MeshBuilder, StandardMaterial, type Mesh } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { shuffle } from '../core/rng';
 import { rewardFor, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';
 import { collectSet, itemName, itemTask, type Item, type Task } from './logic';

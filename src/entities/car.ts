@@ -1,5 +1,11 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat';
-import { Color4, DynamicTexture, Mesh, MeshBuilder, ParticleSystem, Scene, Vector3 } from '@babylonjs/core';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
+import { Scene } from '@babylonjs/core/scene';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { CarDef } from '../config/cars';
 import { UPGRADES, paintColor } from '../config/tuning';
 import type { CarSave } from '../core/save';

@@ -1,5 +1,5 @@
 /** Wspólne typy zadań w mieście i to, czego zadania potrzebują od gry. */
-import type { Scene } from '@babylonjs/core';
+import type { Scene } from '@babylonjs/core/scene';
 import type { ActivityDef, ActivityId } from '../config/activities';
 import { getLevel, type Subject } from '../config/difficulty';
 import type { AudioManager } from '../core/audio';

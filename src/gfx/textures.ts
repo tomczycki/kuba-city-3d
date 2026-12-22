@@ -3,7 +3,9 @@
  * asfalt, płyty chodnikowe, trawa, miękki cień, plama światła i „otoczenie” odbijające się w lakierze.
  * Tekstury nawierzchni są prawie białe – mnożą kolory wierzchołków, dając ziarno i fakturę.
  */
-import { DynamicTexture, Scene, Texture } from '@babylonjs/core';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Scene } from '@babylonjs/core/scene';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { makeRng, range, type RNG } from '../core/rng';
 
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number, rng: RNG) => void;

@@ -1,5 +1,5 @@
 /** Kurier: najpierw policz wagę paczek, potem zanieś je pod trzy adresy (od poziomu średniego po EN/ES). */
-import type { Mesh } from '@babylonjs/core';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { PLACES, type PlaceDef, placeById } from '../config/places';
 import { shuffle } from '../core/rng';
 import { meters, rewardFor, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';

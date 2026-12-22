@@ -1,4 +1,6 @@
-import { Scene, UniversalCamera, Vector3 } from '@babylonjs/core';
+import { Scene } from '@babylonjs/core/scene';
+import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Input } from '../core/input';
 import type { Physics } from '../physics/physics';
 
@@ -22,6 +24,8 @@ export class CameraRig {
   private tgtInit = false;
   /** 0..1 – płynne przejście do widoku „cofanie” */
   private rev = 0;
+  /** obrót kamery w bok, gdy pień drzewa zasłania postać (radiany) */
+  private side = 0;
 
   constructor(private scene: Scene, private phys: Physics) {
     this.camera = new UniversalCamera('cam', new Vector3(0, 5, -10), scene);
@@ -43,6 +47,7 @@ export class CameraRig {
   snap(x: number, z: number, yaw: number): void {
     this.tgtInit = false;
     this.rev = 0;
+    this.side = 0;
     this.yaw = yaw;
     this.offYaw = 0;
     this.pos.set(x - Math.sin(yaw) * 6, 3, z - Math.cos(yaw) * 6);
@@ -139,7 +144,17 @@ export class CameraRig {
       d = Math.max(0.7, wall - 0.3);
       height = Math.max(height, lookY + 0.8 + (1.6 - d) * 1.6);
     }
-    this.pos.set(t.x + dirx * d, height, t.z + dirz * d);
+    // pień drzewa dokładnie między kamerą a postacią: obchodzimy go lekko bokiem
+    const turn = (a: number): [number, number] => [dirx * Math.cos(a) - dirz * Math.sin(a), dirx * Math.sin(a) + dirz * Math.cos(a)];
+    const clear = (a: number): boolean => {
+      const [ex, ez] = turn(a);
+      return !this.phys.trunkBetween(t.x, t.z, t.x + ex * d, t.z + ez * d) && this.phys.rayWall({ x: t.x, y: height, z: t.z }, { x: ex, y: 0, z: ez }, d) >= d;
+    };
+    let want = 0;
+    if (height < by + 3.3 && !clear(0)) want = this.side !== 0 && clear(this.side) ? this.side : ([0.35, -0.35, 0.65, -0.65, 0.95, -0.95].find(clear) ?? 0);
+    this.side += (want - this.side) * Math.min(1, dt * 4);
+    const [vx, vz] = turn(this.side);
+    this.pos.set(t.x + vx * d, height, t.z + vz * d);
 
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const sh = this.shake * 0.25;

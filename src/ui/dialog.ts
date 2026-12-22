@@ -48,6 +48,8 @@ export class DialogUI {
   onFinished: ((def: MissionDef, stars: number) => void) | null = null;
   /** każda odpowiedź (do wyzwań dnia) */
   onAnswer: ((correct: boolean, wrongs: number) => void) | null = null;
+  /** wstawia imię gracza w powitaniu (ustawiane przez grę) */
+  personalize: (text: string) => string = (text) => text;
 
   constructor(private audio: AudioManager, private missions: MissionManager, private speech: Speech) {
     window.addEventListener('keydown', this.keyHandler);
@@ -132,7 +134,7 @@ export class DialogUI {
     const lv = getLevel(cur);
     this.show(`
       <div class="npc-head"><div class="npc-face">${def.npc.emoji}</div><div><div class="npc-name">${def.npc.name}</div><div>${def.icon} ${def.title} ${stars}</div></div></div>
-      <div class="bubble">${again ? `Znowu ty! Zagramy jeszcze raz? (Ukończono: ${p.done}×)` : def.intro}</div>
+      <div class="bubble">${again ? `Znowu ty! Zagramy jeszcze raz? (Ukończono: ${p.done}×)` : this.personalize(def.intro)}</div>
       <div class="lvl-title">Wybierz poziom trudności:</div>
       <div class="lvl-row">${chips}</div>
       <div class="lvl-desc" id="lvlDesc">${lv.icon} ${lv.name}: ${LEVEL_SHORT[def.generator]?.[lv.index] ?? lv.short}. ${def.workshop ? 'Nagroda: <b>tańsza lub darmowa naprawa 🔧</b>' : `Nagroda do <b>${this.missions.maxReward(def)} 🪙</b>`}</div>

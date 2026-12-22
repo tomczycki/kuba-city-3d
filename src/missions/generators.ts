@@ -8,6 +8,7 @@ import {
   DIALOGS_ES,
   PHRASES,
   SENTENCES,
+  SITUATIONS_EN,
   SITUATIONS_ES,
   STORIES_EN,
   STORIES_ES,
@@ -16,7 +17,7 @@ import { sentenceFor, vocabFor, type Word } from '../config/vocab';
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
 import type { SignKind } from '../gfx/roadSigns';
 import { finish } from './finish';
-import { shopGen, signsGen } from './townGenerators';
+import { plural, shopGen, signsGen } from './townGenerators';
 
 export type Lang = 'en' | 'es' | 'pl';
 
@@ -71,14 +72,39 @@ const CLOCK_FULL = ['🕛', '🕐', '🕑', '🕒', '🕓', '🕔', '🕕', '�
 const CLOCK_HALF = ['🕧', '🕜', '🕝', '🕞', '🕟', '🕠', '🕡', '🕢', '🕣', '🕤', '🕥', '🕦'];
 const fmtTime = (h: number, m: number) => `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`;
 
-const ITEMS = ['jabłek', 'cukierków', 'naklejek', 'samochodzików', 'balonów', 'ciastek', 'kredek', 'książek'];
+/** rzeczy do zadań z treścią: [1 sztuka, 2–4, 5 i więcej] */
+const ITEMS: [string, string, string][] = [
+  ['jabłko', 'jabłka', 'jabłek'],
+  ['cukierek', 'cukierki', 'cukierków'],
+  ['naklejka', 'naklejki', 'naklejek'],
+  ['samochodzik', 'samochodziki', 'samochodzików'],
+  ['balon', 'balony', 'balonów'],
+  ['ciastko', 'ciastka', 'ciastek'],
+  ['kredka', 'kredki', 'kredek'],
+  ['książka', 'książki', 'książek'],
+];
+const LOLLIPOPS: [string, string, string] = ['lizaka', 'lizaki', 'lizaków'];
+const STICKERS: [string, string, string] = ['naklejkę', 'naklejki', 'naklejek'];
+const SIDES: [string, string, string] = ['bok', 'boki', 'boków'];
+const TILES: [string, string, string] = ['kafelek', 'kafelki', 'kafelków'];
+/** kształty rysowane jako SVG (znaki Unicode nie wyglądają tak samo na wszystkich telefonach) */
+const SHAPES: { name: string; points: string; sides: number; color: string }[] = [
+  { name: 'trójkąt', points: '50,8 94,86 6,86', sides: 3, color: '#ff595e' },
+  { name: 'kwadrat', points: '14,14 86,14 86,86 14,86', sides: 4, color: '#1982c4' },
+  { name: 'prostokąt', points: '4,27 96,27 96,73 4,73', sides: 4, color: '#8ac926' },
+  { name: 'pięciokąt', points: '50,6 94,38 77,90 23,90 6,38', sides: 5, color: '#ffca3a' },
+  { name: 'sześciokąt', points: '27,10 73,10 96,50 73,90 27,90 4,50', sides: 6, color: '#6a4c93' },
+];
+const shapeSvg = (points: string, color: string, label = '') => `<svg class="q-shape" viewBox="${label ? '0 4 150 96' : '0 4 100 88'}" aria-hidden="true"><polygon points="${points}" fill="${color}" stroke="#1d3557" stroke-width="3" stroke-linejoin="round"/>${label}</svg>`;
+const DAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII', 'XXIII', 'XXIV'];
 
 export const mathGen: Generator = (rng, level, index) => {
   const kindsByLevel: string[][] = [
-    ['add', 'sub', 'count', 'add', 'sub', 'cmp', 'missing'],
-    ['add100', 'sub100', 'mul', 'clock', 'mul', 'money', 'add100', 'sub100', 'word1'],
-    ['table', 'div', 'table', 'word2', 'money2', 'clock2', 'div', 'missingf', 'table'],
-    ['add1000', 'sub1000', 'order', 'puzzle', 'multi', 'mul2d', 'order', 'seq', 'multi'],
+    ['add', 'sub', 'count', 'add', 'sub', 'cmp', 'missing', 'shapes'],
+    ['add100', 'sub100', 'mul', 'clock', 'mul', 'money', 'add100', 'sub100', 'word1', 'double', 'days'],
+    ['table', 'div', 'table', 'word2', 'money2', 'clock2', 'div', 'missingf', 'table', 'length', 'perimeter'],
+    ['add1000', 'sub1000', 'order', 'puzzle', 'multi', 'mul2d', 'order', 'seq', 'multi', 'fraction', 'roman', 'area'],
   ];
   const kinds = kindsByLevel[level];
   const kind = kinds[(index + randInt(rng, 0, kinds.length - 1)) % kinds.length];
@@ -112,7 +138,23 @@ export const mathGen: Generator = (rng, level, index) => {
       const w = [String(a), String(b)];
       return { big: `${a}  ⚖️  ${b}`, bigIsText: true, prompt: 'Która liczba jest WIĘKSZA?', options: w, answer: w.indexOf(String(Math.max(a, b))), hint: 'Większa liczba jest dalej na osi liczb.', explain: `${Math.max(a, b)} jest większe od ${Math.min(a, b)}.`, key: `cmp:${a}:${b}` };
     }
+    case 'shapes': {
+      const s = pick(rng, SHAPES);
+      return finish(rng, String(s.sides), ['3', '4', '5', '6', '2'], { big: shapeSvg(s.points, s.color), prompt: `To jest ${s.name}. Ile ma boków?`, hint: 'Policz proste krawędzie dookoła kształtu.', explain: `${s.name[0].toUpperCase()}${s.name.slice(1)} ma ${s.sides} ${plural(s.sides, SIDES)}.`, key: `shapes:${s.name}` });
+    }
     // ---------------- średni
+    case 'double': {
+      const n = randInt(rng, 3, 25);
+      if (rng() < 0.5) return finish(rng, String(n * 2), numOptions(rng, n * 2, 1, 60), { big: `2 × ${n}`, bigIsText: true, prompt: `Ile to jest dwa razy ${n}?`, hint: `Dodaj ${n} + ${n}.`, explain: `Dwa razy ${n} to ${n} + ${n} = ${n * 2}.`, key: `double:${n}` });
+      return finish(rng, String(n), numOptions(rng, n, 1, 30), { big: `½ z ${n * 2}`, bigIsText: true, prompt: `Ile to jest połowa z ${n * 2}?`, hint: `Podziel ${n * 2} na dwie równe części.`, explain: `Połowa z ${n * 2} to ${n}, bo ${n} + ${n} = ${n * 2}.`, key: `half:${n * 2}` });
+    }
+    case 'days': {
+      const from = randInt(rng, 0, 6);
+      const n = randInt(rng, 2, 6);
+      const to = DAYS[(from + n) % 7];
+      const wrong = shuffle(rng, DAYS.filter((d) => d !== to));
+      return finish(rng, to, wrong, { big: '📅', prompt: `Dziś jest ${DAYS[from]}. Jaki dzień będzie za ${n} dni?`, hint: `Licz na palcach: jutro będzie ${DAYS[(from + 1) % 7]}.`, explain: `Od dnia „${DAYS[from]}” liczymy ${n} dni do przodu: ${to}.`, key: `days:${from}:${n}` });
+    }
     case 'add100': {
       const a = randInt(rng, 11, 89);
       const b = randInt(rng, 5, 99 - a);
@@ -145,7 +187,7 @@ export const mathGen: Generator = (rng, level, index) => {
       const a = randInt(rng, 12, 60);
       const b = randInt(rng, 5, 35);
       const it = pick(rng, ITEMS);
-      return fin(a + b, 0, 110, { big: `📦 ${a} + ${b}`, bigIsText: true, prompt: `Kuba ma ${a} ${it}. Dostał jeszcze ${b}. Ile ma teraz?`, hint: 'Dostał jeszcze – więc dodajemy.', explain: `${a} + ${b} = ${a + b} ${it}.` });
+      return fin(a + b, 0, 110, { big: `📦 ${a} + ${b}`, bigIsText: true, prompt: `Kuba ma ${a} ${plural(a, it)}. Dostał jeszcze ${b}. Ile ma teraz?`, hint: 'Dostał jeszcze – więc dodajemy.', explain: `${a} + ${b} = ${a + b} ${plural(a + b, it)}.` });
     }
     // ---------------- trudny
     case 'table': {
@@ -168,13 +210,13 @@ export const mathGen: Generator = (rng, level, index) => {
       const per = randInt(rng, 3, 9);
       const extra = randInt(rng, 2, 9);
       const it = pick(rng, ITEMS);
-      return fin(boxes * per + extra, 1, 100, { big: `📦 ${boxes} × ${per} + ${extra}`, bigIsText: true, prompt: `W ${boxes} pudełkach jest po ${per} ${it}. Do tego jest jeszcze ${extra} luzem. Ile razem?`, hint: `Najpierw policz pudełka: ${boxes} × ${per}. Potem dodaj ${extra}.`, explain: `${boxes} × ${per} = ${boxes * per}, a ${boxes * per} + ${extra} = ${boxes * per + extra}.` });
+      return fin(boxes * per + extra, 1, 100, { big: `📦 ${boxes} × ${per} + ${extra}`, bigIsText: true, prompt: `W ${boxes} pudełkach jest po ${per} ${plural(per, it)}. Do tego jest jeszcze ${extra} luzem. Ile razem?`, hint: `Najpierw policz pudełka: ${boxes} × ${per}. Potem dodaj ${extra}.`, explain: `${boxes} × ${per} = ${boxes * per}, a ${boxes * per} + ${extra} = ${boxes * per + extra}.` });
     }
     case 'money2': {
       const price = pick(rng, [4, 6, 7, 9, 12]);
       const n = randInt(rng, 2, 6);
       const pay = Math.ceil((price * n + 1) / 10) * 10;
-      return fin(pay - price * n, 0, 60, { big: `💰 ${pay} zł`, bigIsText: true, prompt: `Kupujesz ${n} lizaki po ${price} zł i płacisz ${pay} zł. Ile reszty?`, hint: `Najpierw ${n} × ${price}, potem odejmij od ${pay}.`, explain: `${n} × ${price} = ${n * price} zł. Reszta: ${pay} − ${n * price} = ${pay - n * price} zł.` });
+      return fin(pay - price * n, 0, 60, { big: `💰 ${pay} zł`, bigIsText: true, prompt: `Kupujesz ${n} ${plural(n, LOLLIPOPS)} po ${price} zł i płacisz ${pay} zł. Ile reszty?`, hint: `Najpierw ${n} × ${price}, potem odejmij od ${pay}.`, explain: `${n} × ${price} = ${n * price} zł. Reszta: ${pay} − ${n * price} = ${pay - n * price} zł.` });
     }
     case 'clock2': {
       const h = randInt(rng, 1, 10);
@@ -187,7 +229,37 @@ export const mathGen: Generator = (rng, level, index) => {
       const wrong = [fmtTime(eh, (em + 15) % 60), fmtTime(eh + 1, em), fmtTime(eh - 1, em), fmtTime(eh, (em + 30) % 60)];
       return finish(rng, ans, wrong, { big: CLOCK_FULL[h % 12], bigIsText: false, prompt: `Lekcja zaczyna się o ${fmtTime(h, startM)} i trwa ${dur} minut. Kiedy się kończy?`, hint: 'Dodaj godziny, a potem minuty. 60 minut to 1 godzina.', explain: `${fmtTime(h, startM)} + ${dur} minut = ${ans}.`, key: `clock2:${h}:${startM}:${dur}` });
     }
+    case 'length': {
+      const m = randInt(rng, 1, 9);
+      const cm = randInt(rng, 1, 19) * 5;
+      const ans = m * 100 + cm;
+      return finish(rng, String(ans), [...new Set([m * 10 + cm, ans + 100, m * 100 + cm * 10, ans - 10].filter((x) => x !== ans && x > 0))].map(String), { big: `📏 ${m} m ${cm} cm`, bigIsText: true, prompt: 'Ile to centymetrów?', hint: '1 metr to 100 centymetrów.', explain: `${m} m to ${m * 100} cm, a ${m * 100} + ${cm} = ${ans} cm.`, key: `length:${m}:${cm}` });
+    }
+    case 'perimeter': {
+      const a = randInt(rng, 3, 20);
+      let b = randInt(rng, 2, 15);
+      if (b === a) b = a + 1;
+      const ans = 2 * (a + b);
+      return finish(rng, String(ans), [...new Set([a + b, a * b, ans + 2, ans - 2, ans + a].filter((x) => x !== ans && x > 0))].map(String), { big: shapeSvg('4,22 96,22 96,78 4,78', '#bde0fe', `<text x="50" y="96" text-anchor="middle">${a} cm</text><text x="100" y="55">${b} cm</text>`), prompt: `Prostokąt ma boki ${a} cm i ${b} cm. Jaki jest jego obwód (w cm)?`, hint: 'Obwód to droga dookoła: dodaj wszystkie cztery boki.', explain: `${a} + ${b} + ${a} + ${b} = ${ans} cm.`, key: `perimeter:${a}:${b}` });
+    }
     // ---------------- mistrz
+    case 'fraction': {
+      const d = pick(rng, [2, 3, 4, 5]);
+      const k = randInt(rng, 1, d - 1);
+      const part = randInt(rng, 2, 12);
+      const n = d * part;
+      const ans = k * part;
+      return finish(rng, String(ans), numOptions(rng, ans, 0, n, [-part, part, -1, 1, 2, -2]), { big: `${k}/${d} z ${n}`, bigIsText: true, prompt: 'Ile to jest?', hint: `Najpierw policz 1/${d}: ${n} ÷ ${d}.`, explain: `1/${d} z ${n} to ${part}, więc ${k}/${d} to ${k} × ${part} = ${ans}.`, key: `fraction:${k}:${d}:${n}` });
+    }
+    case 'roman': {
+      const v = randInt(rng, 3, 24);
+      return finish(rng, String(v), numOptions(rng, v, 1, 30, [-1, 1, -2, 2, 5, -5]), { big: ROMAN[v - 1], bigIsText: true, prompt: 'Jaka to liczba? (zapis rzymski)', hint: 'I = 1, V = 5, X = 10. Mała cyfra przed większą odejmuje.', explain: `${ROMAN[v - 1]} to ${v}.`, key: `roman:${v}` });
+    }
+    case 'area': {
+      const a = randInt(rng, 3, 12);
+      const b = randInt(rng, 2, 9);
+      return finish(rng, String(a * b), [...new Set([2 * (a + b), a * b + a, a * b - b, a + b, a * b + b].filter((x) => x !== a * b && x > 0))].map(String), { big: '🟦', prompt: `Podłoga ma ${a} ${plural(a, ['rząd', 'rzędy', 'rzędów'])} po ${b} ${plural(b, TILES)}. Ile to kafelków?`, hint: `To ${a} razy po ${b}.`, explain: `${a} × ${b} = ${a * b} ${plural(a * b, TILES)}.`, key: `area:${a}:${b}` });
+    }
     case 'add1000': {
       const a = randInt(rng, 120, 780);
       const b = randInt(rng, 60, 990 - a);
@@ -228,7 +300,7 @@ export const mathGen: Generator = (rng, level, index) => {
       const price = randInt(rng, 6, 25);
       const n = randInt(rng, 3, 9);
       const pay = Math.ceil((price * n + 20) / 50) * 50;
-      return fin(pay - price * n, 0, 300, { big: '🛒', prompt: `Kuba kupuje ${n} naklejek po ${price} zł. Płaci ${pay} zł. Ile dostanie reszty?`, hint: `Krok 1: ${n} × ${price}. Krok 2: ${pay} − wynik z kroku 1.`, explain: `${n} × ${price} = ${n * price} zł. Reszta: ${pay} − ${n * price} = ${pay - n * price} zł.` }, [-10, 10, -5, 5, -1, 1]);
+      return fin(pay - price * n, 0, 300, { big: '🛒', prompt: `Kuba kupuje ${n} ${plural(n, STICKERS)} po ${price} zł. Płaci ${pay} zł. Ile dostanie reszty?`, hint: `Krok 1: ${n} × ${price}. Krok 2: ${pay} − wynik z kroku 1.`, explain: `${n} × ${price} = ${n * price} zł. Reszta: ${pay} − ${n * price} = ${pay - n * price} zł.` }, [-10, 10, -5, 5, -1, 1]);
     }
   }
 };
@@ -250,7 +322,7 @@ function vocabGen(lang: 'en' | 'es'): Generator {
     const sp = (word: Word) => ({ text: tr(word, lang), lang, sentence: sentenceFor(word, lang) }) as Question['speak'];
 
     // typy zadań dla poziomu
-    const kindsEn = [['pic2word', 'listen', 'pl2word', 'pic2word', 'listen'], ['pic2word', 'word2pl', 'command', 'listen', 'sentence', 'command'], ['build', 'listenSentence', 'cloze', 'build', 'cloze', 'listenSentence'], ['dialog', 'story', 'story', 'dialog', 'listenSentence', 'cloze']];
+    const kindsEn = [['pic2word', 'listen', 'pl2word', 'pic2word', 'listen'], ['pic2word', 'word2pl', 'command', 'listen', 'sentence', 'command', 'phrase'], ['build', 'listenSentence', 'cloze', 'build', 'cloze', 'listenSentence'], ['dialog', 'story', 'situation', 'story', 'dialog', 'listenSentence', 'cloze']];
     const kindsEs = [['pic2word', 'listen', 'pl2word', 'listen', 'pic2word'], ['pic2word', 'phrase', 'word2pl', 'listen', 'phrase', 'pl2word'], ['sentence', 'build', 'cloze', 'listenSentence', 'build', 'sentence'], ['situation', 'dialog', 'story', 'situation', 'listenSentence', 'dialog']];
     const kinds = (lang === 'en' ? kindsEn : kindsEs)[level];
     const kind = kinds[(index + randInt(rng, 0, kinds.length - 1)) % kinds.length];
@@ -300,8 +372,8 @@ function vocabGen(lang: 'en' | 'es'): Generator {
         return finish(rng, s.answer, s.wrong, { big: '📖', context: s.text, prompt: s.question, hint: `O czym jest tekst? ${s.pl}`, explain: `W tekście: ${s.pl} Odpowiedź: „${s.answer}”.`, speak: { text: s.text, lang }, key: `story:${s.question}` });
       }
       case 'situation': {
-        const s = pick(rng, SITUATIONS_ES);
-        return finish(rng, s.es, s.wrong, { big: '🗣️', prompt: s.pl + ' Co powiesz?', speak: { text: s.es, lang: 'es' }, hint: 'Pomyśl, co powiedziałbyś po polsku.', explain: `W tej sytuacji mówimy: „${s.es}”.`, key: `sit:${s.pl}` });
+        const s = lang === 'es' ? (({ pl, es, wrong }) => ({ pl, say: es, wrong }))(pick(rng, SITUATIONS_ES)) : (({ pl, en, wrong }) => ({ pl, say: en, wrong }))(pick(rng, SITUATIONS_EN));
+        return finish(rng, s.say, s.wrong, { big: '🗣️', prompt: s.pl + ' Co powiesz?', speak: { text: s.say, lang }, hint: 'Pomyśl, co powiedziałbyś po polsku.', explain: `W tej sytuacji mówimy: „${s.say}”.`, key: `sit:${s.pl}` });
       }
       default:
         // pic2word

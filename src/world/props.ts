@@ -107,7 +107,8 @@ export function busStop(c: Ctx, x: number, z: number, rot: number, y = Y_WALK): 
   for (const sx of [-1.3, 0.6]) g.box(sx, 0, -0.38, 0.08, 0.45, 0.35, '#3d405b');
   glass.popT();
   g.popT();
-  c.phys.staticBox(x, z - 0.3 * Math.cos(rot), 3.6, 1.2, 2.6, rot);
+  // środek bryły cofnięty ku plecom wiaty (lokalne −Z), żeby nie wystawała na jezdnię
+  c.phys.staticBox(x - 0.3 * Math.sin(rot), z - 0.3 * Math.cos(rot), 3.6, 1.2, 2.6, rot);
   // tabliczka przystanku (znak D-15) przy wiacie, patrzy wzdłuż ulicy
   const cs = Math.cos(rot),
     sn = Math.sin(rot);

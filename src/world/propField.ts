@@ -3,7 +3,10 @@
  * jedno wywołanie rysowania na gatunek i sektor, uproszczony model w oddali, a każdą sztukę
  * można osobno przesunąć (przewracanie latarni i znaków).
  */
-import { Matrix, Mesh, Quaternion, Vector3, type Material, type Scene } from '@babylonjs/core';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Material } from '@babylonjs/core/Materials/material';
+import type { Scene } from '@babylonjs/core/scene';
 import { Geo } from '../gfx/geo';
 
 export interface PropKind {

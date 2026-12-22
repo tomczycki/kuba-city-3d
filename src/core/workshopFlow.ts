@@ -1,4 +1,5 @@
-import { Vector3, type TransformNode } from '@babylonjs/core';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { WORKSHOP_TASK } from '../config/missions';
 import { PRICES } from '../config/tuning';
 import type { Car } from '../entities/car';

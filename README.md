@@ -1,54 +1,76 @@
 # 🚗 KUBA CITY 3D
 
-Edukacyjna gra 3D z otwartym światem dla dzieci w wieku 7–10 lat. Kolorowe, niskopoligonowe miasto 500×500 m do zwiedzania pieszo i samochodem, z monetami do zbierania i trzema misjami edukacyjnymi (matematyka do 20, angielski, hiszpański).
+Edukacyjna gra 3D z otwartym światem dla dzieci w wieku 7–10 lat. Kolorowe miasto 500×500 m do zwiedzania pieszo i samochodem: matematyka, angielski i hiszpański, zadania w mieście, sklep za monety z gry, ruch uliczny oraz dzień i noc.
 
-Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM wbudowany w paczkę), zapis w **LocalStorage**. Gra jest w całości statyczna i działa na zwykłym hostingu. Cała grafika to geometria generowana w kodzie, a dźwięk jest syntezowany (WebAudio) – bez plików modeli, tekstur i audio, bez płatnych API, bez cudzych zasobów.
+Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM wbudowany w paczkę). Gra jest w całości statyczna i działa na zwykłym hostingu – na komputerze, telefonie i tablecie, bez instalowania aplikacji. Cała grafika to geometria generowana w kodzie, a dźwięk jest syntezowany (WebAudio): bez plików modeli, tekstur i audio, bez płatnych usług, reklam i prawdziwych płatności. Bez przemocy.
 
 ## Sterowanie
 
+### Klawiatura i mysz
+
 | Klawisz | Akcja |
 |---|---|
-| W / S | do przodu / do tyłu (pieszo i autem) |
-| A / D | skręt |
+| W / S (strzałki) | do przodu / do tyłu (pieszo i autem) |
+| A / D (strzałki) | skręt |
 | Shift | bieg |
-| Spacja | hamulec ręczny (drift) |
-| E | wsiadanie / wysiadanie, rozmowa z nauczycielem, zakup auta w garażu (naciśnij E dwa razy) |
-| M | mapa miasta (klikalne ikony, zoom, przesuwanie, „Ustaw GPS”) |
-| R | powrót do garażu (nie naprawia auta!) |
+| Spacja | pieszo: skok, w aucie: hamulec ręczny |
+| E | wsiadanie / wysiadanie, rozmowa, zakup auta w garażu (naciśnij dwa razy) |
+| M | mapa miasta i lista zadań |
+| K | wyzwania dnia i sklep 🎒 |
 | G | włącz / wyłącz nawigację GPS |
-| C | zmiana kamery (standardowa / blisko / daleko / z maski) |
-| Spacja (pieszo) | skok |
-| Esc | pauza |
-| Mysz (przeciąganie) | obrót kamery |
-| 1–4 | odpowiedzi w misjach |
+| R | powrót do garażu (nie naprawia auta) |
+| C | zmiana kamery |
+| Esc | pauza / zamknięcie okna |
+| Mysz (przeciąganie, kółko) | obrót i przybliżanie kamery |
+| 1–4 | odpowiedzi w zadaniach |
+
+### Telefon i tablet
+
+Na ekranie dotykowym sterowanie pojawia się samo i zmienia się zależnie od tego, czy grasz pieszo, czy w aucie:
+
+- **pieszo:** gałka (chodzenie względem kamery) i przyciski **Skok**, **Bieg** (włącz / wyłącz), 📷,
+- **w aucie:** ◀ ▶ (kierowanie), **Gaz**, **Hamulec**, **Ręczny**, **Wysiądź**, 📷,
+- obrót kamery: przesuń palcem po ekranie; dwa palce to zoom; działa kilka palców naraz,
+- podpowiedź „wsiądź / porozmawiaj” jest przyciskiem.
+
+Strona nie przewija się i nie powiększa w czasie gry, a przyciski omijają wycięcia ekranu (`env(safe-area-inset-*)`). Działa w pionie i w poziomie.
 
 ## Co jest w grze
 
-- miasto 4×4 kwartały, 31 typów budynków, ulice, skrzyżowania z sygnalizacją, pasy, chodniki, parki, ławki, latarnie, drzewa,
-- postać z animacją chodu, kamera trzecioosobowa (omija budynki),
-- samochody z przyspieszaniem, hamowaniem, cofaniem, skrętem, hamulcem ręcznym i kolizjami,
-- garaż z trzema autami (Mini – darmowe, Cruiser – 120, Racer – 300 monet),
-- minimapa w czasie rzeczywistym, duża mapa (M), HUD z pieniędzmi i prędkością,
-- ok. 480 monet (odnawiają się codziennie),
-- trzy misje: **Pani Liczba** (matematyka), **Mr. Tom** (angielski), **Señora Luna** (hiszpański),
-- automatyczny zapis (LocalStorage, klucz `kubacity3d.save.v1`).
+### Nawigacja GPS
+Dotknięcie misji lub zadania na mapie (albo na liście) od razu włącza nawigację i zamyka mapę. Na jezdni widać ciągłą fioletową linię z przesuwającymi się strzałkami, duże strzałki przed skrętami i pinezkę nad celem. Panel pokazuje odległość do celu i do następnego skrętu, komunikat „Zawróć” i przycisk anulowania; po złym skręcie trasa liczy się od nowa. Głos mówi po polsku („Za 50 metrów skręć w prawo”), jeśli urządzenie ma polski głos. GPS prowadzi autem i pieszo, także z garażu i do samych drzwi.
 
-## Nowości w wersji 0.2
+### Zadania edukacyjne i zadania w mieście
+- quizy u nauczycieli: **matematyka** (od dodawania do ułamków i liczb rzymskich), **angielski** i **hiszpański** (209 słówek na język, zdania, dialogi, historyjki), **zakupy i reszta**, **znaki drogowe** – cztery poziomy trudności, gwiazdki i monety,
+- zadania w mieście: **kurier** (paczki), **taksówka**, **poszukiwacz skarbów** („ciepło–zimno”), **mistrz parkowania**, **szkoła jazdy** (światła, STOP, strefa 30 – zdobądź prawo jazdy), **zbieranie słówek** po angielsku i hiszpańsku,
+- **wyzwania dnia** (losowane z daty, bez serii i bez kar za nieobecność), XP, poziomy gracza, osiągnięcia i 3 wyścigi na czas.
 
-- **Mapa i GPS** – klikalna mapa (M) z misjami, garażem, warsztatem i wyścigami; dowolny punkt jako cel; fioletowa trasa po prawdziwych ulicach (A*), przeliczana po zjechaniu z drogi, strzałka skrętu, słup światła na celu, podpowiedzi głosowe.
-- **Wymowa i poziomy** – Web Speech API z automatycznym wyborem najlepszego głosu (en-GB/US, es-ES/MX, pl-PL), przyciski Posłuchaj / Wolniej / Powtórz, ustawienia głosu. 4 poziomy trudności dla każdego przedmiotu (50 / 100 / 200 / 350 monet bazowo), ponad 150 słów na język, losowa matematyka, podpowiedzi i wyjaśnienia. Architektura pod własne pliki MP3: `public/audio/README.md`.
-- **Uszkodzenia** – 100 pkt sprawności, wgniecenia, pęknięte światła, lekki dym, spadek osiągów w pięciu przedziałach. Bez ognia i wybuchów.
-- **KUBA GARAGE** – warsztat z bramą, mechanikiem Maxem, naprawą (2 monety za punkt), zadaniem edukacyjnym za tańszą/darmową naprawę oraz **holownikiem** (menu pauzy, za darmo).
-- **Tuning** – 18 lakierów (połysk/metalik/mat), pasy, tablica, 5 felg, 3 spoilery, światła, neony, 3 poziomy silnika/hamulców/przyczepności; podgląd na żywo przed zakupem; stan zapisywany osobno dla każdego auta.
-- **Kamera i świat** – widoki (C), kolizje kamery z budynkami i koronami drzew, ślady opon i kurz, skok.
-- **XP, osiągnięcia, wyścigi** – poziomy gracza, 8 osiągnięć, 3 wyścigi na czas z odliczaniem, punktami kontrolnymi i medalami.
+### Sklep i wygląd
+Za monety z gry: auta (Kuba Mini za darmo, City Cruiser, Speedy Racer, Terenówka Tygrys, Lodowóz Bingo), lakiery, pasy, felgi, spoilery, światła i ulepszenia w warsztacie KUBA GARAGE, wzory na koszulce, okulary, słuchawki, korona, plecak, peleryna i inne dodatki. Kolory koszulki, spodni, butów i czapki są darmowe w przymierzalni. Wygląd zapisuje się osobno dla każdego gracza.
 
-Testy: `npm test` (generatory zadań i system uszkodzeń), `npm run typecheck`.
-Testy przeglądarkowe (Playwright, headless Chromium): `npm run test:e2e` (buduje grę i uruchamia scenariusze z `tests/e2e/`). Wolny bot jeżdżący po wyścigach: `E2E_SLOW=1 npm run test:e2e` lub `node tests/e2e/run.mjs race-bot` (opcje `E2E_RACE=r1|r2|r3`, `E2E_CAR=mini|cruiser|racer`). Wymaga zainstalowanego `playwright` (lokalnie lub globalnie).
+### Miasto
+Ulice z sygnalizacją i przejściami, 32 typy budynków, parki, place zabaw, parkingi, przystanki, drzewa, ławki, latarnie, kosze, hydranty i znaki. Płynny cykl dnia i nocy (30 minut); w nocy świecą latarnie, reflektory i okna (można też wybrać „Zawsze dzień”). Po mieście jeżdżą auta (pasy, światła, ustępowanie) i chodzą mieszkańcy, których nie da się potrącić.
 
-## Uruchomienie lokalne
+### Auta i kolizje
+Płynne przyspieszanie i hamowanie, skręt zależny od prędkości, hamulec ręczny z kontrolowanym poślizgiem, praca zawieszenia, koła na krawężnikach, światła STOP i cofania, ślady opon, dźwięk silnika. Każde auto prowadzi się trochę inaczej. Latarnie, znaki i kosze można przewrócić mocnym uderzeniem (latarnia gaśnie); „Napraw miasto” w menu pauzy przywraca je. System uszkodzeń i warsztat działają jak wcześniej.
 
-Wymagany Node.js 18+.
+## Profile i zapisy
+
+- Trzy profile: **Kuba**, **Tata**, **Gość**. Każdy ma osobne postępy, monety, auta, osiągnięcia, wygląd, poziomy trudności, pozycję, aktywne zadanie i ustawienia.
+- Zapis jest automatyczny; w menu pauzy są też „Zapisz grę” i „Zapisz i wyjdź”. Po powrocie gra zaczyna się w ostatnim miejscu.
+- Zapisy są **tylko w tej przeglądarce** (LocalStorage). Ktoś, kto wejdzie na stronę z innego urządzenia, nie widzi i nie zmienia postępów Kuby ani Taty.
+- **Kopie zapasowe:** gra trzyma kopię z początku sesji oraz sprzed „Nowej gry”, importu i przywrócenia (Ustawienia → Zapis gry → Przywróć kopię).
+- **Eksport / import:** Ustawienia → Zapis gry. Eksport tworzy plik JSON; import na innym urządzeniu (lub po wyczyszczeniu przeglądarki) przywraca postępy.
+- **PIN** (opcjonalny) chroni profil przed przypadkową zmianą na wspólnym urządzeniu. To nie jest zabezpieczenie przed kimś, kto ma dostęp do przeglądarki.
+- Zapis z wersji 0.1–0.3 (`kubacity3d.save.v1`) trafia do profilu Kuby; stary klucz zostaje nienaruszony.
+
+## Grafika i wydajność
+
+Ustawienia → Grafika: **Automatyczna** (domyślna), **Niska**, **Średnia**, **Wysoka**. Tryb automatyczny najpierw obniża rozdzielczość, potem poziom, i w tej samej sesji nie podnosi ich z powrotem (bez przeskakiwania). Na niskiej grafice ruch uliczny jest mniejszy. W Ustawieniach można włączyć licznik FPS.
+
+## Uruchomienie lokalne i testy
+
+Wymagany Node.js 20.19+ (albo 22.12+).
 
 ```bash
 npm install
@@ -62,46 +84,68 @@ npm run build
 npm run preview
 ```
 
+Testy:
+
+```bash
+npm run typecheck
+npm test
+npm run build && npm run test:e2e
+```
+
+`npm test` to testy jednostkowe (generatory zadań, uszkodzenia, nawigacja, jakość grafiki, ruch uliczny, zadania w mieście). `npm run test:e2e` uruchamia scenariusze Playwright z `tests/e2e/` w headless Chromium (wymaga `playwright`). Wolne scenariusze (bot jeżdżący po wyścigach i pełny scenariusz profilu Taty): `E2E_SLOW=1 npm run test:e2e` albo `node tests/e2e/run.mjs race-bot` / `node tests/e2e/run.mjs scenario-tata`. Pomiary i zrzuty w pięciu rozdzielczościach: `node tools/bench.mjs` (renderowanie programowe – nie mówi nic o FPS na prawdziwym telefonie).
+
 Wynik builda trafia do katalogu `dist/`.
 
-## Wdrożenie na Hostinger
+## Wdrożenie na Hostinger (kubacity.ptstudio.pl)
 
-1. Lokalnie wykonaj `npm install` i `npm run build`.
-2. Zaloguj się do hPanel → **Pliki → Menedżer plików** (albo użyj FTP).
-3. Wejdź do `public_html` (lub do podkatalogu, np. `public_html/kubacity`).
-4. Wgraj **zawartość** katalogu `dist/` (pliki `index.html`, `assets/`, `.htaccess`). Najprościej: spakuj zawartość `dist` do ZIP, wgraj i użyj „Wypakuj”.
-5. Otwórz swoją domenę (lub domenę/podkatalog). Gra używa ścieżek względnych (`base: './'`), więc działa także w podkatalogu.
+**Zanim cokolwiek wgrasz, zrób kopię zapasową strony:**
+
+1. W hPanel → **Pliki → Menedżer plików** wejdź do katalogu strony, zaznacz wszystko (także pliki ukryte, np. `.htaccess`), **spakuj** i **pobierz** ZIP na komputer. Dzięki temu można wrócić do poprzedniej wersji.
+2. Jeśli stara wersja gry ma eksport zapisu, zrób go na urządzeniach graczy. Zapisy zostają w przeglądarce, ale kopia w pliku nie zaszkodzi.
+
+**Wdrożenie:**
+
+3. Rozpakuj paczkę produkcyjną (albo zbuduj: `npm install`, `npm run build` i spakuj **zawartość** `dist/`).
+4. Wgraj zawartość (pliki `index.html`, `assets/`, `.htaccess`) do katalogu strony, zastępując stare pliki.
+5. Otwórz stronę i odśwież bez pamięci podręcznej (Ctrl+F5; na telefonie zamknij kartę i otwórz ją ponownie).
+
+**Powrót do poprzedniej wersji:** wgraj i rozpakuj ZIP z kroku 1.
 
 Uwagi:
 - Plik `.htaccess` (z `public/`) ustawia typy MIME dla `.js`/`.wasm`, kompresję i cache. Jeśli go nie widzisz w menedżerze, włącz pokazywanie plików ukrytych.
-- Paczka waży ok. 12 MB (po gzip ok. 3,3 MB); pierwsze wczytanie może chwilę potrwać.
-- Gra wymaga HTTPS lub localhost tylko dla niektórych funkcji przeglądarki (np. mowy); sama działa także po HTTP. Na Hostingerze włącz darmowy SSL.
-- Po aktualizacji gry wgraj nową zawartość `dist/` i odśwież stronę (Ctrl+F5).
+- Gra używa ścieżek względnych (`base: './'`), więc działa także w podkatalogu.
+- Włącz na Hostingerze darmowy SSL (HTTPS) – część funkcji przeglądarki (np. mowa) tego wymaga.
 - Biały ekran: sprawdź konsolę (F12) – zwykle brakuje folderu `assets/` albo plik trafił do złego katalogu.
 
 ## Architektura
 
 ```
 src/
-  config/     ← dane: world, cars, buildings, districts, missions, vocab, tuning, races, difficulty
-  core/       ← game (pętla), input, audio, speech, save, events, rng, progress, workshopFlow, raceFlow
-  nav/        ← graf ulic, A*, nawigacja GPS
-  gfx/        ← geo (generator brył), materials, signs, carModel
-  world/      ← city, roads, buildingBuilder, yards, props, coins, sky, npcs, workshop, effects
-  entities/   ← player, car, character, cameraRig
-  physics/    ← opakowanie Rapiera
+  config/     ← dane: world, cars, buildings, districts, missions, activities, places, shop, vocab, tuning, races, difficulty, time
+  core/       ← game (pętla), input, audio, speech, save, daily, look, progress, quality, events, rng, workshopFlow, raceFlow
+  nav/        ← graf ulic, siatka przejezdności, planowanie, nawigacja GPS i rysowanie trasy
+  traffic/    ← pasy i światła, ruch aut, piesi, uniki
+  activities/ ← zadania w mieście (kurier, taxi, skarby, parkowanie, szkoła jazdy, zbieranie)
   missions/   ← generatory pytań, menedżer misji
-  ui/         ← hud, minimap, dialog, settings, workshop, tuningPanel
+  gfx/        ← geo (generator brył), materials, signs, roadSigns, carModel
+  world/      ← city, roads, buildingBuilder, yards, props, propField, destructibles, daynight, sky, npcs, coins, workshop, effects
+  entities/   ← player, character, car, carDamage, cameraRig
+  physics/    ← opakowanie Rapiera
+  ui/         ← hud, minimap, gpsPanel, dialog, taskPanel, touch, settings, profiles, shop, look, workshop, tuningPanel
 ```
 
 ### Jak dodać…
 
-- **samochód**: nowy wpis w `src/config/cars.ts` (cena, prędkość, kolory, przyspieszenie),
+- **samochód**: nowy wpis w `src/config/cars.ts` (cena, prędkość, przyspieszenie, przyczepność, zawieszenie, kolory),
 - **budynek**: nowy `BuildingDef` w `src/config/buildings.ts`, potem użyj jego id w `districts.ts`,
-- **dzielnicę/kwartał**: edytuj `BLOCKS` w `src/config/districts.ts` (rzędy N/S/W/E + typ dziedzińca: park, ogród, plac, rynek, plac zabaw…),
-- **misję**: wpis w `src/config/missions.ts` i, jeśli potrzeba nowego typu pytań, generator w `src/missions/generators.ts` (rejestr `GENERATORS`),
-- **słówka**: lista `VOCAB` w `src/config/vocab.ts`.
+- **dzielnicę/kwartał**: edytuj `BLOCKS` w `src/config/districts.ts`,
+- **misję (quiz)**: wpis w `src/config/missions.ts` i, jeśli potrzeba nowego typu pytań, generator w `src/missions/`,
+- **zadanie w mieście**: klasa w `src/activities/`, wpis w `src/config/activities.ts` i w `src/activities/manager.ts`,
+- **dodatek do stroju**: wpis w `src/config/shop.ts` i obsługa w `src/entities/character.ts`,
+- **słówka**: `src/config/vocab.ts`,
+- **nagrania MP3 (wymowa)**: `public/audio/README.md`,
+- **funkcję Babylon.js**, która „nie istnieje” w działaniu: importujemy silnik moduł po module, więc dopisz potrzebny moduł w `src/gfx/babylonFeatures.ts`.
 
 ## Licencja i źródła
 
-Wszystkie modele, kolory i dźwięki powstają proceduralnie w kodzie tego projektu. Gra nie używa żadnych zasobów z gier innych firm ani płatnych usług. Brak przemocy, broni i agresji.
+Wszystkie modele, kolory i dźwięki powstają proceduralnie w kodzie tego projektu. Gra nie używa żadnych zasobów z gier innych firm ani płatnych usług.

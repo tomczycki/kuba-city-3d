@@ -1,5 +1,5 @@
 /** Mistrz parkowania: przodem, tyłem i równolegle między pachołkami – powoli i prosto. */
-import type { Mesh } from '@babylonjs/core';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { shuffle } from '../core/rng';
 import type { ParkingBay } from '../world/ctx';
 import { rewardFor, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';

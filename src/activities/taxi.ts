@@ -1,5 +1,5 @@
 /** Taksówkarz: dwóch pasażerów mówi po angielsku/hiszpańsku, dokąd chce jechać – trzeba zrozumieć i dowieźć. */
-import type { TransformNode } from '@babylonjs/core';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PLACES, placeById, toPlace } from '../config/places';
 import { pick, shuffle } from '../core/rng';
 import { buildStander } from '../entities/character';

@@ -3,7 +3,7 @@
  * zatrzymuje fizyka), mocne – przewraca się w kierunku jazdy, przestaje blokować, a latarnia gaśnie.
  * „Napraw miasto” stawia wszystko z powrotem (stan nie jest zapisywany – po wczytaniu gry miasto jest całe).
  */
-import { Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Car } from '../entities/car';
 import type { ImpactZone } from '../entities/carDamage';
 import type { Physics, Surface } from '../physics/physics';

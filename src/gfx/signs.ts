@@ -1,4 +1,8 @@
-import { Color3, DynamicTexture, Mesh, Scene, StandardMaterial } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Geo } from './geo';
 
 const cache = new Map<string, StandardMaterial>();

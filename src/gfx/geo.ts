@@ -1,5 +1,8 @@
-import { Color3, Mesh, Scene, VertexData } from '@babylonjs/core';
-import type { Material } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Material } from '@babylonjs/core/Materials/material';
 import type { RNG } from '../core/rng';
 
 export type V3 = [number, number, number];

@@ -1,5 +1,10 @@
 /** Modele rzeczy używanych w zadaniach: paczka, skrzynia, pachołek, zabawki, znaczniki, znaki. */
-import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Geo, shade } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';
 import { drawRoadSign, type SignKind } from '../gfx/roadSigns';

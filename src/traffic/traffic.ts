@@ -3,7 +3,8 @@
  * Natężenie z ustawień, ograniczone jakością grafiki (słabsze telefony – mniej obiektów).
  */
 import type { RigidBody } from '@dimforge/rapier3d-compat';
-import type { Mesh, Scene } from '@babylonjs/core';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
 import type { Quality } from '../core/quality';
 import type { Mats } from '../gfx/materials';
 import type { Physics } from '../physics/physics';

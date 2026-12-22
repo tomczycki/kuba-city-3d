@@ -1,5 +1,5 @@
 import type { RigidBody } from '@dimforge/rapier3d-compat';
-import { Scene } from '@babylonjs/core';
+import { Scene } from '@babylonjs/core/scene';
 import { CAR_STAND_TOP } from '../physics/physics';
 import type { Input } from '../core/input';
 import type { Mats } from '../gfx/materials';

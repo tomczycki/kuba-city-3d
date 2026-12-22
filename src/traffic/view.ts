@@ -2,7 +2,10 @@
  * Wygląd ruchu: auta AI i przechodnie jako instancje kilku wzorców (stała, mała liczba rysowań
  * niezależnie od liczby aut i ludzi). Zapisujemy tylko macierze widocznych w tej klatce.
  */
-import { Matrix, Mesh, Quaternion, Vector3, type Material, type Scene } from '@babylonjs/core';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Material } from '@babylonjs/core/Materials/material';
+import type { Scene } from '@babylonjs/core/scene';
 import { carBodyGeo, wheelGeo, wheelPositions, WHEEL_R, type CarSpec } from '../gfx/carModel';
 import { Geo } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';

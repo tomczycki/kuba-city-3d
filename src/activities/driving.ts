@@ -2,7 +2,7 @@
  * Szkoła jazdy: trasa z poleceniami. Liczą się: czerwone światło, strefa 30, znak STOP, za szybka jazda
  * i stłuczki. Najwyżej dwa błędy = zdane (prawo jazdy).
  */
-import type { Mesh } from '@babylonjs/core';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { signal, type Dir } from '../traffic/lanes';
 import { rewardFor, type Activity, type ActivityContext, type Status, type Target, type Say } from './base';
 import { crossingAt, dist, headingDir } from './logic';

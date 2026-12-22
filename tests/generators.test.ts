@@ -44,6 +44,26 @@ function shopAnswer(key: string): string | null {
   }
 }
 
+/** poprawna odpowiedź nowych typów zadań z matematyki, policzona z klucza pytania */
+function mathAnswer(key: string): string | null {
+  const [kind, ...r] = key.split(':');
+  const n = (i: number) => Number(r[i]);
+  const DAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+  switch (kind) {
+    case 'shapes': return String({ 'trójkąt': 3, 'kwadrat': 4, 'prostokąt': 4, 'pięciokąt': 5, 'sześciokąt': 6 }[r[0]]);
+    case 'double': return String(n(0) * 2);
+    case 'half': return String(n(0) / 2);
+    case 'days': return DAYS[(n(0) + n(1)) % 7];
+    case 'length': return String(n(0) * 100 + n(1));
+    case 'perimeter': return String(2 * (n(0) + n(1)));
+    case 'fraction': return String((n(2) / n(1)) * n(0));
+    case 'roman': return String(n(0));
+    case 'area': return String(n(0) * n(1));
+    default: return null;
+  }
+}
+const mathKinds = new Set<string>();
+
 const rng = makeRng(12345);
 const stats: Record<string, number> = {};
 for (const gname of Object.keys(GENERATORS)) {
@@ -67,6 +87,12 @@ for (const gname of Object.keys(GENERATORS)) {
         const v = evalMath(q.big);
         if (v !== null && String(v) !== q.options[q.answer]) fail(`${tag} zły wynik ${q.big} → ${q.options[q.answer]} (powinno ${v})`);
         for (const o of q.options) if (/^-/.test(o)) fail(`${tag} ujemna opcja ${q.big}`);
+        const want = mathAnswer(q.key ?? '');
+        if (want !== null) {
+          mathKinds.add(q.key!.split(':')[0]);
+          if (q.options[q.answer] !== want) fail(`${tag} zły wynik ${q.key} → ${q.options[q.answer]} (powinno ${want})`);
+          if (q.options.length < 3) fail(`${tag} za mało odpowiedzi ${q.key}: ${q.options}`);
+        }
       }
       if (gname === 'shop') {
         const got = q.options[q.answer];
@@ -85,5 +111,6 @@ for (const gname of Object.keys(GENERATORS)) {
     if (keys.size < 12) fail(`${gname} L${level} za mało różnorodności`);
   }
 }
+for (const k of ['shapes', 'double', 'half', 'days', 'length', 'perimeter', 'fraction', 'roman', 'area']) if (!mathKinds.has(k)) fail(`typ zadania ${k} nigdy się nie pojawił`);
 console.log(fails ? `BŁĘDY: ${fails}` : 'OK – wszystkie testy generatorów przeszły');
 process.exit(fails ? 1 : 0);
