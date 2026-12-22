@@ -2,10 +2,13 @@
 
 Gałąź: `claude/happy-hopper-xkjsxc`. **Nic nie zostało opublikowane na Hostingerze, `main` bez zmian.**
 
-## Zanim opublikujesz (ważne)
+## Porównanie z opublikowaną wersją (przeczytaj przed wdrożeniem)
 
-1. **W repozytorium nie ma commita `79e3502`** ani części funkcji opisanych w zadaniu jako istniejące (profile, sterowanie dotykowe, przewracane latarnie). Wersja na https://kubacity.ptstudio.pl/ mogła powstać z nowszych, lokalnych zmian. Nie porównałem jej, bo sieć tej sesji blokuje tę domenę. Jeśli masz te zmiany na komputerze, wypchnij je na osobną gałąź przed publikacją – inaczej nowa paczka może nadpisać działające funkcje.
-2. **Format zapisów opublikowanej wersji nie jest znany.** Nowa gra nie usuwa cudzych danych z przeglądarki, a nieczytelny zapis pod swoim kluczem odkłada na bok (`.uszkodzony`). Postępy nie znikną, ale mogą nie być widoczne, dopóki nie dopiszę do nich przejścia.
+Sprawdziłem 22.12 pliki ze strony https://kubacity.ptstudio.pl/ (tylko odczyt) i uruchomiłem je lokalnie.
+
+1. **Źródeł tej wersji nie ma na GitHubie** (commita `79e3502` też nie). To wersja 0.3 z repozytorium z dodanymi profilami, sterowaniem dotykowym i przewracanymi latarniami (stan latarni też zapisuje). Warto wrzucić te źródła na osobną gałąź, żeby nie zginęły. Nie wiem, czy lokalnie jest coś, czego jeszcze nie opublikowano.
+2. **Te funkcje są w 0.4, a postępy się przenoszą.** Sprawdziłem to na prawdziwych zapisach utworzonych w opublikowanej grze: monety, auta, pozycje i leżące latarnie Kuby, Taty i Gościa zgadzały się po podmianie na 0.4. Stare zapisy zostają w przeglądarce, więc można wrócić do poprzedniej wersji (bez postępów zdobytych już w 0.4). Gdy potem znów wdrożysz 0.4, profil niegrany w 0.4 przejmie nowe postępy, a grany dostanie je jako kopię w Ustawieniach → Zapis gry.
+3. **Co gracz zobaczy inaczej:** w aucie zamiast gałki są przyciski ◀ ▶; osiągnięcia są w menu pauzy, a nie na ekranie startowym; grafika przechodzi na „Automatyczną”, a linia GPS i głos nawigacji włączają się (można je wyłączyć w ustawieniach).
 
 ## Co się zmieniło
 
@@ -17,7 +20,7 @@ Gałąź: `claude/happy-hopper-xkjsxc`. **Nic nie zostało opublikowane na Hosti
 - **Miasto:** auta AI (pasy, światła, ustępowanie) i piesi, których nie da się potrącić; natężenie: wyłączony, mały, średni, duży.
 - **Zadania i sklep:** kurier, taksówka, skarby, parkowanie, szkoła jazdy, zbieranie słówek EN/ES, zakupy i reszta, znaki drogowe, wyzwania dnia, sklep za monety z gry. Szkoły mają więcej treści: 209 słówek na język, nowe zdania, dialogi i historyjki oraz 9 nowych typów zadań z matematyki.
 - **Telefon i tablet:** osobne sterowanie pieszo i w aucie, kilka palców naraz, bez przewijania i zoomu, pion i poziom.
-- **Profile i zapisy:** Kuba, Tata, Gość, opcjonalny PIN, „Zapisz i wyjdź”, eksport i import do pliku, kopie zapasowe, migracja starego zapisu do profilu Kuby.
+- **Profile i zapisy:** Kuba, Tata, Gość, opcjonalny PIN, „Zapisz i wyjdź”, eksport i import do pliku, kopie zapasowe, przeniesienie zapisów z poprzedniej wersji; przewrócone latarnie, znaki i kosze zostają w zapisie.
 
 ## Zrzuty przed i po
 
@@ -59,7 +62,8 @@ Zrzuty z przeglądarki z programowym renderowaniem (bez karty graficznej), na te
 
 - `npm run typecheck` i `npm run build`: bez błędów.
 - `npm test` (generatory zadań, uszkodzenia, nawigacja, grafika, ruch, zadania): wszystkie przeszły.
-- Testy przeglądarkowe: 14 scenariuszy, także bot wyścigowy i scenariusz Taty, bez błędów strony. W ostatnim pełnym przebiegu nie przeszło jedno sprawdzenie (wysokość kamery przy cofaniu): test czekał stałe 2,5 s, a kamera podnosi się płynnie klatka po klatce. Test czeka teraz na efekt (próg bez zmian) i ten scenariusz przechodzi.
+- Testy przeglądarkowe: 15 scenariuszy, także bot wyścigowy i scenariusz Taty. Pełny zestaw uruchomiłem na buildzie sprzed ostatnich poprawek zapisów: nie przeszło w nim tylko nowe sprawdzenie poprawki, której ten build jeszcze nie miał. Po przebudowie powtórzyłem 4 scenariusze dotyczące zapisów (migracja, profile, regresja, scenariusz Taty): wszystkie przeszły, bez błędów strony.
+- Na zapisach utworzonych w samej opublikowanej grze: aktualizacja, powrót do starej wersji, dalsze granie i ponowna aktualizacja. Postępy się zgadzały i nic nie zginęło.
 
 Scenariusz Taty (telefon poziomo 844×390, bez teleportacji): wybór profilu Tata → wejście do auta → mapa → szkoła hiszpańskiego → linia na jezdni → przejazd trasą → celowy zły skręt → przeliczenie → dojazd i dojście pieszo → 6 pytań na 3 gwiazdki → zapis → odświeżenie → postępy wróciły, zapis Kuby bez zmian.
 
@@ -90,9 +94,9 @@ Rozmiar plików gry (w nawiasie po kompresji, tak jak przez sieć):
 
 ## Pozostałe błędy i ograniczenia
 
-- Nieznana zawartość wersji opublikowanej (patrz początek raportu).
 - Cel 60 FPS na komputerze i 30 FPS na telefonie **nie został sprawdzony na prawdziwym sprzęcie**.
 - Postać stojąca na dachu auta nie jedzie razem z nim.
+- Kosz przesunięty uderzeniem po ponownym wczytaniu gry leży w miejscu, w którym stał.
 - Głos nawigacji i wymowa zależą od głosów zainstalowanych w urządzeniu; bez polskiego głosu nawigacja milczy.
 - Zapisy są tylko w przeglądarce: wyczyszczenie danych strony je usuwa (rób eksport). PIN chroni przed przypadkową zmianą, nie jest zabezpieczeniem przed kimś, kto zna przeglądarkę.
 
@@ -109,14 +113,14 @@ Rozmiar plików gry (w nawiasie po kompresji, tak jak przez sieć):
 ## Wdrożenie i kopia zapasowa
 
 **Przed wdrożeniem**
-1. Rozstrzygnij sprawę brakującego commita (początek raportu).
+1. Jeśli masz lokalnie źródła opublikowanej wersji, wypchnij je na osobną gałąź.
 2. Hostinger → hPanel → Pliki → Menedżer plików → folder strony `kubacity.ptstudio.pl`. Włącz pokazywanie ukrytych plików, zaznacz wszystko (także `.htaccess`), skompresuj i **pobierz archiwum** na komputer. To jest kopia do powrotu.
-3. Jeśli opublikowana wersja ma eksport zapisu, zrób go na urządzeniach Kuby i Taty. Tak czy inaczej nie czyść danych przeglądarki.
+3. Nie czyść danych przeglądarki na urządzeniach Kuby i Taty. Opublikowana wersja nie ma eksportu zapisu; nowa znajdzie stare postępy tylko w tej samej przeglądarce i pod tym samym adresem (https://kubacity.ptstudio.pl/).
 
 **Wdrożenie**
-1. Weź paczkę `kuba-city-0.4.0-hostinger.zip` (albo artefakt `KubaCity-Hostinger` z zakładki Actions na GitHubie).
+1. Weź paczkę `kuba-city-0.4.0-hostinger-2.zip` (albo najnowszy artefakt `KubaCity-Hostinger` z zakładki Actions na GitHubie). Wcześniejszej paczki, bez „-2” w nazwie, nie używaj: nie przenosi postępów Taty i Gościa.
 2. W Menedżerze plików usuń stare `index.html` i folder `assets/`, prześlij ZIP do folderu strony i wybierz „Wypakuj” (pliki mają trafić bezpośrednio do folderu strony, nie do podfolderu).
 3. Jeśli w folderze był już własny `.htaccess` (np. przekierowanie na HTTPS), porównaj go z nowym przed nadpisaniem.
-4. Otwórz stronę i sprawdź: profile, postępy, mapę i GPS.
+4. Otwórz stronę na urządzeniu, na którym grał Kuba, i sprawdź monety każdego gracza, mapę i GPS.
 
-**Powrót do poprzedniej wersji:** usuń wgrane pliki i wypakuj archiwum z kroku 2.
+**Powrót do poprzedniej wersji:** usuń wgrane pliki i wypakuj archiwum z kroku 2. Stara wersja zobaczy postępy sprzed aktualizacji. To, co gracz zdobędzie po powrocie, po ponownym wdrożeniu 0.4 znajdziesz w Ustawieniach → Zapis gry, w kopii „Z poprzedniej wersji gry” (albo przejmie się samo, jeśli ten profil nie był grany w 0.4). Tak samo, gdy po wdrożeniu ktoś dalej gra w otwartej karcie ze starą wersją.
