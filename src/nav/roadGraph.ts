@@ -1,15 +1,17 @@
 import { WORLD } from '../config/world';
 
 /**
- * Graf ulic miasta + wyszukiwanie trasy (A*).
+ * Graf ulic miasta + wyszukiwanie trasy (A*) i geometria prawego pasa.
  * Ulice tworzą regularną siatkę (config/world.ts → roadCenters), więc węzłami są skrzyżowania,
- * a krawędziami odcinki ulic między nimi. Start i cel są dopinięte do najbliższej ulicy
- * (tymczasowe węzły na krawędzi). Dzięki temu trasa prowadzi wyłącznie jezdniami.
+ * a krawędziami odcinki ulic między nimi. Start i cel są dopinane do najbliższej ulicy.
+ * Czysta logika – bez zależności od silnika 3D (testowana w tests/nav.test.ts).
  */
 export interface Pt {
   x: number;
   z: number;
 }
+
+export type TurnDir = 'left' | 'right' | 'uturn';
 
 const C = WORLD.roadCenters;
 const N = C.length;
@@ -66,80 +68,11 @@ function segmentOf(s: RoadSnap): Seg {
   return { a, b, t, alias };
 }
 
-export class Route {
-  cum: number[] = [0];
-  total = 0;
-  turns: { idx: number; s: number; dir: 'left' | 'right' | 'uturn'; ang: number }[] = [];
-
-  constructor(public pts: Pt[]) {
-    for (let i = 1; i < pts.length; i++) {
-      this.total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-      this.cum.push(this.total);
-    }
-    for (let i = 1; i < pts.length - 1; i++) {
-      const ax = pts[i].x - pts[i - 1].x,
-        az = pts[i].z - pts[i - 1].z;
-      const bx = pts[i + 1].x - pts[i].x,
-        bz = pts[i + 1].z - pts[i].z;
-      const ang = Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
-      if (Math.abs(ang) > 0.5) this.turns.push({ idx: i, s: this.cum[i], dir: Math.abs(ang) > 2.6 ? 'uturn' : ang > 0 ? 'left' : 'right', ang });
-    }
-  }
-
-  /** rzut punktu na trasę: postęp s (m od początku) i odległość od trasy */
-  project(x: number, z: number): { s: number; dist: number; seg: number } {
-    let bd = Infinity,
-      bs = 0,
-      bi = 0;
-    for (let i = 0; i < this.pts.length - 1; i++) {
-      const a = this.pts[i],
-        b = this.pts[i + 1];
-      const dx = b.x - a.x,
-        dz = b.z - a.z;
-      const l2 = dx * dx + dz * dz || 1e-6;
-      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / l2, 0, 1);
-      const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
-      if (d < bd) {
-        bd = d;
-        bs = this.cum[i] + Math.sqrt(l2) * t;
-        bi = i;
-      }
-    }
-    return { s: bs, dist: bd, seg: bi };
-  }
-
-  /** punkt i kierunek jazdy w odległości s od początku trasy */
-  at(s: number): { x: number; z: number; dx: number; dz: number } {
-    s = clamp(s, 0, this.total);
-    let i = 0;
-    while (i < this.pts.length - 2 && this.cum[i + 1] < s) i++;
-    const a = this.pts[i],
-      b = this.pts[i + 1];
-    const l = this.cum[i + 1] - this.cum[i] || 1e-6;
-    const t = (s - this.cum[i]) / l;
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l };
-  }
-
-  /** następny skręt za punktem s */
-  nextTurn(s: number): { dist: number; dir: 'left' | 'right' | 'uturn' } | null {
-    for (const t of this.turns) if (t.s > s + 1.5) return { dist: t.s - s, dir: t.dir };
-    return null;
-  }
-
-  /** część trasy od punktu (x,z) do końca – do rysowania na mapie */
-  remaining(x: number, z: number): Pt[] {
-    const pr = this.project(x, z);
-    const out: Pt[] = [{ x, z }];
-    for (let i = pr.seg + 1; i < this.pts.length; i++) out.push(this.pts[i]);
-    return out;
-  }
-}
-
 /**
- * Planuje trasę ulicami. `heading` (opcjonalnie, rad) – kierunek jazdy; ruszanie „do tyłu” jest karane,
- * żeby GPS nie kazał zawracać bez potrzeby.
+ * Trasa po osiach ulic: rzut startu, kolejne skrzyżowania, rzut celu.
+ * `heading` (rad) – kierunek jazdy; ruszanie „do tyłu” jest karane, żeby GPS nie kazał zawracać bez potrzeby.
  */
-export function planRoute(from: Pt, to: Pt, heading?: number): Route {
+export function roadPath(from: Pt, to: Pt, heading?: number): Pt[] {
   const S = snapToRoad(from.x, from.z);
   const E = snapToRoad(to.x, to.z);
   const adj = new Map<number, [number, number][]>();
@@ -166,7 +99,7 @@ export function planRoute(from: Pt, to: Pt, heading?: number): Route {
   const behind = (id: number) => {
     if (heading === undefined) return 0;
     const p = pos(id);
-    return (p.x - S.p.x) * Math.sin(heading) + (p.z - S.p.z) * Math.cos(heading) < 0 ? 70 : 0;
+    return (p.x - S.p.x) * Math.sin(heading) + (p.z - S.p.z) * Math.cos(heading) < -0.5 ? 70 : 0;
   };
   if (sSeg.alias === null) {
     for (const n of [sSeg.a, sSeg.b]) {
@@ -186,6 +119,10 @@ export function planRoute(from: Pt, to: Pt, heading?: number): Route {
     const d = Math.hypot(S.p.x - E.p.x, S.p.z - E.p.z);
     add(START, END, d + behind(END));
     add(END, START, d);
+  }
+  // start na skrzyżowaniu: kara za ruszenie do tyłu także dla krawędzi z tego węzła
+  if (sSeg.alias !== null && heading !== undefined) {
+    adj.set(sId, (adj.get(sId) ?? []).map(([nb, w]) => [nb, w + behind(nb)] as [number, number]));
   }
 
   // A*
@@ -220,15 +157,102 @@ export function planRoute(from: Pt, to: Pt, heading?: number): Route {
   }
   const ids: number[] = [eId];
   while (ids[0] !== sId && prev.has(ids[0])) ids.unshift(prev.get(ids[0])!);
-  const pts: Pt[] = [{ ...from }, { ...S.p }];
+  const pts: Pt[] = [{ ...S.p }];
   for (const id of ids) pts.push({ ...pos(id) });
-  pts.push({ ...E.p }, { ...to });
-  // usuń zdublowane punkty
-  const clean: Pt[] = [];
+  pts.push({ ...E.p });
+  return dedupe(pts, 0.6);
+}
+
+export function dedupe(pts: Pt[], eps = 0.4): Pt[] {
+  const out: Pt[] = [];
   for (const p of pts) {
-    const l = clean[clean.length - 1];
-    if (!l || Math.hypot(l.x - p.x, l.z - p.z) > 0.4) clean.push(p);
+    const l = out[out.length - 1];
+    if (!l || Math.hypot(l.x - p.x, l.z - p.z) > eps) out.push(p);
   }
-  if (clean.length < 2) clean.push({ x: to.x + 0.5, z: to.z });
-  return new Route(clean);
+  return out;
+}
+
+export interface Corner {
+  x: number;
+  z: number;
+  dir: TurnDir;
+}
+
+const sub = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, z: a.z - b.z });
+const add2 = (a: Pt, b: Pt, k = 1): Pt => ({ x: a.x + b.x * k, z: a.z + b.z * k });
+const unit = (v: Pt): Pt => {
+  const l = Math.hypot(v.x, v.z) || 1;
+  return { x: v.x / l, z: v.z / l };
+};
+/** wektor w prawo od kierunku jazdy (x = wschód, z = północ) */
+export const rightOf = (d: Pt): Pt => ({ x: d.z, z: -d.x });
+/** > 0 – skręt w lewo */
+const cross = (a: Pt, b: Pt) => a.x * b.z - a.z * b.x;
+
+/**
+ * Przesuwa trasę z osi ulicy na prawy pas (ruch prawostronny) i zaokrągla skręty.
+ * Zwraca też rogi (miejsca manewrów) z kierunkiem skrętu.
+ */
+export function lanePath(center: Pt[], lane: number): { pts: Pt[]; corners: Corner[] } {
+  const c = dedupe(center, 0.6);
+  if (c.length < 2) return { pts: c.map((p) => ({ ...p })), corners: [] };
+  const dirs = c.slice(1).map((p, i) => unit(sub(p, c[i])));
+  const corners: Corner[] = [];
+  const pts: Pt[] = [add2(c[0], rightOf(dirs[0]), lane)];
+  for (let k = 1; k < c.length - 1; k++) {
+    const d1 = dirs[k - 1],
+      d2 = dirs[k];
+    const dot = d1.x * d2.x + d1.z * d2.z;
+    if (dot > 0.9) continue; // prosto
+    const r1 = rightOf(d1),
+      r2 = rightOf(d2);
+    if (dot < -0.9) {
+      // zawracanie: łagodny łuk na drugi pas
+      const p = add2(c[k], r1, lane),
+        q = add2(c[k], r2, lane);
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10,
+          u = 1 - t;
+        const c1 = add2(p, d1, lane * 1.6),
+          c2 = add2(q, d1, lane * 1.6);
+        pts.push({
+          x: u * u * u * p.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * q.x,
+          z: u * u * u * p.z + 3 * u * u * t * c1.z + 3 * u * t * t * c2.z + t * t * t * q.z,
+        });
+      }
+      corners.push({ ...add2(c[k], d1, lane), dir: 'uturn' });
+      continue;
+    }
+    const I = add2(add2(c[k], r1, lane), r2, lane);
+    const left = cross(d1, d2) > 0;
+    const prev = pts[pts.length - 1];
+    const lenIn = (I.x - prev.x) * d1.x + (I.z - prev.z) * d1.z;
+    const next = c[k + 1];
+    const lenOut = (next.x - I.x) * d2.x + (next.z - I.z) * d2.z;
+    let R = left ? 6 : 3.6;
+    if (pts.length === 1 && lenIn < R) pts.pop(); // start tuż przed skrzyżowaniem
+    else R = Math.min(R, Math.max(0.5, lenIn * 0.9));
+    R = Math.min(R, Math.max(0.5, lenOut * 0.9));
+    const A = add2(I, d1, -R),
+      B = add2(I, d2, R);
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8,
+        u = 1 - t;
+      pts.push({ x: u * u * A.x + 2 * u * t * I.x + t * t * B.x, z: u * u * A.z + 2 * u * t * I.z + t * t * B.z });
+    }
+    corners.push({ x: 0.25 * A.x + 0.5 * I.x + 0.25 * B.x, z: 0.25 * A.z + 0.5 * I.z + 0.25 * B.z, dir: left ? 'left' : 'right' });
+  }
+  const last = dirs[dirs.length - 1];
+  const end = add2(c[c.length - 1], rightOf(last), lane);
+  const tail = pts[pts.length - 1];
+  if ((end.x - tail.x) * last.x + (end.z - tail.z) * last.z > 0 || pts.length < 2) pts.push(end);
+  return { pts: dedupe(pts, 0.3), corners };
+}
+
+/** długość trasy ulicami (do panelu informacyjnego mapy) */
+export function roadDistance(from: Pt, to: Pt): number {
+  const pts = [from, ...roadPath(from, to), to];
+  let d = 0;
+  for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+  return d;
 }

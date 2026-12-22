@@ -25,11 +25,27 @@ export interface Surface {
   s: number;
   top: number;
   r?: number;
+  /** obiekt (ławka, murek…), a nie nawierzchnia – GPS nie rysuje po nim linii */
+  object?: boolean;
+  /** tylko dla linii GPS (np. malowane podłogi) – nie zmienia chodzenia */
+  routeOnly?: boolean;
 }
 
 function tierGroups(h: number): number {
   const t = h <= TIER_TOP.T0 ? TIER.T0 : h <= TIER_TOP.A ? TIER.A : h <= TIER_TOP.B ? TIER.B : h <= TIER_TOP.C ? TIER.C : 0;
   return t ? ((t << 16) | 0xffff) >>> 0 : G_DEFAULT;
+}
+
+/** stała przeszkoda (kolider świata) – z nich powstaje siatka przejezdności dla GPS */
+export interface Obstacle {
+  cx: number;
+  cz: number;
+  hx: number;
+  hz: number;
+  c: number;
+  s: number;
+  h: number;
+  r?: number;
 }
 
 /**
@@ -48,16 +64,21 @@ export class Physics {
   }
 
   surfaces: Surface[] = [];
+  /** wszystkie stałe przeszkody (poza ruchomą bramą warsztatu) */
+  obstacles: Obstacle[] = [];
 
-  addSurface(cx: number, cz: number, w: number, d: number, rot: number, top: number): void {
-    this.surfaces.push({ cx, cz, hx: w / 2, hz: d / 2, c: Math.cos(rot), s: Math.sin(rot), top });
+  addSurface(cx: number, cz: number, w: number, d: number, rot: number, top: number, object = false, routeOnly = false): void {
+    this.surfaces.push({ cx, cz, hx: w / 2, hz: d / 2, c: Math.cos(rot), s: Math.sin(rot), top, object, routeOnly });
   }
 
-  /** najwyższa powierzchnia pod punktem, której szczyt ≤ maxTop (domyślnie jezdnia) */
-  groundAt(x: number, z: number, maxTop: number): number {
+  /**
+   * Najwyższa powierzchnia pod punktem, której szczyt ≤ maxTop (domyślnie jezdnia).
+   * `forRoute` – wysokość dla linii GPS: tylko nawierzchnie (bez ławek itp.) plus podpowiedzi „routeOnly”.
+   */
+  groundAt(x: number, z: number, maxTop: number, forRoute = false): number {
     let best = GROUND_ROAD;
     for (const f of this.surfaces) {
-      if (f.top > maxTop || f.top <= best) continue;
+      if (f.top > maxTop || f.top <= best || (forRoute ? f.object : f.routeOnly)) continue;
       const dx = x - f.cx,
         dz = z - f.cz;
       if (f.r !== undefined) {
@@ -81,15 +102,17 @@ export class Physics {
     return { x: 0, y: Math.sin(rot / 2), z: 0, w: Math.cos(rot / 2) };
   }
 
-  staticBox(cx: number, cz: number, w: number, d: number, h: number, rot = 0, building = false): RAPIER.Collider {
+  staticBox(cx: number, cz: number, w: number, d: number, h: number, rot = 0, building = false, nav = true): RAPIER.Collider {
     const desc = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(cx, h / 2, cz).setRotation(this.yawQuat(rot)).setFriction(0).setCollisionGroups(building ? G_BUILDING : tierGroups(h));
-    if (!building && h > 0.12 && h <= TIER_TOP.C) this.addSurface(cx, cz, w, d, rot, h);
+    if (!building && h > 0.12 && h <= TIER_TOP.C) this.addSurface(cx, cz, w, d, rot, h, true);
+    if (nav) this.obstacles.push({ cx, cz, hx: w / 2, hz: d / 2, c: Math.cos(rot), s: Math.sin(rot), h });
     return this.world.createCollider(desc);
   }
 
   staticCyl(cx: number, cz: number, r: number, h: number, building = false): RAPIER.Collider {
     const desc = RAPIER.ColliderDesc.cylinder(h / 2, r).setTranslation(cx, h / 2, cz).setFriction(0).setCollisionGroups(building ? G_BUILDING : tierGroups(h));
-    if (!building && h > 0.12 && h <= TIER_TOP.C) this.surfaces.push({ cx, cz, hx: r, hz: r, c: 1, s: 0, top: h, r });
+    if (!building && h > 0.12 && h <= TIER_TOP.C) this.surfaces.push({ cx, cz, hx: r, hz: r, c: 1, s: 0, top: h, r, object: true });
+    this.obstacles.push({ cx, cz, hx: r, hz: r, c: 1, s: 0, h, r });
     return this.world.createCollider(desc);
   }
 

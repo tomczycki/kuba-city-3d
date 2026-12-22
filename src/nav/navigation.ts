@@ -1,6 +1,12 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
-import type { InstancedMesh } from '@babylonjs/core';
-import { planRoute, Route, type Pt } from './roadGraph';
+/**
+ * Nawigacja GPS – logika prowadzenia: postęp po trasie, przeliczanie po złym skręcie, „Zawróć”,
+ * parkowanie i dojście pieszo, komunikaty głosowe po polsku. Rysowanie trasy w 3D: routeView.ts.
+ * Bez zależności od silnika (testowana w tests/nav.test.ts).
+ */
+import type { NavGrid, NavMode } from './navGrid';
+import { planRoute, type Route } from './planner';
+import type { Pt, TurnDir } from './roadGraph';
+import { roadDistance } from './roadGraph';
 
 export interface NavTarget {
   x: number;
@@ -9,103 +15,105 @@ export interface NavTarget {
   icon: string;
   kind: 'mission' | 'garage' | 'workshop' | 'custom' | 'car' | 'race';
   id?: string;
+  /** nazwa wypowiadana przez głos nawigacji */
+  say?: string;
 }
 
+export interface NavPos {
+  x: number;
+  z: number;
+  yaw: number;
+  /** prędkość ze znakiem (ujemna – cofanie) */
+  speed: number;
+  inCar: boolean;
+}
+
+export type NavPhase = 'drive' | 'park' | 'walk';
+
 export interface NavInfo {
+  /** metry do celu po trasie */
   remaining: number;
-  turn: { dist: number; dir: 'left' | 'right' | 'uturn' } | null;
+  turn: { dist: number; dir: TurnDir } | null;
+  wrongWay: boolean;
+  phase: NavPhase;
   arrived: boolean;
 }
 
-const LIGHT_SPACING = 8;
-const LIGHT_COUNT = 22;
-const PURPLE = Color3.FromHexString('#b05cff');
+/** to, co potrzebuje warstwa rysująca trasę */
+export interface NavView {
+  setRoute(route: Route | null, target: NavTarget | null): void;
+  update(dt: number, state: { s: number; dist: number; wrongWay: boolean }): void;
+}
 
-/**
- * Nawigacja GPS: trasa po ulicach (A*), przeliczanie po zjechaniu z drogi,
- * kolejny skręt, słup światła nad celem i świetlne strzałki na jezdni.
- * Logika (roadGraph.ts) jest niezależna od silnika 3D.
- */
+const TURN_TXT: Record<TurnDir, string> = { left: 'skręć w lewo', right: 'skręć w prawo', uturn: 'zawróć' };
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+export function turnPhrase(dir: TurnDir, dist: number, now: boolean): string {
+  if (now) return cap(TURN_TXT[dir]) + '.';
+  return `Za ${Math.max(10, Math.round(dist / 10) * 10)} metrów ${TURN_TXT[dir]}.`;
+}
+
+/** progi komunikatów o skręcie: [od, do] metrów, ostatni = „teraz” */
+const STAGES: Record<NavMode, [number, number][]> = {
+  car: [
+    [70, 115],
+    [24, 62],
+    [0, 18],
+  ],
+  foot: [
+    [14, 34],
+    [0, 8],
+  ],
+};
+
 export class Navigation {
   target: NavTarget | null = null;
   route: Route | null = null;
-  lightsOn = true;
-  voiceOn = false;
+  voiceOn = true;
   onSay: ((text: string) => void) | null = null;
   onArrive: ((t: NavTarget) => void) | null = null;
   onChange: (() => void) | null = null;
-
-  private beam: Mesh;
-  private beamCore: Mesh;
-  private ring: Mesh;
-  private chevrons: InstancedMesh[] = [];
-  private chevronSrc: Mesh;
-  private lightMat: StandardMaterial;
+  /** np. false, gdy trwa quiz – żeby nie przerywać wymowy słówek */
+  canSpeak: () => boolean = () => true;
+  rerouteCount = 0;
+  phase: NavPhase = 'drive';
+  wrongWay = false;
+  /** postęp po trasie (m) */
+  s = 0;
+  private mode: NavMode = 'car';
+  private t = 0;
   private offTime = 0;
-  private rerouteCool = 0;
+  private wrongTime = 0;
+  private cool = 0;
+  private quietUntil = 0;
+  private spoken = new Set<string>();
   private lastSaid = '';
   private lastSaidAt = -99;
-  private sayStage = 0;
-  private t = 0;
-  private lastPos: Pt = { x: 0, z: 0 };
-  private lastHeading = 0;
-  rerouteCount = 0;
+  private last: NavPos = { x: 0, z: 0, yaw: 0, speed: 0, inCar: false };
 
-  constructor(scene: Scene) {
-    const mk = (name: string, a: number, fog = false) => {
-      const m = new StandardMaterial(name, scene);
-      m.disableLighting = true;
-      m.emissiveColor = PURPLE;
-      m.alpha = a;
-      m.backFaceCulling = false;
-      m.fogEnabled = fog;
-      return m;
-    };
-    this.beam = MeshBuilder.CreateCylinder('gps_beam', { diameter: 5, height: 320, tessellation: 18, cap: Mesh.NO_CAP }, scene);
-    this.beam.material = mk('gps_beam_m', 0.26);
-    this.beamCore = MeshBuilder.CreateCylinder('gps_core', { diameter: 1.4, height: 320, tessellation: 10, cap: Mesh.NO_CAP }, scene);
-    this.beamCore.material = mk('gps_core_m', 0.55);
-    this.ring = MeshBuilder.CreateTorus('gps_ring', { diameter: 9, thickness: 0.5, tessellation: 32 }, scene);
-    this.ring.material = mk('gps_ring_m', 0.9);
-    for (const m of [this.beam, this.beamCore, this.ring]) {
-      m.isPickable = false;
-      m.setEnabled(false);
-      m.alwaysSelectAsActiveMesh = true;
-    }
-    this.lightMat = mk('gps_light_m', 0.85, true);
-    this.chevronSrc = new Mesh('gps_chevron', scene);
-    const vd = new VertexData();
-    // płaska strzałka skierowana do +Z
-    vd.positions = [0, 0, 1.6, -1.5, 0, -1.2, 0, 0, -0.35, 1.5, 0, -1.2];
-    vd.indices = [0, 2, 1, 0, 3, 2];
-    vd.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
-    vd.applyToMesh(this.chevronSrc);
-    this.chevronSrc.material = this.lightMat;
-    this.chevronSrc.isPickable = false;
-    this.chevronSrc.setEnabled(false);
-    for (let i = 0; i < LIGHT_COUNT; i++) {
-      const c = this.chevronSrc.createInstance('gps_c' + i);
-      c.isPickable = false;
-      c.setEnabled(false);
-      c.alwaysSelectAsActiveMesh = true;
-      this.chevrons.push(c);
-    }
-  }
+  constructor(
+    public grid: NavGrid | null,
+    private view: NavView | null = null,
+  ) {}
 
   get active(): boolean {
     return !!this.target;
   }
 
-  setTarget(t: NavTarget, from: Pt, heading: number): void {
-    this.target = t;
-    this.sayStage = 0;
-    this.lastSaid = '';
-    this.plan(from, heading);
-    this.beam.position.set(t.x, 160, t.z);
-    this.beamCore.position.set(t.x, 160, t.z);
-    this.ring.position.set(t.x, 0.4, t.z);
-    for (const m of [this.beam, this.beamCore, this.ring]) m.setEnabled(true);
-    this.say('Nawigacja włączona. Jedź prosto.');
+  setTarget(target: NavTarget, pos: NavPos): void {
+    this.target = target;
+    this.wrongWay = false;
+    this.plan(pos);
+    let text = `Prowadzę do celu: ${target.say ?? target.label}.`;
+    // pierwszy skręt tuż za startem – od razu go zapowiadamy (żeby nie przepadł w powitaniu)
+    const first = this.route!.nextTurn(0);
+    if (this.phase === 'park') text += ' Jesteś blisko – zaparkuj i dojdź pieszo.';
+    else if (first && first.dist < STAGES[this.mode][0][1] && first.s <= this.route!.walkS) {
+      text += ' ' + turnPhrase(first.dir, first.dist, false);
+      for (let j = 0; j < STAGES[this.mode].length - 1; j++) this.spoken.add(`${first.index}:${j}`);
+    }
+    this.quietUntil = this.t + 1.8;
+    this.say(text, true);
     this.onChange?.();
   }
 
@@ -113,128 +121,132 @@ export class Navigation {
     if (!this.target) return;
     this.target = null;
     this.route = null;
-    for (const m of [this.beam, this.beamCore, this.ring]) m.setEnabled(false);
-    for (const c of this.chevrons) c.setEnabled(false);
+    this.wrongWay = false;
+    this.view?.setRoute(null, null);
     this.onChange?.();
   }
 
-  private plan(from: Pt, heading: number): void {
+  private plan(pos: NavPos): void {
     if (!this.target) return;
-    this.route = planRoute(from, this.target, heading);
+    this.mode = pos.inCar ? 'car' : 'foot';
+    this.route = planRoute(this.grid, pos, this.target, this.mode);
+    this.s = 0;
     this.offTime = 0;
-    this.sayStage = 0;
+    this.wrongTime = 0;
+    this.phase = !pos.inCar ? 'walk' : this.route.walkS < 1 ? 'park' : 'drive';
+    this.spoken.clear();
+    this.view?.setRoute(this.route, this.target);
   }
 
   /** długość trasy ulicami do dowolnego punktu (do panelu informacyjnego mapy) */
   static distance(from: Pt, to: Pt): number {
-    return planRoute(from, to).total;
+    return roadDistance(from, to);
   }
 
-  private say(text: string): void {
-    if (!this.voiceOn || !this.onSay) return;
-    if (text === this.lastSaid && this.t - this.lastSaidAt < 8) return;
+  private say(text: string, force = false): void {
+    if (!this.voiceOn || !this.onSay || !this.canSpeak()) return;
+    if (!force && text === this.lastSaid && this.t - this.lastSaidAt < 6) return;
     this.lastSaid = text;
     this.lastSaidAt = this.t;
     this.onSay(text);
   }
 
-  update(dt: number, x: number, z: number, heading: number, inCar: boolean): NavInfo | null {
-    this.t += dt;
-    const tg = this.target;
-    const rt = this.route;
-    if (!tg || !rt) return null;
-    this.lastPos = { x, z };
-    this.lastHeading = heading;
-    const pr = rt.project(x, z);
+  private arrive(): NavInfo {
+    const t = this.target!;
+    this.say('Jesteś na miejscu!', true);
+    this.cancel();
+    this.onArrive?.(t);
+    return { remaining: 0, turn: null, wrongWay: false, phase: this.phase, arrived: true };
+  }
 
-    // dotarcie do celu
-    const dTarget = Math.hypot(tg.x - x, tg.z - z);
-    if (dTarget < (inCar ? 11 : 5.5)) {
-      const t = tg;
-      this.cancel();
-      this.onArrive?.(t);
-      return { remaining: 0, turn: null, arrived: true };
+  update(dt: number, pos: NavPos): NavInfo | null {
+    this.t += dt;
+    this.cool -= dt;
+    if (!this.target || !this.route) return null;
+    this.last = pos;
+    // wsiadanie / wysiadanie zmienia sposób prowadzenia
+    if ((pos.inCar ? 'car' : 'foot') !== this.mode) this.plan(pos);
+    const tg = this.target;
+    let rt = this.route;
+    const dTarget = Math.hypot(tg.x - pos.x, tg.z - pos.z);
+    // autem „dojeżdżamy” tylko wtedy, gdy trasa nie kończy się dojściem pieszo
+    if (pos.inCar ? rt.walkS === Infinity && dTarget < 6 : dTarget < 4.2) return this.arrive();
+    // autem poruszamy się tylko po części „drogowej” trasy
+    const drivable = () => (pos.inCar ? this.route!.walkS : Infinity);
+    let pr = rt.project(pos.x, pos.z, this.s, drivable());
+    this.s = pr.s;
+    if (pos.inCar && rt.walkS === Infinity && pr.s > rt.total - 5 && dTarget < 10) return this.arrive();
+
+    // dojazd na „parking” przy celu pieszym
+    if (pos.inCar && this.phase === 'drive' && rt.walkS < Infinity) {
+      const park = rt.at(rt.walkS);
+      if ((pr.s >= rt.walkS - 6 && pr.dist < 7) || Math.hypot(park.x - pos.x, park.z - pos.z) < 8) {
+        this.phase = 'park';
+        this.say('Jesteś blisko! Zaparkuj i dojdź pieszo.', true);
+      }
     }
 
     // zjechanie z trasy → przeliczenie (z opóźnieniem, żeby nie liczyć co klatkę)
-    this.rerouteCool -= dt;
-    const limit = inCar ? 13 : 9;
+    const limit = !pos.inCar ? 8 : this.phase === 'park' ? 22 : 10;
     if (pr.dist > limit) {
       this.offTime += dt;
-      if (this.offTime > 0.8 && this.rerouteCool <= 0) {
-        this.rerouteCool = 1.5;
-        this.plan({ x, z }, heading);
+      if (this.offTime > 0.7 && this.cool <= 0) {
+        this.cool = 1.5;
         this.rerouteCount++;
-        this.say('Przeliczam trasę.');
-        return this.update(0, x, z, heading, inCar);
+        this.plan(pos);
+        rt = this.route;
+        pr = rt.project(pos.x, pos.z, 0, drivable());
+        this.quietUntil = this.t + 2;
+        this.say('Przeliczam trasę.', true);
       }
     } else this.offTime = 0;
 
-    const remaining = Math.max(0, rt.total - pr.s);
-    const turn = rt.nextTurn(pr.s);
-    this.voice(turn, remaining);
-    this.updateLights(pr.s);
-    const pulse = 0.22 + Math.sin(this.t * 3) * 0.06;
-    (this.beam.material as StandardMaterial).alpha = pulse;
-    this.ring.rotation.y = this.t * 1.5;
-    this.ring.scaling.setAll(1 + Math.sin(this.t * 3) * 0.08);
-    return { remaining, turn, arrived: false };
-  }
-
-  private voice(turn: { dist: number; dir: string } | null, remaining: number): void {
-    if (!this.voiceOn) return;
-    const dirText = (d: string) => (d === 'left' ? 'w lewo' : d === 'right' ? 'w prawo' : 'zawróć');
-    if (remaining < 60 && this.sayStage < 9) {
-      this.sayStage = 9;
-      this.say('Dotarłeś prawie do celu.');
-      return;
-    }
-    if (!turn) return;
-    if (turn.dist < 22 && this.sayStage < 3) {
-      this.sayStage = 3;
-      this.say(turn.dir === 'uturn' ? 'Zawróć.' : `Skręć ${dirText(turn.dir)}.`);
-    } else if (turn.dist < 62 && this.sayStage < 2) {
-      this.sayStage = 2;
-      this.say(`Za 50 metrów skręć ${dirText(turn.dir)}.`);
-    } else if (turn.dist > 130 && this.sayStage < 1) {
-      this.sayStage = 1;
-      this.say('Jedź prosto.');
-    }
-    if (turn.dist > 70 && this.sayStage >= 3 && this.sayStage < 9) this.sayStage = 0;
-  }
-
-  private updateLights(s: number): void {
-    const rt = this.route!;
-    if (!this.lightsOn) {
-      for (const c of this.chevrons) c.setEnabled(false);
-      return;
-    }
-    let k = Math.max(1, Math.ceil((s + 4) / LIGHT_SPACING));
-    const pulse = 0.55 + 0.45 * Math.sin(this.t * 4);
-    this.lightMat.alpha = 0.55 + pulse * 0.4;
-    for (const c of this.chevrons) {
-      const d = k * LIGHT_SPACING;
-      if (d >= rt.total - 6) {
-        c.setEnabled(false);
-        k++;
-        continue;
+    // jazda (marsz) w złą stronę
+    if (this.phase !== 'park') {
+      const ahead = rt.at(pr.s + 2);
+      const moveYaw = pos.yaw + (pos.speed < -0.5 ? Math.PI : 0);
+      const dot = Math.sin(moveYaw) * ahead.dx + Math.cos(moveYaw) * ahead.dz;
+      if (Math.abs(pos.speed) > 1.2 && dot < -0.35) this.wrongTime += dt;
+      else if (dot > 0.25) this.wrongTime = 0;
+      const wrong = this.wrongTime > 1.0;
+      if (wrong && !this.wrongWay) this.say('Zawróć.', true);
+      this.wrongWay = wrong;
+      if (this.wrongTime > 8 && this.cool <= 0) {
+        // uparcie w przeciwną stronę – licz trasę na nowo (może objazd w przód będzie lepszy)
+        this.cool = 3;
+        this.rerouteCount++;
+        this.plan(pos);
+        rt = this.route;
+        pr = rt.project(pos.x, pos.z, 0, drivable());
+        this.say('Przeliczam trasę.', true);
       }
-      const p = rt.at(d);
-      c.setEnabled(true);
-      c.position.set(p.x, 0.11, p.z);
-      c.rotation.y = Math.atan2(p.dx, p.dz);
-      c.scaling.setAll(1.45 + 0.25 * Math.sin(this.t * 4 - k * 0.7));
-      k++;
+    } else this.wrongWay = false;
+
+    let turn = rt.nextTurn(pr.s);
+    if (turn && pos.inCar && turn.s > rt.walkS) turn = null;
+    if (turn) this.speakTurn(turn.index, turn.dir, turn.dist);
+    const remaining = Math.max(dTarget, rt.total - pr.s);
+    this.view?.update(dt, { s: pr.s, dist: dTarget, wrongWay: this.wrongWay });
+    return { remaining, turn: turn ? { dist: turn.dist, dir: turn.dir } : null, wrongWay: this.wrongWay, phase: this.phase, arrived: false };
+  }
+
+  private speakTurn(index: number, dir: TurnDir, dist: number): void {
+    if (this.wrongWay || this.t < this.quietUntil || this.phase === 'park') return;
+    const stages = STAGES[this.mode];
+    for (let i = stages.length - 1; i >= 0; i--) {
+      const [lo, hi] = stages[i];
+      if (dist > hi || dist <= lo) continue;
+      const key = `${index}:${i}`;
+      if (this.spoken.has(key)) return;
+      for (let j = 0; j <= i; j++) this.spoken.add(`${index}:${j}`);
+      this.say(turnPhrase(dir, dist, i === stages.length - 1), true);
+      return;
     }
   }
 
   /** trasa do narysowania na mapach (od bieżącej pozycji do celu) */
   remainingPath(): Pt[] | null {
     if (!this.route) return null;
-    return this.route.remaining(this.lastPos.x, this.lastPos.z);
-  }
-
-  get heading(): number {
-    return this.lastHeading;
+    return this.route.remaining(this.last.x, this.last.z, this.s);
   }
 }

@@ -38,6 +38,7 @@ export function buildBuilding(c: Ctx, defId: string, x: number, z: number, rot: 
   };
 
   c.surf = (lx, lz, bw, bd, top) => c.phys.addSurface(wx(lx, lz), wz(lx, lz), bw, bd, rot, Y0 + top);
+  c.routeFloor = (lx, lz, bw, bd, top) => c.phys.addSurface(wx(lx, lz), wz(lx, lz), bw, bd, rot, Y0 + top, false, true);
   g.pushT(x, Y0, z, rot);
   glow.pushT(x, Y0, z, rot);
 
@@ -620,6 +621,7 @@ function buildGarage(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn): 
   const wall = '#f1faee';
   // podłoga
   g.box(0, 0.001, 0, w - t * 2, 0.04, d - t, '#c5cbd6');
+  c.routeFloor?.(0, 0, w - t * 2, d - t, 0.1);
   // ściany: tył, boki
   g.box(0, 0, -d / 2 + t / 2, w, H, t, wall);
   g.box(-w / 2 + t / 2, 0, 0, t, H, d, wall);
@@ -665,6 +667,7 @@ function buildWorkshop(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn)
   const gate = 5; // połowa szerokości wjazdu
   // jasna podłoga + żółte pasy bezpieczeństwa
   g.box(0, 0.001, 0, w - t * 2, 0.04, d - t, '#e7ebf0');
+  c.routeFloor?.(0, 0, w - t * 2, d - t, 0.09);
   g.box(0, 0.045, -3.5, 12, 0.02, 10, '#cfd6de');
   for (const sx of [-6.2, 6.2]) g.flat(sx - 0.12, -8.5, sx + 0.12, 1.5, 0.08, '#ffd23f');
   g.flat(-6.2, -8.62, 6.2, -8.38, 0.08, '#ffd23f');

@@ -42,6 +42,8 @@ export interface Ctx {
   coins: { x: number; z: number; v: number }[];
   /** rejestruje powierzchnię do stania w układzie świata (ustawiane przez buildBuilding) */
   surf?: (lx: number, lz: number, w: number, d: number, top: number) => void;
+  /** wysokość malowanej podłogi (tylko dla linii GPS) */
+  routeFloor?: (lx: number, lz: number, w: number, d: number, top: number) => void;
 }
 
 export const Y_WALK = 0.12;

@@ -9,6 +9,7 @@ import { animateWalk, buildCharacter, type CharModel } from './character';
 const WALK = 3.8;
 const RUN = 8.0;
 const TURN = 2.7;
+const STICK_TURN = 11; // rad/s – obrót w stronę wychylonej gałki
 const STEP = 0.32; // największy próg pokonywany bez skoku (krawężnik 15 cm, schodek 14 cm)
 const JUMP_V = 6.9; // skok ≈ 1,4 m
 const GRAV = 17;
@@ -74,14 +75,27 @@ export class Player {
     this.pyaw = this.cyaw = yaw;
   }
 
-  /** wołane przed krokiem fizyki */
-  preStep(input: Input, dt: number, locked: boolean): void {
+  /** wołane przed krokiem fizyki; camYaw – kierunek kamery (dla gałki dotykowej) */
+  preStep(input: Input, dt: number, locked: boolean, camYaw = this.yaw): void {
     if (!this.active) return;
-    const turn = locked ? 0 : input.axis(['a', 'arrowleft'], ['d', 'arrowright']);
-    const fwd = locked ? 0 : input.axis(['s', 'arrowdown'], ['w', 'arrowup']);
-    const run = input.isDown('shift') && fwd > 0;
-    this.yaw += turn * TURN * dt * (run ? 0.85 : 1);
-    const target = (fwd > 0 ? (run ? RUN : WALK) : fwd < 0 ? -2.0 : 0) * (this.grounded ? 1 : 0.75);
+    const st = input.stick;
+    const mag = locked || !st.active ? 0 : Math.min(1, Math.hypot(st.x, st.y));
+    let target: number;
+    if (mag > 0.18) {
+      // gałka: kierunek względem kamery – postać obraca się w tę stronę i idzie
+      const want = camYaw + Math.atan2(st.x, st.y);
+      const diff = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+      this.yaw += Math.max(-STICK_TURN * dt, Math.min(STICK_TURN * dt, diff));
+      const k = Math.max(0.35, Math.min(1, (mag - 0.18) / 0.55));
+      target = (input.isDown('shift') ? RUN : WALK) * k * (Math.abs(diff) > 1.8 ? 0.3 : 1);
+    } else {
+      const turn = locked ? 0 : input.axis(['a', 'arrowleft'], ['d', 'arrowright']);
+      const fwd = locked ? 0 : input.axis(['s', 'arrowdown'], ['w', 'arrowup']);
+      const run = input.isDown('shift') && fwd > 0;
+      this.yaw += turn * TURN * dt * (run ? 0.85 : 1);
+      target = fwd > 0 ? (run ? RUN : WALK) : fwd < 0 ? -2.0 : 0;
+    }
+    target *= this.grounded ? 1 : 0.75;
     this.speed += (target - this.speed) * Math.min(1, dt * 10);
     const v = { x: Math.sin(this.yaw) * this.speed, y: 0, z: Math.cos(this.yaw) * this.speed };
     this.body.setLinvel(v, true);

@@ -1,7 +1,11 @@
-/** Obsługa klawiatury i myszy (przeciąganie = obrót kamery). */
+/** Obsługa klawiatury, myszy (przeciąganie = obrót kamery) i sterowania dotykowego (wirtualne klawisze, gałka). */
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
+  /** klawisze trzymane przyciskami na ekranie dotykowym */
+  private vdown = new Set<string>();
+  /** gałka na ekranie: x – w prawo, y – do przodu (-1..1) */
+  readonly stick = { x: 0, y: 0, active: false };
   mouseDX = 0;
   mouseDY = 0;
   wheel = 0;
@@ -40,7 +44,21 @@ export class Input {
   }
 
   isDown(k: string): boolean {
-    return this.down.has(k);
+    return this.down.has(k) || this.vdown.has(k);
+  }
+  /** przycisk dotykowy trzymany / puszczony */
+  hold(k: string, on: boolean): void {
+    if (!on) {
+      this.vdown.delete(k);
+      return;
+    }
+    if (!this.enabled) return;
+    if (!this.isDown(k)) this.pressed.add(k);
+    this.vdown.add(k);
+  }
+  /** jednorazowe „naciśnięcie” z ekranu dotykowego */
+  tap(k: string): void {
+    if (this.enabled) this.pressed.add(k);
   }
   /** true tylko w klatce, w której klawisz został wciśnięty */
   wasPressed(k: string): boolean {
@@ -48,8 +66,8 @@ export class Input {
   }
   /** oś: -1..1 */
   axis(neg: string[], pos: string[]): number {
-    const n = neg.some((k) => this.down.has(k)) ? 1 : 0;
-    const p = pos.some((k) => this.down.has(k)) ? 1 : 0;
+    const n = neg.some((k) => this.isDown(k)) ? 1 : 0;
+    const p = pos.some((k) => this.isDown(k)) ? 1 : 0;
     return p - n;
   }
   endFrame(): void {
@@ -61,5 +79,8 @@ export class Input {
   clear(): void {
     this.down.clear();
     this.pressed.clear();
+    this.vdown.clear();
+    this.stick.x = this.stick.y = 0;
+    this.stick.active = false;
   }
 }

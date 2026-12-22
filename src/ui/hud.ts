@@ -9,6 +9,7 @@ export class Hud {
   private speedVal = this.$('speedVal');
   private speedBar = this.$('speedBar').firstElementChild as HTMLElement;
   private speedMode = this.$('speedMode');
+  private speedo = this.$('speedo');
   private promptEl = this.$('prompt');
   private toasts = this.$('toasts');
   private floaters = this.$('floaters');
@@ -51,6 +52,7 @@ export class Hud {
     this.speedVal.textContent = String(Math.round(kmh));
     this.speedBar.style.width = `${Math.min(100, ratio * 100)}%`;
     this.speedMode.textContent = inCar ? '🚗' : '🚶';
+    this.speedo.classList.toggle('walking', !inCar);
   }
 
   /** wskaźnik sprawności auta obok prędkościomierza (null = pieszo) */

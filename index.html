@@ -2,7 +2,9 @@
 <html lang="pl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="description" content="KUBA CITY 3D – edukacyjna gra z otwartym światem dla dzieci. Jeźdź, zbieraj monety i ucz się matematyki, angielskiego i hiszpańskiego!" />
     <meta name="theme-color" content="#4a9be8" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🚕%3C/text%3E%3C/svg%3E" />
@@ -23,20 +25,28 @@
       <div class="card big">
         <div class="logo">KUBA <span>CITY</span> 3D</div>
         <p class="tag">Jeźdź po mieście, zbieraj monety i rozwiązuj zadania!</p>
+        <h3 class="who-title">Kto gra?</h3>
+        <div id="profiles" class="profiles"></div>
         <div class="menu-buttons">
           <button id="btnContinue" class="btn green">▶ Kontynuuj</button>
           <button id="btnNew" class="btn orange">★ Nowa gra</button>
           <button id="btnSettings" class="btn blue">⚙️ Ustawienia</button>
         </div>
-        <div class="ach-box"><h3>🏆 Osiągnięcia</h3><div id="achGrid" class="ach-grid"></div></div>
-        <div class="controls-grid">
+        <div class="controls-grid kb-only">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> poruszanie / jazda</div>
           <div><kbd>E</kbd> wsiądź / wysiądź / rozmawiaj</div>
           <div><kbd>Shift</kbd> bieg</div>
-          <div><kbd>Spacja</kbd> hamulec ręczny</div>
+          <div><kbd>Spacja</kbd> skok / hamulec ręczny</div>
           <div><kbd>M</kbd> mapa miasta</div>
           <div><kbd>R</kbd> wróć autem do garażu</div>
           <div><kbd>Esc</kbd> pauza · przeciągnij myszą – kamera</div>
+        </div>
+        <div class="controls-grid touch-only">
+          <div>🕹️ lewy kciuk – chodzenie</div>
+          <div>⤒ skok · 🏃 bieg</div>
+          <div>🚗 ◀ ▶ skręcanie, ▲ gaz, ▼ hamulec</div>
+          <div>👆 przeciągnij po mieście – kamera</div>
+          <div>🗺️ mapa – dotknij misji, GPS poprowadzi</div>
         </div>
         <p class="small">Zadanie na start: idź do garażu (🚗 na mapie), wsiądź do żółtego auta i odwiedź nauczycieli z wykrzyknikami!</p>
       </div>
@@ -46,7 +56,7 @@
     <div id="fps" class="hidden" aria-hidden="true"></div>
     <div id="hud" class="hidden">
       <div id="money" class="pill"><span class="coin-ico"></span><b id="moneyVal">0</b></div>
-      <div id="lvl" class="pill small-pill">⭐ Poziom <b id="lvlVal">1</b><span id="lvlBar"><u></u></span></div>
+      <div id="lvl" class="pill small-pill"><span id="whoIco">🧒</span>⭐<span class="lvl-word">Poziom</span><b id="lvlVal">1</b><span id="lvlBar"><u></u></span></div>
       <div id="coinsLeft" class="pill small-pill">🪙 <span id="coinsLeftVal">0</span> w mieście</div>
       <div id="objective" class="pill"><span id="objText">…</span></div>
       <div id="street" class="pill small-pill"></div>
@@ -63,10 +73,13 @@
       </div>
       <div id="carHp" class="hidden"><span class="hp-ico">🔧</span><div class="hp-col"><div class="hp-bar"><i></i></div><small></small></div><b>100%</b></div>
       <div id="minimapWrap"><canvas id="minimap" width="240" height="240"></canvas><div class="mm-n">N</div></div>
-      <div id="gps" class="hidden">
-        <div id="gpsArrow"><svg viewBox="0 0 48 48"><path d="M24 4 L42 26 H30 V44 H18 V26 H6 Z" /></svg></div>
+      <div id="gps" class="hidden" role="status">
+        <div id="gpsIcon" aria-hidden="true"></div>
         <div class="gps-txt"><b id="gpsTurn">Jedź prosto</b><span id="gpsDist"></span><small id="gpsName"></small></div>
-        <button id="gpsCancel" title="Anuluj nawigację (G)">✖ Anuluj</button>
+        <div class="gps-btns">
+          <button id="gpsVoice" title="Głos nawigacji" aria-label="Głos nawigacji">🔊</button>
+          <button id="gpsCancel" title="Anuluj nawigację (G)" aria-label="Anuluj nawigację">✖</button>
+        </div>
       </div>
       <div id="arrive" class="hidden">📍 Jesteś na miejscu!</div>
       <div id="prompt" class="hidden"></div>
@@ -77,7 +90,7 @@
     <!-- ===== MAPA ===== -->
     <div id="mapOverlay" class="overlay hidden">
       <div class="card map-card">
-        <div class="map-head"><h2>🗺️ Mapa miasta</h2><span class="map-hint">Kliknij misję lub dowolne miejsce na mapie. Kółko myszy = zoom.</span><button id="mapClose" class="btn small">Zamknij (M)</button></div>
+        <div class="map-head"><h2>🗺️ Mapa miasta</h2><span class="map-hint"><span class="kb-only">Kliknij misję lub dowolne miejsce na mapie. Kółko myszy = zoom.</span><span class="touch-only">Dotknij misji – GPS ruszy od razu. Dwa palce = zoom.</span></span><button id="mapClose" class="btn small">Zamknij<span class="kb-only"> (M)</span></button></div>
         <div class="map-body">
           <div class="map-wrap">
             <canvas id="bigmap" width="900" height="900"></canvas>
@@ -133,26 +146,36 @@
     <div id="workshop" class="hidden"><div id="wsCard"></div></div>
     <div id="fade"></div>
 
+    <!-- ===== PIN PROFILU ===== -->
+    <div id="pinDialog" class="overlay hidden" role="dialog" aria-modal="true"><div class="card pin-card"></div></div>
+
     <!-- ===== PAUZA / POMOC ===== -->
     <div id="pause" class="overlay hidden">
       <div class="card">
-        <h2>⏸ Pauza</h2>
+        <h2>⏸ Pauza <span id="pauseWho" class="who-badge"></span></h2>
         <div class="menu-buttons vertical">
           <button id="pResume" class="btn green">▶ Wróć do gry</button>
           <button id="pSave" class="btn blue">💾 Zapisz grę</button>
+          <button id="pExit" class="btn orange">🚪 Zapisz i wyjdź</button>
           <button id="pTow" class="btn yellow">🚚 Wezwij holownik (za darmo)</button>
           <button id="pSettings" class="btn blue">⚙️ Ustawienia (trudność, głos, GPS)</button>
-          <button id="pNew" class="btn red">🗑 Nowa gra (usuwa postępy)</button>
+          <button id="pNew" class="btn red">🗑 Nowa gra (poprzedni zapis zostaje w kopii)</button>
         </div>
-        <div class="controls-grid">
+        <div class="controls-grid kb-only">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> poruszanie / jazda</div>
           <div><kbd>E</kbd> wsiądź / wysiądź / rozmawiaj</div>
           <div><kbd>Shift</kbd> bieg</div>
-          <div><kbd>Spacja</kbd> hamulec ręczny</div>
+          <div><kbd>Spacja</kbd> skok / hamulec ręczny</div>
           <div><kbd>M</kbd> mapa · <kbd>G</kbd> GPS</div>
           <div><kbd>C</kbd> zmiana kamery · przeciągnij myszką = obrót</div>
           <div><kbd>R</kbd> auto wraca do garażu (bez naprawy)</div>
         </div>
+        <div class="controls-grid touch-only">
+          <div>🕹️ gałka – chodzenie · ⤒ skok · 🏃 bieg</div>
+          <div>🚗 ◀ ▶ skręcanie · ▲ gaz · ▼ hamulec / cofanie · ✋ ręczny</div>
+          <div>👆 przeciągnij = obrót kamery · dwa palce = zoom · 📷 widok</div>
+        </div>
+        <div class="ach-box"><h3>🏆 Osiągnięcia</h3><div id="achGrid" class="ach-grid"></div></div>
         <p class="small">Gra zapisuje się automatycznie w przeglądarce.</p>
       </div>
     </div>

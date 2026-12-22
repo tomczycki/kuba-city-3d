@@ -1,5 +1,5 @@
 // Regresja podstawowych funkcji: zapis / odczyt (także starego zapisu), GPS, wsiadanie, wyścig (start / przerwanie), powrót do garażu (R).
-import { T, begin, launch, until, URL_BASE } from './lib.mjs';
+import { T, begin, launch, until } from './lib.mjs';
 
 export const name = 'regresja: zapis, GPS, auto, wyścig, powrót do garażu';
 
@@ -10,19 +10,21 @@ export async function run() {
   const G = (f, a) => page.evaluate(f, a);
 
   // --- zapis: zmiana pieniędzy → localStorage → odtworzenie po przeładowaniu
+  const KEY = 'kubacity3d.profile.kuba.v2';
+  const ready = () => page.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'), null, { timeout: 120000 });
   await G(() => { const g = window.__game.game; g.save.data.money = 777; g.save.data.settings.showFps = true; g.save.save(); });
-  const raw = await G(() => JSON.parse(localStorage.getItem('kubacity3d.save.v1')));
-  t.ok(raw.v === 1 && raw.money === 777, 'zapis w localStorage (v1)', { v: raw.v, money: raw.money });
+  const raw = await G((k) => JSON.parse(localStorage.getItem(k)), KEY);
+  t.ok(raw.v === 2 && raw.money === 777, 'zapis w localStorage (profil Kuby)', { v: raw.v, money: raw.money });
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'), null, { timeout: 120000 });
+  await ready();
   t.ok(await G(() => window.__game.game.save.data.money === 777 && window.__game.game.save.data.settings.showFps === true), 'odczyt zapisu po przeładowaniu');
 
-  // --- stary zapis bez nowych pól dostaje wartości domyślne (zgodność wsteczna)
-  await G(() => { const d = JSON.parse(localStorage.getItem('kubacity3d.save.v1')); delete d.settings.showFps; delete d.races; delete d.settings.graphics; d.money = 55; localStorage.setItem('kubacity3d.save.v1', JSON.stringify(d)); });
+  // --- stary zapis (v1) bez nowych pól: migracja z wartościami domyślnymi (zgodność wsteczna)
+  await G((k) => { const d = JSON.parse(localStorage.getItem(k)); d.v = 1; delete d.settings.showFps; delete d.races; delete d.settings.graphics; d.money = 55; localStorage.setItem('kubacity3d.save.v1', JSON.stringify(d)); localStorage.removeItem(k); }, KEY);
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'), null, { timeout: 120000 });
-  const old = await G(() => { const s = window.__game.game.save.data; return { money: s.money, fps: s.settings.showFps, gfx: s.settings.graphics, races: typeof s.races }; });
-  t.ok(old.money === 55 && old.fps === false && old.gfx === 'high' && old.races === 'object', 'stary zapis: brakujące pola uzupełnione domyślnymi', old);
+  await ready();
+  const old = await G(() => { const s = window.__game.game.save.data; return { money: s.money, fps: s.settings.showFps, gfx: s.settings.graphics, races: typeof s.races, legacy: !!localStorage.getItem('kubacity3d.save.v1') }; });
+  t.ok(old.money === 55 && old.fps === false && old.gfx === 'high' && old.races === 'object' && old.legacy, 'stary zapis: zmigrowany, brakujące pola domyślne, oryginał zostaje', old);
 
   await begin(page);
   // --- wsiadanie do auta + GPS
@@ -31,12 +33,12 @@ export async function run() {
   await G(() => {
     const g = window.__game.game;
     g.debug.tp(0, -50, 0);
-    g.nav.setTarget({ x: 100, z: 100, label: 'Test', icon: '📍', kind: 'custom' }, { x: g.inCar.x, z: g.inCar.z }, g.inCar.yaw);
+    g.startNav({ x: 100, z: 100, label: 'Test', icon: '📍', kind: 'custom' });
   });
   const nav = await G(() => { const n = window.__game.game.nav; return { active: n.active, len: n.route?.total }; });
   t.ok(nav.active && nav.len > 100, 'GPS: trasa wyznaczona ulicami', nav);
-  await G(() => window.__game.game.nav.cancel());
-  t.ok(await G(() => !window.__game.game.nav.active), 'GPS: anulowanie trasy');
+  await page.click('#gpsCancel');
+  t.ok(await G(() => !window.__game.game.nav.active && document.getElementById('gps').classList.contains('hidden')), 'GPS: anulowanie przyciskiem');
 
   // --- wyścig: start (odliczanie), przerwanie
   await G(() => { const g = window.__game.game; g.debug.tp(0, 0, 0); g.race.begin(g.debug.races[0]); });

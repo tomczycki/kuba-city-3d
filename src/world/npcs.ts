@@ -90,15 +90,19 @@ export class MissionNpcs {
     }
   }
 
-  update(t: number, activeId: string | null, doneIds: Set<string>): void {
+  /** gpsId – misja, do której prowadzi GPS: jej znaczniki zastępuje oznaczenie celu GPS */
+  update(t: number, activeId: string | null, doneIds: Set<string>, gpsId: string | null = null): void {
     for (const n of this.list) {
+      const gps = n.def.id === gpsId;
+      n.beacon.setEnabled(!gps);
+      n.ring.setEnabled(!gps);
       const active = n.def.id === activeId;
       const done = doneIds.has(n.def.id);
       n.ring.rotation.y = t * 1.2;
       n.ring.scaling.setAll(1 + Math.sin(t * 3) * 0.06);
       n.icon.position.y = 3.6 + Math.sin(t * 2.4 + n.x) * 0.2;
       n.beaconMat.alpha = active ? 0.34 + Math.sin(t * 3) * 0.08 : done ? 0.1 : 0.2;
-      n.icon.setEnabled(true);
+      n.icon.setEnabled(!gps);
       // machanie ręką
       n.model.armR.rotation.x = -2.5 + Math.sin(t * 5) * 0.35;
       n.model.armL.rotation.x = 0;

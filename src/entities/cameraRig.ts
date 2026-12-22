@@ -21,7 +21,7 @@ export class CameraRig {
   private tgtS = new Vector3();
   private tgtInit = false;
 
-  constructor(scene: Scene, private phys: Physics) {
+  constructor(private scene: Scene, private phys: Physics) {
     this.camera = new UniversalCamera('cam', new Vector3(0, 5, -10), scene);
     this.camera.inputs.clear();
     this.camera.minZ = 0.4;
@@ -58,7 +58,16 @@ export class CameraRig {
     // podążanie za kierunkiem
     let dy = t.yaw - this.yaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    const follow = inCar ? 3.4 : 4.2;
+    let follow = inCar ? 3.4 : 4.2;
+    const st = input.stick;
+    if (!inCar && st.active) {
+      // gałka działa względem kamery – kamera podąża łagodnie, żeby postać nie kręciła się w kółko
+      const forward = st.y / (Math.hypot(st.x, st.y) || 1);
+      follow = forward > 0 ? 0.3 + 1.3 * forward : 0;
+      this.yaw += this.offYaw;
+      this.offYaw = 0;
+      dy = Math.atan2(Math.sin(t.yaw - this.yaw), Math.cos(t.yaw - this.yaw));
+    }
     this.yaw += dy * Math.min(1, dt * follow);
 
     const camYaw = this.yaw + this.offYaw;
@@ -75,10 +84,12 @@ export class CameraRig {
       return;
     }
     const vm = this.view === 1 ? 0.7 : this.view === 2 ? 1.5 : 1;
-    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm;
+    // ekran pionowy (telefon): dalej i szerzej, żeby było widać drogę przed sobą
+    const tall = Math.max(0, 1 - this.scene.getEngine().getAspectRatio(this.camera));
+    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm * (1 + tall * 0.55);
     const dist = baseDist * this.zoom;
     const by = (t.y ?? 0.12) - 0.12; // gdy gracz stoi na ławce/schodach, kamera unosi się razem z nim
-    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) + this.offPitch * 3.5 + by;
+    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) * (1 + tall * 0.45) + this.offPitch * 3.5 + by;
     const lookY = (inCar ? 1.1 : 1.3) + by;
     const aheadT = inCar ? Math.min(6, Math.abs(t.speed) * 0.15) : 0.6;
     this.aheadS += (aheadT - this.aheadS) * Math.min(1, dt * 2.5);
@@ -116,7 +127,7 @@ export class CameraRig {
     this.camera.position.set(this.pos.x + sx, this.pos.y + sy, this.pos.z);
     this.camera.setTarget(this.tgt);
 
-    const targetFov = inCar ? 0.95 + Math.min(0.3, (Math.abs(t.speed) / t.maxSpeed) * 0.3) : 0.95;
+    const targetFov = (inCar ? 0.95 + Math.min(0.3, (Math.abs(t.speed) / t.maxSpeed) * 0.3) : 0.95) + tall * 0.2;
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 3);
     this.camera.fov = this.fov;
   }

@@ -52,7 +52,7 @@ export class WorkshopSite {
     this.gate.rotation.y = p.rot;
     gm.parent = this.gate;
     // kolizja zamkniętej bramy (wyłączana, gdy brama jest otwarta)
-    this.gateCol = phys.staticBox(gp.x, gp.z, 10, 0.5, 4.4, p.rot);
+    this.gateCol = phys.staticBox(gp.x, gp.z, 10, 0.5, 4.4, p.rot, false, false);
 
     // mechanik
     const m = buildCharacter(scene, mats, { shirt: '#1d78c1', pants: '#1d78c1', skin: '#f2c19b', hair: '#3b2a1a', cap: '#ff7b00', shoes: '#222' }, 'mechanic');

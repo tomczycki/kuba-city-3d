@@ -99,7 +99,7 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .m-item { display: flex; gap: 10px; align-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 6px 10px; margin: 6px 0; }
 .m-item .ic { font-size: 28px; }
 .m-item .st { margin-left: auto; font-size: 18px; letter-spacing: 1px; }
-.m-item small { display: block; font-weight: 600; opacity: .75; }
+.m-item small { display: block; font-weight: 600; opacity: .75; font-size: 13px; }
 
 /* dialog / quiz */
 .dialog-card { width: min(720px, 96vw); }
@@ -138,16 +138,23 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 }
 
 /* ===== GPS ===== */
-#gps { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: rgba(61,18,110,.94); color: #fff; border: 4px solid #fff; border-radius: 26px; padding: 8px 14px 8px 10px; box-shadow: 0 6px 0 rgba(0,0,0,.25); pointer-events: auto; min-width: 300px; }
+#gps { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: rgba(61,18,110,.94); color: #fff; border: 4px solid #fff; border-radius: 24px; padding: 8px 10px; box-shadow: 0 6px 0 rgba(0,0,0,.25); pointer-events: auto; width: min(430px, calc(100vw - 24px)); }
 #gps.hidden { display: none; }
-#gpsArrow { width: 62px; height: 62px; border-radius: 50%; background: #b05cff; border: 4px solid #fff; display: grid; place-items: center; flex: none; }
-#gpsArrow svg { width: 40px; height: 40px; fill: #fff; transition: transform .25s; }
-.gps-txt { display: flex; flex-direction: column; line-height: 1.15; flex: 1; text-align: left; }
+#gps.warn { background: rgba(214,90,0,.96); animation: gpswarn .8s ease-in-out infinite; }
+@keyframes gpswarn { 50% { box-shadow: 0 0 0 6px rgba(255,170,60,.7); } }
+#gpsIcon { width: 62px; height: 62px; border-radius: 18px; background: #b05cff; border: 3px solid #fff; display: grid; place-items: center; flex: none; }
+#gps.warn #gpsIcon { background: #ff922b; }
+#gpsIcon svg { width: 46px; height: 46px; fill: #fff; }
+.gps-p { font-size: 38px; font-weight: 900; line-height: 1; }
+.gps-txt { display: flex; flex-direction: column; line-height: 1.15; flex: 1; min-width: 0; text-align: left; }
 .gps-txt b { font-size: 24px; }
-.gps-txt span { font-size: 20px; font-weight: 800; color: #ffd23f; }
-.gps-txt small { font-size: 14px; opacity: .85; }
-#gpsCancel { font: inherit; font-weight: 800; font-size: 16px; padding: 8px 12px; border-radius: 14px; border: 3px solid #fff; background: #e63946; color: #fff; cursor: pointer; }
-#arrive { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); background: #9d3df0; color: #fff; font-size: 44px; font-weight: 900; padding: 14px 36px; border-radius: 34px; border: 6px solid #fff; box-shadow: 0 10px 0 rgba(0,0,0,.25); animation: pop .5s ease-out; text-align: center; }
+.gps-txt span { font-size: 21px; font-weight: 900; color: #ffd23f; }
+.gps-txt small { font-size: 14px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gps-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.gps-btns button { font: inherit; font-weight: 900; font-size: 18px; width: 44px; height: 40px; border-radius: 12px; border: 3px solid #fff; cursor: pointer; color: #fff; background: #6a2fc0; padding: 0; }
+#gpsCancel { background: #e63946; }
+#gpsVoice.off { background: #5c5f66; }
+#arrive { position: absolute; top: 30%; white-space: nowrap; left: 50%; transform: translateX(-50%); background: #9d3df0; color: #fff; font-size: 44px; font-weight: 900; padding: 14px 36px; border-radius: 34px; border: 6px solid #fff; box-shadow: 0 10px 0 rgba(0,0,0,.25); animation: pop .5s ease-out; text-align: center; }
 #arrive.hidden { display: none; }
 @keyframes pop { 0% { transform: translateX(-50%) scale(.3); opacity: 0 } 70% { transform: translateX(-50%) scale(1.12) } 100% { transform: translateX(-50%) scale(1); opacity: 1 } }
 
@@ -162,8 +169,11 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 #mapInfo .info-card p { margin: 2px 0 6px; font-size: 15px; font-weight: 600; }
 #mapInfo .info-row { font-size: 15px; font-weight: 800; display: flex; gap: 12px; flex-wrap: wrap; }
 .btn.purple { background: #9d3df0; color: #fff; }
-.m-item { cursor: pointer; }
+.m-item { cursor: pointer; width: 100%; font: inherit; font-weight: 700; color: var(--ink); text-align: left; }
+.m-item .m-txt { flex: 1; min-width: 0; font-size: 18px; }
 .m-item:hover, .m-item.sel { outline: 4px solid #9d3df0; }
+#objective { pointer-events: auto; cursor: pointer; }
+.lvl-word { margin-right: 2px; }
 #mapInfo .btn { font-size: 18px; padding: 8px 14px; }
 
 /* ===== poziomy trudności i wymowa ===== */
@@ -297,6 +307,195 @@ input[type=range] { width: 180px; }
 .rr-time { font-size: 54px; font-weight: 900; color: #e03131; }
 .rr-limits { font-size: 15px; opacity: .8; margin: 6px 0; }
 
+/* ===== profile i PIN ===== */
+.who-title { margin: 0 0 8px; }
+.profiles { display: flex; gap: 10px; justify-content: center; margin: 0 0 12px; flex-wrap: wrap; }
+.prof { font-family: var(--font); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 8px 12px 6px; min-width: 108px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.prof .prof-ico { font-size: 34px; line-height: 1.1; }
+.prof b { font-size: 18px; }
+.prof small { font-size: 12px; opacity: .75; white-space: nowrap; }
+.prof.on { background: var(--yellow); transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+.prof.on small { opacity: .9; }
+.who-badge { font-size: 18px; white-space: nowrap; }
+#whoIco { margin-right: 2px; }
+#pinDialog { z-index: 40; }
+.pin-card { width: min(340px, 96vw); }
+.pin-card h2 { font-size: 22px; }
+.pin-err { color: #c1121f; font-weight: 800; margin: 0 0 6px; }
+.pin-dots { font-size: 34px; letter-spacing: 8px; min-height: 42px; margin-bottom: 8px; }
+.pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.pin-keys button { font-family: var(--font); font-weight: 800; font-size: 24px; min-height: 52px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+.pin-keys button:active { transform: translateY(3px); box-shadow: none; }
+.pin-card .menu-buttons { margin: 0; }
+
 /* licznik FPS (opcjonalny, Ustawienia → Gra) */
 #fps { position: fixed; left: 8px; bottom: 8px; z-index: 60; background: rgba(0,0,0,.55); color: #9f9; font: 700 12px/1.3 ui-monospace, monospace; padding: 3px 7px; border-radius: 6px; pointer-events: none; white-space: pre; }
 #fps.hidden { display: none; }
+
+/* ===== telefony i tablety ===== */
+html, body { overscroll-behavior: none; touch-action: none; }
+.card, .map-side, .settings-card, #wsCard, .ach-grid { touch-action: pan-y; }
+button, select, input { touch-action: manipulation; }
+body.touch .kb-only { display: none !important; }
+body:not(.touch) .touch-only { display: none !important; }
+/* bezpieczne obszary ekranu (wycięcia, paski gestów) */
+#hud { top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+.overlay { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+
+#touch { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); z-index: 12; pointer-events: none; -webkit-touch-callout: none; }
+#touch.hidden { display: none; }
+#touch[data-mode="foot"] .m-car, #touch[data-mode="car"] .m-foot, #touch[data-mode="car"] #joyZone { display: none; }
+.tbtn { position: absolute; width: var(--b); height: var(--b); padding: 0; border-radius: 50%; border: 4px solid rgba(255,255,255,.95); background: rgba(29,53,87,.74); color: #fff; font-family: var(--font); font-weight: 900; font-size: calc(var(--b) * .36); line-height: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 4px 0 rgba(0,0,0,.3); pointer-events: auto; touch-action: none; user-select: none; cursor: pointer; }
+.tbtn small { font-size: max(10px, calc(var(--b) * .14)); }
+.tbtn.down { transform: scale(.91); background: rgba(255,123,0,.95); }
+.tbtn.on { background: rgba(43,182,115,.95); }
+#tJump { --b: 86px; right: 16px; bottom: 30px; }
+#tRun { --b: 68px; right: 114px; bottom: 16px; }
+#tGas { --b: 94px; right: 12px; bottom: 18px; background: rgba(33,150,90,.9); }
+#tBrake { --b: 78px; right: 114px; bottom: 14px; background: rgba(215,45,60,.88); }
+#tHand { --b: 64px; right: 24px; bottom: 122px; }
+#tExit { --b: 64px; right: 100px; bottom: 108px; }
+#tGas.down { background: rgba(43,200,120,1); }
+#tBrake.down { background: rgba(255,80,90,1); }
+#tLeft { --b: 86px; left: 12px; bottom: 26px; }
+#tRight { --b: 86px; left: 108px; bottom: 26px; }
+#tCam { --b: 46px; right: 16px; bottom: 210px; opacity: .85; }
+#joyZone { position: absolute; left: 0; bottom: 0; width: 48%; height: 46%; pointer-events: auto; touch-action: none; }
+#joyBase { position: absolute; left: 26px; bottom: 26px; width: 132px; height: 132px; border-radius: 50%; border: 4px solid rgba(255,255,255,.85); background: rgba(29,53,87,.28); box-shadow: 0 0 0 3px rgba(29,53,87,.35); }
+#joyBase.on { background: rgba(29,53,87,.42); }
+#joyKnob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: #fff; border: 4px solid var(--ink); box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+
+body.touch #minimapWrap { left: 10px; top: 142px; bottom: auto; width: 150px; height: 150px; border-width: 4px; }
+body.touch #speedo { top: 74px; right: 10px; bottom: auto; width: 132px; padding: 4px 8px 6px; border-radius: 18px; border-width: 3px; }
+body.touch #speedo .speed-num b { font-size: 34px; }
+/* pieszo na dotyku prędkościomierz nie jest potrzebny, a ikonkę auta pokazują przyciski */
+body.touch #speedMode { display: none; }
+body.touch #speedo.walking { display: none; }
+body.touch #carHp { top: 160px; right: 10px; bottom: auto; min-width: 0; padding: 3px 8px; }
+body.touch #carHp small { display: none; }
+body.touch #carHp .hp-col { width: 56px; }
+body.touch #prompt { bottom: 190px; pointer-events: auto; cursor: pointer; font-size: 21px; max-width: 92vw; white-space: normal; text-align: center; width: max-content; }
+body.touch #prompt kbd { display: none; }
+body.touch #prompt:not(.hidden)::before { content: '👆 '; }
+body.touch #toasts { top: 190px; width: max-content; max-width: 92vw; }
+body.gps-on #toasts { top: 232px; }
+body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%); }
+
+/* telefony – zwarty układ */
+@media (max-width: 600px), (max-height: 500px) {
+  #money { top: 8px; left: 8px; font-size: 22px; padding: 2px 10px; gap: 6px; }
+  .coin-ico { width: 20px; height: 20px; }
+  #topButtons { top: 8px; right: 8px; gap: 6px; }
+  #topButtons button { width: 40px; height: 40px; font-size: 19px; border-radius: 12px; }
+  #lvl { top: 12px; left: 96px; font-size: 13px; padding: 2px 8px; gap: 4px; }
+  .lvl-word { display: none; }
+  #lvlBar { width: 36px; }
+  #coinsLeft { display: none; }
+  #objective { top: 54px; font-size: 13px; padding: 3px 10px; max-width: calc(100vw - 20px); width: max-content; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #street { display: none; }
+  body.gps-on #objective { display: none; }
+  #gps { top: 54px; gap: 8px; padding: 5px 6px; border-width: 3px; border-radius: 18px; width: min(380px, calc(100vw - 16px)); }
+  #gpsIcon { width: 46px; height: 46px; border-radius: 13px; border-width: 2px; }
+  #gpsIcon svg { width: 34px; height: 34px; }
+  .gps-p { font-size: 28px; }
+  .gps-txt b { font-size: 18px; }
+  .gps-txt span { font-size: 17px; }
+  .gps-txt small { font-size: 12px; }
+  .gps-btns { flex-direction: row; }
+  .gps-btns button { width: 40px; height: 40px; font-size: 16px; }
+  body.touch #minimapWrap { top: 132px; left: 8px; width: 112px; height: 112px; }
+  body.touch #speedo { top: 132px; width: 106px; }
+  body.touch #speedo .speed-num b { font-size: 26px; }
+  body.touch #speedo .speed-num small { font-size: 12px; }
+  body.touch #carHp { top: 206px; font-size: 13px; }
+  body.touch #carHp .hp-ico { font-size: 18px; }
+  body.touch #carHp b { font-size: 15px; min-width: 0; }
+  body.touch #prompt { font-size: 17px; padding: 6px 14px; }
+  body.touch #toasts, body.gps-on #toasts { top: 214px; }
+  .toast { font-size: 15px; padding: 4px 12px; }
+  #arrive { font-size: 26px; padding: 10px 20px; border-width: 4px; }
+  #raceHud { top: 56px; font-size: 17px; gap: 8px; padding: 3px 10px; }
+  #raceHud b { font-size: 24px; }
+  #countdown { font-size: 120px; }
+}
+/* telefon poziomo: mniej wysokości – przyciski niżej i mniejsze */
+@media (max-height: 500px) {
+  #objective { top: 8px; max-width: 40vw; }
+  #gps { top: 6px; width: min(340px, 44vw); }
+  .gps-btns { flex-direction: column; }
+  .gps-btns button { width: 36px; height: 30px; font-size: 14px; }
+  body.gps-on #objective { display: none; }
+  body.touch #minimapWrap { top: 48px; width: 96px; height: 96px; }
+  body.touch #speedo { top: 54px; }
+  body.touch #carHp { top: 128px; }
+  body.touch #prompt { bottom: 12px; max-width: 40vw; }
+  body.touch #toasts { top: 84px; }
+  body.gps-on #toasts { top: 96px; }
+  #tJump { --b: 78px; bottom: 20px; }
+  #tRun { --b: 62px; right: 104px; bottom: 10px; }
+  #tGas { --b: 84px; bottom: 12px; }
+  #tBrake { --b: 70px; right: 104px; bottom: 10px; }
+  #tHand { --b: 56px; right: 20px; bottom: 104px; }
+  #tExit { --b: 56px; right: 86px; bottom: 90px; }
+  #tLeft { --b: 78px; bottom: 16px; }
+  #tRight { --b: 78px; left: 100px; bottom: 16px; }
+  #tCam { right: 12px; bottom: 170px; --b: 40px; }
+  #joyZone { height: 62%; width: 40%; }
+  #joyBase { width: 112px; height: 112px; bottom: 16px; left: 20px; }
+  #joyKnob { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+}
+/* wąskie telefony (≤ 380 px) */
+@media (max-width: 380px) and (orientation: portrait) {
+  #tGas { --b: 84px; } #tBrake { --b: 70px; right: 104px; }
+  #tLeft { --b: 76px; } #tRight { --b: 76px; left: 96px; }
+}
+
+/* okna na telefonie: mapa, quiz, warsztat */
+@media (max-width: 700px) and (orientation: portrait) {
+  .map-card { padding: 10px; }
+  .map-head h2 { font-size: 20px; }
+  .map-hint { display: none; }
+  .map-body { flex-direction: column; align-items: stretch; gap: 8px; }
+  #bigmap { width: min(100%, 50vh); height: auto; aspect-ratio: 1; align-self: center; }
+  .map-side { max-width: none; max-height: 30vh; min-width: 0; }
+  .card { padding: 16px 14px; }
+  .card.big { padding: 18px 14px; }
+  .profiles { gap: 8px; flex-wrap: nowrap; }
+  .prof { min-width: 0; flex: 1; padding: 6px 4px; }
+  .prof .prof-ico { font-size: 28px; }
+  .prof b { font-size: 16px; }
+  .prof small { font-size: 11px; }
+  .controls-grid { grid-template-columns: 1fr; font-size: 15px; }
+  .lvl-row { grid-template-columns: repeat(2, 1fr); }
+  #workshop { align-items: flex-end; justify-content: center; }
+  #wsCard { width: calc(100vw - 16px); max-height: 56vh; margin: 8px; }
+}
+@media (max-height: 500px) {
+  .card { padding: 10px 14px; max-height: 94vh; }
+  .card h2 { font-size: 20px; margin-bottom: 6px; }
+  .map-card { width: min(1100px, 98vw); padding: 8px 12px; }
+  .map-head h2 { font-size: 18px; }
+  #bigmap { width: 72vh; height: 72vh; }
+  .map-side { max-height: 72vh; }
+  .m-item { padding: 4px 8px; margin: 4px 0; }
+  .npc-face { width: 56px; height: 56px; font-size: 38px; }
+  .npc-name { font-size: 18px; }
+  .bubble { font-size: 16px; margin: 4px 0 8px; }
+  .q-big { font-size: 44px; min-height: 48px; margin-top: 2px; }
+  .q-big.txt { font-size: 32px; }
+  .q-prompt { font-size: 17px; margin: 2px 0 8px; }
+  .opt { font-size: 20px; padding: 6px; }
+  .logo { font-size: 36px; }
+  .btn { font-size: 18px; padding: 8px 16px; }
+  .who-title { display: none; }
+  .profiles { margin-bottom: 6px; }
+  .prof { flex-direction: row; gap: 6px; padding: 4px 10px; min-width: 0; }
+  .prof .prof-ico { font-size: 22px; }
+  .prof small { display: none; }
+  .pin-card h2 { font-size: 17px; }
+  .pin-dots { min-height: 28px; font-size: 24px; margin-bottom: 4px; }
+  .pin-keys { grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px; }
+  .pin-keys button { min-height: 40px; font-size: 20px; }
+  .pin-card { width: min(440px, 96vw); }
+  .menu-buttons { margin: 6px 0 10px; gap: 10px; }
+}

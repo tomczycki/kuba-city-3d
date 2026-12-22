@@ -13,7 +13,8 @@
     "audio:phrases": "rolldown tools/list-phrases.ts --platform node --format esm -o .audio-phrases.mjs && node .audio-phrases.mjs && rm .audio-phrases.mjs",
     "test:gen": "rolldown tests/generators.test.ts --platform node --format esm -o .test-gen.mjs && node .test-gen.mjs; r=$?; rm -f .test-gen.mjs; exit $r",
     "test:dmg": "rolldown tests/damage.test.ts --platform node --format esm -o .test-dmg.mjs && node .test-dmg.mjs; r=$?; rm -f .test-dmg.mjs; exit $r",
-    "test": "npm run test:gen && npm run test:dmg",
+    "test:nav": "rolldown tests/nav.test.ts --platform node --format esm -o .test-nav.mjs && node .test-nav.mjs; r=$?; rm -f .test-nav.mjs; exit $r",
+    "test": "npm run test:gen && npm run test:dmg && npm run test:nav",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {

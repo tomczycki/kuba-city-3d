@@ -1,13 +1,18 @@
 import { LEVELS, SUBJECTS } from '../config/difficulty';
 import type { AudioManager } from '../core/audio';
-import type { SaveSystem } from '../core/save';
+import { SaveSystem, type BackupId } from '../core/save';
+import { describe } from './profiles';
 import { LANG_NAMES, type Speech, type SpeechLang } from '../core/speech';
 
 export interface SettingsHooks {
   onGraphics: (q: 'low' | 'medium' | 'high') => void;
   onGps: () => void;
   onChange: () => void;
+  /** eksport / import / kopia / PIN zapisu */
+  onSaveAction: (action: SaveAction) => void;
 }
+
+export type SaveAction = 'export' | 'import' | 'pin' | { restore: BackupId };
 
 /** Ekran ustawień: dźwięk, grafika, GPS, poziomy trudności, głosy lektora. */
 export class SettingsUI {
@@ -29,6 +34,11 @@ export class SettingsUI {
       this.speech.stop();
       this.onClose?.();
     }
+  }
+
+  /** odświeża widok (np. po ustawieniu PIN-u) */
+  refresh(): void {
+    if (this.open) this.render();
   }
 
   private get st() {
@@ -57,7 +67,11 @@ export class SettingsUI {
       <div class="set-row">${tog('showFps', '📈 Pokaż licznik FPS', s.showFps)}</div>
       <div class="set-row"><b>🖥️ Grafika</b><div class="seg">${(['low', 'medium', 'high'] as const).map((q) => `<button class="${s.graphics === q ? 'on' : ''}" data-gfx="${q}">${q === 'low' ? 'Niska' : q === 'medium' ? 'Średnia' : 'Wysoka'}</button>`).join('')}</div></div>
       <h3>📍 GPS</h3>
-      <div class="set-row">${tog('gpsLights', '💡 Światła trasy na jezdni', s.gpsLights)}${tog('gpsVoice', '🗣️ Głos nawigacji po polsku', s.gpsVoice)}</div>
+      <div class="set-row">${tog('gpsLights', '🟣 Linia GPS na jezdni', s.gpsLights)}${tog('gpsVoice', '🗣️ Głos nawigacji po polsku', s.gpsVoice)}</div>
+      <h3>💾 Zapis gry – ${this.save.info.icon} ${this.save.info.name}</h3>
+      <div class="set-row"><button class="btn small" data-act="export">⬇️ Eksport do pliku</button><button class="btn small" data-act="import">⬆️ Import z pliku</button><button class="btn small" data-act="pin">🔒 ${SaveSystem.hasPin(this.save.profile) ? 'Zmień lub usuń PIN' : 'Ustaw PIN'}</button></div>
+      <div class="set-row"><b>↩️ Przywróć kopię</b>${this.save.backups().map((b) => `<button class="btn small" data-restore="${b.id}">${b.label}: ${describe(b.data)}</button>`).join('') || '<span class="small">jeszcze nie ma kopii</span>'}</div>
+      <p class="small">Zapisy są tylko w tej przeglądarce. Żeby przenieść grę na inne urządzenie, zrób eksport i wczytaj plik tam. PIN chroni przed przypadkową zmianą na wspólnym urządzeniu.</p>
       <h3>🧠 Poziom trudności</h3>
       ${levelRows}
       <div class="set-row">${tog('autoLevel', '🤖 Automatycznie dostosuj trudność (po misji)', s.autoLevel)}</div>
@@ -89,6 +103,8 @@ export class SettingsUI {
         this.hooks.onChange();
       };
     });
+    this.body.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => (b.onclick = () => this.hooks.onSaveAction(b.dataset.act as SaveAction)));
+    this.body.querySelectorAll<HTMLButtonElement>('[data-restore]').forEach((b) => (b.onclick = () => this.hooks.onSaveAction({ restore: b.dataset.restore as BackupId })));
     this.body.querySelectorAll<HTMLButtonElement>('[data-gfx]').forEach((b) => (b.onclick = () => {
       s.graphics = b.dataset.gfx as never;
       this.hooks.onGraphics(s.graphics);

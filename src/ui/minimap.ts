@@ -49,6 +49,8 @@ export class MapRenderer {
   onPick: ((p: MapPick) => void) | null = null;
   private lastMarkers: MapMarker[] = [];
   private drag: { px: number; py: number; moved: boolean; id: number } | null = null;
+  /** palce na dużej mapie (dwa = przybliżanie) */
+  private fingers = new Map<number, { x: number; y: number }>();
 
   constructor(private data: MapData) {
     this.base = document.createElement('canvas');
@@ -99,17 +101,42 @@ export class MapRenderer {
       const { fx, fy } = rel(e);
       this.zoomBy(e.deltaY < 0 ? 1.25 : 0.8, fx, fy);
     }, { passive: false });
+    const pinch = () => {
+      const [a, b] = [...this.fingers.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
     c.addEventListener('pointerdown', (e) => {
-      this.drag = { px: e.clientX, py: e.clientY, moved: false, id: e.pointerId };
-      c.setPointerCapture(e.pointerId);
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.fingers.size === 1) this.drag = { px: e.clientX, py: e.clientY, moved: false, id: e.pointerId };
+      else if (this.drag) this.drag.moved = true; // szczypanie to nie kliknięcie
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch {
+        /* zdarzenie syntetyczne */
+      }
     });
     c.addEventListener('pointermove', (e) => {
+      const f = this.fingers.get(e.pointerId);
+      if (f && this.fingers.size === 2) {
+        const before = pinch();
+        f.x = e.clientX;
+        f.y = e.clientY;
+        const now = pinch();
+        const r = c.getBoundingClientRect();
+        if (before.d > 8) this.zoomBy(now.d / before.d, (now.x - r.left) / r.width, (now.y - r.top) / r.height);
+        const mpp = this.span / r.width;
+        this.vx -= (now.x - before.x) * mpp;
+        this.vz += (now.y - before.y) * mpp;
+        this.clampView();
+        return;
+      }
       const d = this.drag;
-      if (!d) return;
+      if (!d || d.id !== e.pointerId) return;
       const r = c.getBoundingClientRect();
       const dx = e.clientX - d.px,
         dy = e.clientY - d.py;
-      if (!d.moved && Math.hypot(dx, dy) < 5) return;
+      // palec drży bardziej niż mysz – większy próg, żeby dotknięcie nie przesuwało mapy
+      if (!d.moved && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 12 : 5)) return;
       d.moved = true;
       const mpp = this.span / r.width; // m na piksel ekranu
       this.vx -= dx * mpp;
@@ -118,18 +145,24 @@ export class MapRenderer {
       d.py = e.clientY;
       this.clampView();
     });
-    c.addEventListener('pointerup', (e) => {
-      const d = this.drag;
+    c.addEventListener('pointercancel', (e) => {
+      this.fingers.delete(e.pointerId);
       this.drag = null;
-      if (!d || d.moved) return;
+    });
+    c.addEventListener('pointerup', (e) => {
+      this.fingers.delete(e.pointerId);
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      this.drag = null;
+      if (d.moved) return;
       const { fx, fy } = rel(e);
-      this.click((fx - 0.5) * this.span + this.vx, this.vz - (fy - 0.5) * this.span, this.span / c.getBoundingClientRect().width);
+      this.click((fx - 0.5) * this.span + this.vx, this.vz - (fy - 0.5) * this.span, this.span / c.getBoundingClientRect().width, e.pointerType === 'touch' ? 34 : 22);
     });
   }
-  private click(wx: number, wz: number, mpp: number): void {
-    // najbliższy znacznik w promieniu ~22 px ekranu
+  private click(wx: number, wz: number, mpp: number, radius = 22): void {
+    // najbliższy znacznik w promieniu ~22 px ekranu (palcem – 34 px)
     let best: MapMarker | null = null;
-    let bd = 22 * mpp;
+    let bd = radius * mpp;
     for (const m of this.lastMarkers) {
       if (!m.id) continue;
       const d = Math.hypot(m.x - wx, m.z - wz);

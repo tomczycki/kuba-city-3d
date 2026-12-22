@@ -6,3 +6,4 @@ dist
 .test-gen.mjs
 .test-dmg.mjs
 tests/e2e/.shots
+bench-out
