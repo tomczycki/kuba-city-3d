@@ -3,8 +3,8 @@ import { Color4, DynamicTexture, Mesh, MeshBuilder, ParticleSystem, Scene, Vecto
 import type { CarDef } from '../config/cars';
 import { UPGRADES, paintColor } from '../config/tuning';
 import type { CarSave } from '../core/save';
-import { ContactTracker, damageTierOf, perfFor, type ImpactResult } from './carDamage';
-import { buildCarModel, WHEEL_R, type CarModel } from '../gfx/carModel';
+import { ContactTracker, damageTierOf, impactPoints, perfFor, type ImpactResult, type ImpactZone } from './carDamage';
+import { buildCarModel, wheelPositions, WHEEL_R, type CarModel } from '../gfx/carModel';
 import type { Mats } from '../gfx/materials';
 import { signMaterial } from '../gfx/signs';
 import { yawOf, type Physics } from '../physics/physics';
@@ -14,6 +14,9 @@ export interface DriveInput {
   steer: number; // -1..1
   handbrake: boolean;
 }
+
+/** wysokość, na której rysowane jest auto (koła dopasowują się do nawierzchni) */
+const ROOT_Y = 0.1;
 
 /** Samochód: model 3D + arcade'owa fizyka na bryle Rapier. */
 export class Car {
@@ -53,6 +56,25 @@ export class Car {
   private cz = 0;
   private cy = 0;
   private lockTag: Mesh | null = null;
+  /** płynnie „wciskany” pedał gazu i hamulca */
+  private thr = 0;
+  private gripS = 0;
+  /** hamuje (światła STOP) / jedzie do tyłu (światła cofania) */
+  braking = false;
+  reversing = false;
+  private handbrake = false;
+  /** wjechanie kołem na krawężnik (prędkość) – odbiera je Game: stuk i drgnięcie kamery */
+  curbHit = 0;
+  private curbKick = false;
+  // zawieszenie: wysokość nawierzchni pod każdym kołem i sprężyna nadwozia
+  private readonly wheelXZ: { x: number; z: number }[];
+  private wheelH = [0.05, 0.05, 0.05, 0.05];
+  private wheelY = [0.05, 0.05, 0.05, 0.05];
+  private suspAt = { x: Infinity, z: Infinity, yaw: 0 };
+  private susp = -0.05;
+  private suspV = 0;
+  private terrPitch = 0;
+  private terrRoll = 0;
   private groundY = 0.05;
   private groundAtX = Infinity;
   private groundAtZ = Infinity;
@@ -63,6 +85,8 @@ export class Car {
   constructor(public def: CarDef, private scene: Scene, mats: Mats, private phys: Physics, x: number, z: number, yaw: number, state: CarSave) {
     this.state = state;
     this.mats = mats;
+    this.wheelXZ = wheelPositions(def);
+    this.gripS = def.grip;
     this.body = phys.createCarBody(x, z, yaw, def.width / 2, def.length / 2);
     this.model = buildCarModel(scene, mats, { ...def, body: paintColor(state.mods.paint) }, def.id, state.mods.plate);
     this.model.onRebuild = (body) => this.onBody?.(body);
@@ -198,12 +222,34 @@ export class Car {
     this.x = this.px = this.cx = x;
     this.z = this.pz = this.cz = z;
     this.py = this.cy = yaw;
+    this.suspAt.x = Infinity;
+    this.suspV = 0;
   }
 
   setOccupied(v: boolean): void {
     this.occupied = v;
+    this.thr = 0;
+    this.braking = this.reversing = this.handbrake = false;
     this.body.setLinearDamping(v ? 0.2 : 3);
     if (!v) this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  /**
+   * Uderzenie w przewracany obiekt (latarnia, znak, kosz): bez fizycznej kolizji – tylko lekka utrata
+   * prędkości i ewentualne zarysowanie. `dmg` to „siła” w m/s.
+   */
+  knock(slow: number, dmg: number, zone: ImpactZone): void {
+    const v = this.body.linvel();
+    const k = 1 - slow;
+    this.body.setLinvel({ x: v.x * k, y: 0, z: v.z * k }, true);
+    this.lastVx = v.x * k;
+    this.lastVz = v.z * k;
+    this.lastSetF *= k;
+    this.lastSetL *= k;
+    if (!this.occupied) return;
+    this.lastImpact = Math.max(this.lastImpact, dmg);
+    const res = impactPoints(dmg, zone);
+    if (res) this.applyHit(res);
   }
 
   private applyHit(r: ImpactResult): void {
@@ -247,34 +293,57 @@ export class Car {
       this.lastVx = lv.x;
       this.lastVz = lv.z;
       this.drifting = false;
+      this.thr = 0;
+      this.braking = this.reversing = this.handbrake = false;
       return;
     }
     const maxRev = st.maxSpeed * 0.3;
-    if (inp.throttle > 0) {
-      if (f < -0.5) f += st.brake * dt;
-      else f += st.accel * Math.max(0.12, 1 - Math.max(0, f) / st.maxSpeed) * dt;
-    } else if (inp.throttle < 0) {
-      if (f > 0.6) f -= st.brake * dt;
-      else f -= st.accel * 0.6 * Math.max(0.1, 1 - -f / maxRev) * dt;
+    // pedał „wchodzi” płynnie (ok. 0,2 s), a puszcza od razu – łatwiej wyczuć auto
+    const want = inp.throttle;
+    if (want === 0 || (Math.sign(want) === Math.sign(this.thr) && Math.abs(want) < Math.abs(this.thr))) this.thr = want;
+    else this.thr += (want - this.thr) * Math.min(1, dt * 9);
+    const thr = this.thr;
+    if (thr > 0) {
+      if (f < -0.5) f += st.brake * thr * dt;
+      else f += st.accel * thr * Math.max(0.12, 1 - Math.max(0, f) / st.maxSpeed) * dt;
+    } else if (thr < 0) {
+      if (f > 0.6) f += st.brake * thr * dt;
+      else f += st.accel * 0.6 * thr * Math.max(0.1, 1 - -f / maxRev) * dt;
     } else {
       const drag = (1.6 + 0.012 * f * f) * dt;
       f -= Math.sign(f) * Math.min(Math.abs(f), drag);
     }
     if (inp.handbrake) f -= Math.sign(f) * Math.min(Math.abs(f), 9 * dt);
+    // krawężnik lekko przyhamowuje
+    if (this.curbKick) {
+      this.curbKick = false;
+      f *= 0.95;
+    }
     f = Math.max(-maxRev, Math.min(st.maxSpeed, f));
 
-    const gk = inp.handbrake ? 1.4 : st.grip;
-    l *= Math.exp(-gk * dt);
-    this.drifting = Math.abs(l) > 3.2 && Math.abs(f) > 6;
+    // ręczny: przyczepność spada od razu, a po puszczeniu wraca płynnie (bez szarpnięcia)
+    const grip = inp.handbrake ? def.drift * (st.grip / def.grip) : st.grip;
+    this.gripS = inp.handbrake ? grip : this.gripS + (grip - this.gripS) * Math.min(1, dt * 3.5);
+    l *= Math.exp(-this.gripS * dt);
+    // poślizg pod kontrolą: auto nie obróci się całkiem bokiem
+    if (inp.handbrake) {
+      const maxL = Math.abs(f) * 0.6 + 1.5;
+      l = Math.max(-maxL, Math.min(maxL, l));
+    }
+    this.drifting = Math.abs(l) > 2.4 && Math.abs(f) > 6;
+    this.handbrake = inp.handbrake;
+    this.braking = inp.handbrake || (inp.throttle < 0 && f > 0.6) || (inp.throttle > 0 && f < -0.5);
+    this.reversing = f < -0.4;
 
     const sf = 1 / (1 + Math.pow(Math.abs(f) / 14, 2));
     const maxSteer = def.steer * (0.3 + 0.7 * sf);
     const target = inp.steer * maxSteer;
-    this.steerAngle += (target - this.steerAngle) * Math.min(1, dt * 9);
+    this.steerAngle += (target - this.steerAngle) * Math.min(1, dt * def.response);
     const wheelbase = def.length * 0.62;
     let yawRate = (f / wheelbase) * Math.tan(this.steerAngle);
-    if (inp.handbrake) yawRate *= 1.55;
-    yawRate = Math.max(-2.7, Math.min(2.7, yawRate));
+    if (inp.handbrake) yawRate *= 1.5;
+    const maxYaw = inp.handbrake ? 2.3 : 2.7;
+    yawRate = Math.max(-maxYaw, Math.min(maxYaw, yawRate));
 
     this.body.setAngvel({ x: 0, y: yawRate, z: 0 }, true);
     this.body.setLinvel({ x: fx * f + rx * l, y: 0, z: fz * f + rz * l }, true);
@@ -287,8 +356,8 @@ export class Car {
     // przechyły
     const accel = (f - this.lastF) / Math.max(dt, 1e-4);
     this.lastF = f;
-    const tp = Math.max(-0.07, Math.min(0.07, -accel * 0.004));
-    const tr = Math.max(-0.1, Math.min(0.1, this.steerAngle * f * 0.012));
+    const tp = Math.max(-0.07, Math.min(0.07, -accel * 0.004 * def.roll));
+    const tr = Math.max(-0.1, Math.min(0.1, this.steerAngle * f * 0.012 * def.roll));
     this.tiltPitch += (tp - this.tiltPitch) * Math.min(1, dt * 6);
     this.tiltRoll += (tr - this.tiltRoll) * Math.min(1, dt * 6);
   }
@@ -313,25 +382,63 @@ export class Car {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const yaw = this.py + dy * alpha;
     const r = this.model.root;
-    r.position.set(x, 0.1, z);
+    r.position.set(x, ROOT_Y, z);
     r.rotation.y = yaw;
+    this.updateSuspension(x, z, yaw, Math.min(dt, 0.05));
     // cień i snop świateł leżą na nawierzchni pod autem
     if (Math.abs(x - this.groundAtX) + Math.abs(z - this.groundAtZ) > 0.4) {
       this.groundAtX = x;
       this.groundAtZ = z;
       this.groundY = this.phys.groundAt(x, z, 0.3, true);
     }
-    this.model.blob.position.y = this.groundY - 0.1 + 0.012;
-    this.model.beam.position.y = this.groundY - 0.1 + 0.035;
+    this.model.blob.position.y = this.groundY - ROOT_Y + 0.012;
+    this.model.beam.position.y = this.groundY - ROOT_Y + 0.035;
     const beamOn = this.occupied && this.mats.night > 0.05;
     if (this.model.beam.isEnabled() !== beamOn) this.model.beam.setEnabled(beamOn);
-    this.model.tilt.rotation.x = this.tiltPitch;
-    this.model.tilt.rotation.z = this.tiltRoll;
+    this.model.tilt.position.y = this.susp;
+    this.model.tilt.rotation.x = this.tiltPitch + this.terrPitch;
+    this.model.tilt.rotation.z = this.tiltRoll + this.terrRoll;
+    this.model.setLamps(this.occupied && this.braking, this.occupied && this.reversing);
     const spin = (this.speed * dt) / WHEEL_R;
-    for (const w of this.model.wheels) {
-      w.spin.rotation.x += spin;
+    this.model.wheels.forEach((w, i) => {
+      // zablokowane ręcznym tylne koła się nie kręcą
+      if (w.front || !this.handbrake) w.spin.rotation.x += spin;
       if (w.front) w.pivot.rotation.y = this.steerAngle;
+      w.pivot.position.y = WHEEL_R + this.wheelY[i] - ROOT_Y;
+    });
+  }
+
+  /** koła leżą na nawierzchni (krawężniki), a nadwozie kołysze się na sprężynie */
+  private updateSuspension(x: number, z: number, yaw: number, dt: number): void {
+    const at = this.suspAt;
+    if (Math.abs(x - at.x) + Math.abs(z - at.z) > 0.12 || Math.abs(yaw - at.yaw) > 0.04) {
+      const first = at.x === Infinity;
+      at.x = x;
+      at.z = z;
+      at.yaw = yaw;
+      const c = Math.cos(yaw),
+        s = Math.sin(yaw);
+      this.wheelXZ.forEach((w, i) => {
+        const h = this.phys.groundAt(x + c * w.x + s * w.z, z - s * w.x + c * w.z, 0.32, true);
+        if (!first && h - this.wheelH[i] > 0.05 && Math.abs(this.speed) > 3) {
+          this.curbHit = Math.max(this.curbHit, Math.abs(this.speed));
+          this.curbKick = true;
+        }
+        this.wheelH[i] = h;
+        if (first) this.wheelY[i] = h;
+      });
+      if (first) this.susp = (this.wheelH.reduce((a, b) => a + b, 0) / 4 - ROOT_Y) * 1;
     }
+    const k = Math.min(1, dt * 25);
+    for (let i = 0; i < 4; i++) this.wheelY[i] += (this.wheelH[i] - this.wheelY[i]) * k;
+    const [fl, fr, rl, rr] = this.wheelH;
+    const target = (fl + fr + rl + rr) / 4 - ROOT_Y;
+    const stiff = this.def.spring;
+    this.suspV += (-(this.susp - target) * stiff - this.suspV * 0.7 * Math.sqrt(stiff)) * dt;
+    this.susp += this.suspV * dt;
+    const s2 = Math.min(1, dt * 10);
+    this.terrPitch += (Math.atan2((rl + rr - fl - fr) / 2, this.def.length * 0.6) - this.terrPitch) * s2;
+    this.terrRoll += (Math.atan2((fr + rr - fl - rl) / 2, this.def.width) - this.terrRoll) * s2;
   }
 
   /** punkt w układzie auta -> świat */

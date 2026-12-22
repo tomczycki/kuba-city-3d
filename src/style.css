@@ -42,6 +42,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe9ff; fon
 .btn.blue { background: var(--blue); }
 .btn.red { background: var(--red); }
 .btn.yellow { background: var(--yellow); color: var(--ink); }
+.btn.teal { background: #1a9e8f; }
 .btn.small { font-size: 16px; padding: 6px 14px; background: var(--blue); }
 .btn[disabled] { filter: grayscale(.8); opacity: .6; cursor: default; }
 

@@ -29,6 +29,8 @@ export interface Surface {
   object?: boolean;
   /** tylko dla linii GPS (np. malowane podłogi) – nie zmienia chodzenia */
   routeOnly?: boolean;
+  /** wyłączona (np. przewrócony kosz – nie ma już po czym chodzić) */
+  off?: boolean;
 }
 
 function tierGroups(h: number): number {
@@ -78,7 +80,7 @@ export class Physics {
   groundAt(x: number, z: number, maxTop: number, forRoute = false): number {
     let best = GROUND_ROAD;
     for (const f of this.surfaces) {
-      if (f.top > maxTop || f.top <= best || (forRoute ? f.object : f.routeOnly)) continue;
+      if (f.off || f.top > maxTop || f.top <= best || (forRoute ? f.object : f.routeOnly)) continue;
       const dx = x - f.cx,
         dz = z - f.cz;
       if (f.r !== undefined) {

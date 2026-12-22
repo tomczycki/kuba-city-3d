@@ -21,6 +21,8 @@ export interface CarLook {
 export const WHEEL_R = 0.34;
 const GLASS = '#9ad7f2';
 const DARK = '#2b2d42';
+/** tylne światła pozycyjne – ciemniejsze niż STOP, żeby hamowanie było widać */
+const TAIL = '#b81f26';
 
 export function wheelPositions(s: CarSpec): { x: number; z: number }[] {
   const x = s.width / 2 - 0.1;
@@ -190,7 +192,7 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}, gl
     const broken = (sx < 0 && hp < 65) || hp < 40;
     glow.box(sx * (W / 2 - 0.34), 0.56, L / 2 + 0.01, 0.34, 0.15, 0.04, broken ? '#3d3f4a' : hl);
     if (broken) g.box(sx * (W / 2 - 0.34), 0.585, L / 2 + 0.035, 0.32, 0.012, 0.01, '#ffffff', { rot: 0.5 });
-    glow.box(sx * (W / 2 - 0.3), 0.56, -L / 2 - 0.01, 0.34, 0.14, 0.04, hp < 30 && sx > 0 ? '#5a2a2a' : '#ff3030');
+    glow.box(sx * (W / 2 - 0.3), 0.56, -L / 2 - 0.01, 0.34, 0.14, 0.04, hp < 30 && sx > 0 ? '#5a2a2a' : TAIL);
   }
   g.box(0, 0.45, L / 2 + 0.005, 0.55, 0.12, 0.03, shade(dark, 1.4));
   damageGeo(g, glow, s, paint, hp);
@@ -256,6 +258,10 @@ export interface CarModel {
   blob: Mesh;
   /** snop reflektorów na jezdni (widoczny po zmroku) */
   beam: Mesh;
+  /** światła STOP i cofania */
+  setLamps(brake: boolean, reverse: boolean): void;
+  /** uchylone drzwi (animacja wsiadania); side: -1 lewe, 1 prawe; open 0..1 */
+  setDoor(side: number, open: number): void;
   /** przebuduj siatki po zmianie tuningu / uszkodzeń */
   apply(look: CarLook): void;
   meshes(): Mesh[];
@@ -344,6 +350,38 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
   beam.alphaIndex = 1;
   beam.setEnabled(false);
 
+  const lampMesh = (suffix: string, build: (g: Geo) => void): Mesh => {
+    const g = new Geo();
+    build(g);
+    const m = g.toMesh(name + suffix, scene, mats.glow, { receive: false })!;
+    m.unfreezeWorldMatrix();
+    m.parent = tilt;
+    m.doNotSyncBoundingInfo = false;
+    m.setEnabled(false);
+    return m;
+  };
+  const t = TOP[s.style];
+  const brakeLamps = lampMesh('_brake_glow', (g) => {
+    for (const sx of [-1, 1]) g.box(sx * (s.width / 2 - 0.3), 0.54, -s.length / 2 - 0.025, 0.4, 0.19, 0.03, '#ff4a3d');
+    g.box(0, t.roof - 0.08, t.roofZ - t.roofLen / 2 - 0.02, 0.4, 0.07, 0.035, '#ff4a3d');
+  });
+  const reverseLamps = lampMesh('_rev_glow', (g) => {
+    for (const sx of [-1, 1]) g.box(sx * 0.46, 0.33, -s.length / 2 - 0.07, 0.24, 0.1, 0.03, '#ffffff');
+  });
+
+  // drzwi (tylko animacja wsiadania): płat w kolorze lakieru + ciemne wnętrze za nim
+  const DOOR_LEN = Math.min(1.25, s.length * 0.3);
+  const HINGE_Z = s.style === 'sport' ? 0.35 : 0.6;
+  const doors = [-1, 1].map((side) => {
+    const pivot = new TransformNode(`${name}_door${side}`, scene);
+    pivot.parent = tilt;
+    pivot.position.set(side * (s.width / 2 + 0.03), 0, HINGE_Z);
+    const inner = lampMesh(`_interior${side}_glow`, (g) => {
+      g.box(side * (s.width / 2 + 0.006), 0.36, HINGE_Z - DOOR_LEN / 2, 0.008, t.body - 0.4, DOOR_LEN, '#171922');
+    });
+    return { side, pivot, inner, mesh: null as Mesh | null };
+  });
+
   let bodyMesh: Mesh | null = null;
   let glassMesh: Mesh | null = null;
   let glowMesh: Mesh | null = null;
@@ -363,6 +401,19 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
     blob,
     beam,
     onRebuild: null,
+    setLamps(brake: boolean, reverse: boolean) {
+      if (brakeLamps.isEnabled() !== brake) brakeLamps.setEnabled(brake);
+      if (reverseLamps.isEnabled() !== reverse) reverseLamps.setEnabled(reverse);
+    },
+    setDoor(side: number, open: number) {
+      for (const d of doors) {
+        const k = d.side === Math.sign(side || 1) ? open : 0;
+        const on = k > 0.02;
+        d.inner.setEnabled(on);
+        d.mesh?.setEnabled(on);
+        d.pivot.rotation.y = -d.side * k * 1.1;
+      }
+    },
     meshes: () => [bodyMesh, glassMesh, glowMesh, ...wheelMeshes].filter((m): m is Mesh => !!m),
     apply(look: CarLook) {
       const mods = look.mods;
@@ -391,6 +442,18 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
           mm.doNotSyncBoundingInfo = false;
         }
         if (bodyMesh) model.onRebuild?.(bodyMesh);
+        for (const d of doors) {
+          d.mesh?.dispose();
+          const dg = new Geo();
+          dg.box(0, 0.34, -DOOR_LEN / 2, 0.06, t.body - 0.36, DOOR_LEN, spec.body);
+          dg.box(d.side * 0.04, t.body - 0.14, -DOOR_LEN + 0.22, 0.03, 0.05, 0.18, DARK);
+          d.mesh = dg.toMesh(`${name}_door${d.side}_m`, scene, mat, { receive: false });
+          if (d.mesh) {
+            d.mesh.unfreezeWorldMatrix();
+            d.mesh.parent = d.pivot;
+            d.mesh.setEnabled(false);
+          }
+        }
       }
       const rims = mods?.rims ?? 0;
       if (rims !== lastRims) {

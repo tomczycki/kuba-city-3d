@@ -85,10 +85,17 @@ export class AudioManager {
     this.musicGain.gain.value = this.sound && this.music ? (this.ducked ? 0.025 : 0.14) : 0;
   }
 
-  setEngine(on: boolean, speedRatio: number, throttle: number): void {
+  /**
+   * Silnik z „biegami”: na każdym biegu obroty rosną, przy zmianie lekko spadają.
+   * `base` – wysokość dźwięku danego auta (Hz na biegu jałowym).
+   */
+  setEngine(on: boolean, speedRatio: number, throttle: number, base = 52): void {
     if (!this.ctx || !this.engOsc || !this.engGain || !this.engFilter) return;
     const t = this.ctx.currentTime;
-    const f = 48 + speedRatio * 150 + throttle * 12;
+    const r = Math.min(1, Math.max(0, speedRatio));
+    const gear = Math.min(3, Math.floor(r * 4));
+    const within = r * 4 - gear;
+    const f = base + gear * 16 + within * (gear === 0 ? 78 : 56) + throttle * 12;
     this.engOsc.frequency.setTargetAtTime(f, t, 0.05);
     this.engOsc2!.frequency.setTargetAtTime(f * 0.5, t, 0.05);
     this.engFilter.frequency.setTargetAtTime(380 + speedRatio * 900 + throttle * 300, t, 0.05);

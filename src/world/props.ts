@@ -160,6 +160,8 @@ export function slide(c: Ctx, x: number, z: number, rot: number): void {
   for (let i = 0; i < 6; i++) g.box(0, 0.35 + i * 0.34, -0.72 - i * 0.02, 0.7, 0.06, 0.08, '#ffffff');
   g.popT();
   c.phys.staticBox(x, z, 1.6, 1.6, 2.4, rot);
+  // rynna zjeżdżalni
+  c.phys.staticBox(x + Math.sin(rot) * 1.85, z + Math.cos(rot) * 1.85, 0.8, 2.3, 0.55, rot);
 }
 
 export function swings(c: Ctx, x: number, z: number, rot: number): void {
@@ -203,6 +205,8 @@ export function goalPost(c: Ctx, x: number, z: number, rot: number): void {
   g.box(1.8, 0, 0, 0.12, 2.2, 0.12, '#ffffff');
   g.box(0, 2.1, 0, 3.72, 0.12, 0.12, '#ffffff');
   g.popT();
+  // słupki bramki też zatrzymują auto
+  for (const sx of [-1.8, 1.8]) c.phys.staticCyl(x + Math.cos(rot) * sx, z - Math.sin(rot) * sx, 0.1, 2.2);
 }
 
 export function floodlight(c: Ctx, x: number, z: number, rot: number): void {

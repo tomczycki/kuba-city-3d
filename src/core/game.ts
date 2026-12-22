@@ -26,6 +26,7 @@ import { DialogUI } from '../ui/dialog';
 import { Hud } from '../ui/hud';
 import { MapRenderer, type MapMarker, type MapPick, type MapState } from '../ui/minimap';
 import { City } from '../world/city';
+import { Destructibles } from '../world/destructibles';
 import { Coins } from '../world/coins';
 import { Effects } from '../world/effects';
 import { MissionNpcs } from '../world/npcs';
@@ -62,6 +63,7 @@ export class Game {
   fx!: Effects;
   player!: Player;
   cars: Car[] = [];
+  destruct!: Destructibles;
   rig!: CameraRig;
   npcs!: MissionNpcs;
   input!: Input;
@@ -153,9 +155,18 @@ export class Game {
     this.city = new City(this.scene, this.mats, this.phys);
     this.city.build();
     this.dayTime = this.save.data.timeOfDay;
+    this.destruct = new Destructibles(this.city.breakables, this.city.props, this.phys);
 
     await setLoad(70, 'Monety, samochody i ludzie…');
     this.fx = new Effects(this.scene);
+    this.destruct.onBreak = (x, z, kind) => {
+      this.fx.crash(x, kind === 'bin' ? 0.8 : 1.2, z, kind === 'lamp' ? 0.5 : 0.25);
+      this.audio.crash(kind === 'lamp' ? 0.5 : 0.2);
+      if (kind === 'lamp' && !this.save.data.flags.lampHint) {
+        this.save.data.flags.lampHint = true;
+        this.hud.toast('Ups, latarnia! Możesz ją naprawić w menu: „Napraw miasto” 🔧', 'info');
+      }
+    };
     this.coins = new Coins(this.scene, this.mats, this.city.coins, new Set(this.save.data.coinsTaken), this.phys);
     this.setupCars();
     this.setupPlayer();
@@ -517,6 +528,12 @@ export class Game {
     $('pTow').onclick = () => {
       this.setPaused(false);
       this.ws.startTow();
+    };
+    $('pCity').onclick = () => {
+      this.setPaused(false);
+      const n = this.destruct.restore([...this.cars, this.player]);
+      if (n) this.audio.buy();
+      this.hud.toast(n ? `Miasto naprawione! Poprawione rzeczy: ${n} 🔧` : 'Wszystko w mieście jest w porządku 👍', n ? 'good' : 'info');
     };
     $('pSettings').onclick = () => {
       $('pause').classList.add('hidden');
@@ -955,6 +972,7 @@ export class Game {
       while (this.acc >= STEP && n < 5) {
         if (!this.inCar) this.player.preStep(inp, STEP, false, this.rig.heading);
         for (const c of this.cars) c.preStep(c === this.inCar ? drive : null, STEP);
+        this.destruct.check(this.cars, STEP);
         this.phys.step();
         if (!this.inCar) this.player.postStep();
         for (const c of this.cars) c.postStep();
@@ -967,6 +985,7 @@ export class Game {
     const running = inp.isDown('shift') && this.player.realSpeed() > 4.5;
     this.player.render(alpha, dt, running);
     for (const c of this.cars) c.render(alpha, dt);
+    if (!ui) this.destruct.update(dt);
     this.ws.update(dt, this.t);
     this.race.update(dt, this.t);
 
@@ -998,15 +1017,17 @@ export class Game {
 
     // --- audio / efekty jazdy
     if (car && !ui) {
-      this.audio.setEngine(true, Math.abs(car.speed) / car.stats().maxSpeed, Math.abs(inp.axis(['s', 'arrowdown'], ['w', 'arrowup'])));
+      this.audio.setEngine(true, Math.abs(car.speed) / car.stats().maxSpeed, Math.abs(inp.axis(['s', 'arrowdown'], ['w', 'arrowup'])), car.def.engine);
       this.audio.setSkid(car.drifting ? Math.min(1, Math.abs(car.latSpeed) / 6) : 0);
-      if (car.drifting || (inp.isDown('space') && Math.abs(car.speed) > 7)) {
+      // ślady: poślizg, ręczny albo mocne hamowanie przy dużej prędkości
+      if (car.drifting || (inp.isDown('space') && Math.abs(car.speed) > 7) || (car.braking && car.speed > 15)) {
         this.skidT -= dt;
         if (this.skidT <= 0) {
           this.skidT = 0.045;
           for (const sx of [-1, 1]) {
             const p = car.local(sx * car.def.width * 0.42, -car.def.length * 0.3);
-            this.fx.skid(p.x, p.z, car.yaw + Math.atan2(car.latSpeed, Math.max(1, Math.abs(car.speed))) * 0.5, sx > 0);
+            // obłoczek kurzu tylko przy prawdziwym poślizgu
+            this.fx.skid(p.x, p.z, car.yaw + Math.atan2(car.latSpeed, Math.max(1, Math.abs(car.speed))) * 0.5, sx > 0 && (car.drifting || inp.isDown('space')));
           }
         }
       }
@@ -1014,6 +1035,11 @@ export class Game {
         this.audio.bump(car.lastImpact);
         this.rig.bump(Math.min(1, car.lastImpact / 18));
         car.lastImpact = 0;
+      }
+      if (car.curbHit > 0) {
+        this.audio.bump(2);
+        this.rig.bump(Math.min(0.25, car.curbHit / 90));
+        car.curbHit = 0;
       }
       this.save.data.stats.meters += Math.abs(car.speed) * dt;
       this.progress.drive(Math.abs(car.speed) * dt);
