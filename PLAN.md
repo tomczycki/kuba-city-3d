@@ -69,8 +69,18 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 - Grafika: auto (domyślnie) / niska / średnia / wysoka (`src/core/quality.ts`); tryb auto najpierw obniża
   rozdzielczość, potem poziom; po obniżeniu nie wraca do wyższego w tej sesji (bez skakania).
 
-### Etapy 3–5 (skrót)
-- Obiekty niszczone (latarnie, znaki, kosze) z przywracaniem „Napraw miasto”.
+### Fizyka, kolizje, animacje (Etap 3)
+- `src/world/destructibles.ts`: latarnie, znaki i kosze. Słabe uderzenie (< próg) – chwianie, auto stoi na
+  koliderze; mocne – kolider wyłączony przed krokiem fizyki, obiekt pada w kierunku jazdy, auto `knock()`
+  (lekkie zarysowanie), latarnia gaśnie. „Napraw miasto” w pauzie (nie zapisuje się – po wczytaniu całe).
+- Auta: płynny gaz, hamulec ręczny z kontrolowanym poślizgiem, parametry na auto (`response`, `drift`,
+  `roll`, `spring`, `engine` w `config/cars.ts`), koła na krawężnikach + nadwozie na sprężynie, światła STOP
+  i cofania, drzwi przy wsiadaniu, dźwięk silnika z „biegami”.
+- Postać: łokcie, kolana, głowa; pozy (chód/bieg, schody, skok, lądowanie, bezruch, wsiadanie) mieszane
+  płynnie (`entities/character.ts`, `player.ts`). Strój: `save.look` (osobno dla profilu), okno „Wygląd”.
+- Kamera: przy cofaniu wyżej i patrzy za auto, przy ścianach 3 promienie i unoszenie zamiast wejścia w mur.
+
+### Etapy 4–5 (skrót)
 - Ruch: auta AI na grafie pasów (światła, omijanie gracza), piesi na chodnikach; natężenie 0/mało/średnio/dużo.
 - Misje: paczki, taxi, skarby, parkowanie, szkoła jazdy, znaki drogowe, zbieranie EN/ES, sklep; wyzwania
   dzienne bez kar; sklep za monety (bez płatności i reklam).
@@ -91,6 +101,15 @@ na telefonie. Wywołania rysowania i trójkąty nie zależą od sprzętu.
 
 Scena: 940 siatek, 451 tys. wierzchołków, 70 materiałów, 42 tekstury. Paczka: 12,1 MB (3,39 MB gzip);
 Babylon.js 7,5 MB (import całego pakietu – do zoptymalizowania), Rapier 4,3 MB.
+
+### Po etapie 2 (commit `8d7bcae`)
+| Widok | pieszo: rys. / tys. trójk. / ms | auto | GPS: rys. / ms |
+|---|---|---|---|
+| 1920×1080 | 183 / 220 / 416 | 238 / 352 / 468 | 244 / 484 |
+| 390×844 (auto-jakość, skala 0,57) | 145 / 191 / 240 | 176 / 283 / 272 | 182 / 286 |
+
+Czasy klatek (SwiftShader) nieco lepsze niż przed zmianami, ale wywołań rysowania o ok. 50% więcej –
+do ograniczenia w etapie 6 (`tools/bench.mjs`).
 
 ## Jak sprawdzać
 

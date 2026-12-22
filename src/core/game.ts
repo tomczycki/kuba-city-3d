@@ -1,4 +1,4 @@
-import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3, type AbstractMesh, type Mesh } from '@babylonjs/core';
+import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3, type AbstractMesh, type Mesh, type TransformNode } from '@babylonjs/core';
 import { CYCLE, DAY_START, FIXED_DAY } from '../config/time';
 import { Geo } from '../gfx/geo';
 import { dayLook, phaseOf } from '../world/daynight';
@@ -27,6 +27,7 @@ import { Hud } from '../ui/hud';
 import { MapRenderer, type MapMarker, type MapPick, type MapState } from '../ui/minimap';
 import { City } from '../world/city';
 import { Destructibles } from '../world/destructibles';
+import { LookUI } from '../ui/look';
 import { Coins } from '../world/coins';
 import { Effects } from '../world/effects';
 import { MissionNpcs } from '../world/npcs';
@@ -52,6 +53,9 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 
 type State = 'loading' | 'menu' | 'play';
 
+/** uchylenie drzwi w czasie animacji wsiadania/wysiadania (k: 0..1) */
+const doorOpen = (k: number) => Math.max(0, Math.min(1, Math.min(k / 0.2, (1 - k) / 0.2)));
+
 export class Game {
   engine!: Engine;
   scene!: Scene;
@@ -64,6 +68,7 @@ export class Game {
   player!: Player;
   cars: Car[] = [];
   destruct!: Destructibles;
+  private lookUi!: LookUI;
   rig!: CameraRig;
   npcs!: MissionNpcs;
   input!: Input;
@@ -119,7 +124,7 @@ export class Game {
   private skidT = 0;
 
   get uiOpen(): boolean {
-    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.ws?.active || !!this.race?.locked || !!this.player?.animating;
+    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.lookUi?.open || !!this.ws?.active || !!this.race?.locked || !!this.player?.animating;
   }
 
   // ------------------------------------------------------------------ INIT
@@ -172,7 +177,14 @@ export class Game {
     this.setupPlayer();
     this.rig = new CameraRig(this.scene, this.phys);
     this.npcs = new MissionNpcs(this.scene, this.mats, this.city);
-    for (const m of this.player.model.root.getChildMeshes()) this.registerCaster(m as Mesh);
+    const castPlayer = (root: TransformNode) => {
+      for (const m of root.getChildMeshes()) this.registerCaster(m as Mesh);
+    };
+    castPlayer(this.player.model.root);
+    this.player.onRebuild = (root) => {
+      castPlayer(root);
+      this.refreshCasters(undefined, undefined, true);
+    };
     this.playerBlob = new Geo().decal(1.0, 1.0).toMesh('player_blob', this.scene, this.mats.blobRound, { receive: false })!;
     this.playerBlob.unfreezeWorldMatrix();
     this.playerBlob.doNotSyncBoundingInfo = false;
@@ -394,7 +406,7 @@ export class Game {
     const x = s?.x ?? gp.x + fx * 2.5,
       z = s?.z ?? gp.z + fz * 2.5;
     const yaw = s?.yaw ?? gp.rot + Math.PI;
-    this.player = new Player(this.scene, this.mats, this.phys, x, z, yaw);
+    this.player = new Player(this.scene, this.mats, this.phys, x, z, yaw, this.save.data.look);
     this.player.carSurfaces = () => this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length }));
     this.player.postStep();
     this.casterAt = { x, z };
@@ -528,6 +540,22 @@ export class Game {
     $('pTow').onclick = () => {
       this.setPaused(false);
       this.ws.startTow();
+    };
+    this.lookUi = new LookUI(() => this.save.data.look);
+    this.lookUi.onChange = (look) => {
+      this.save.data.look = look;
+      this.player.setLook(look);
+      this.save.markDirty();
+    };
+    this.lookUi.onClose = () => {
+      this.freeCam = null;
+      this.rig.snap(this.inCar?.x ?? this.player.x, this.inCar?.z ?? this.player.z, this.inCar?.yaw ?? this.player.yaw);
+      if (this.paused) $('pause').classList.remove('hidden');
+    };
+    $('pLook').onclick = () => {
+      $('pause').classList.add('hidden');
+      this.lookUi.toggle(true, !!this.inCar);
+      this.frameCharacter();
     };
     $('pCity').onclick = () => {
       this.setPaused(false);
@@ -731,13 +759,14 @@ export class Game {
       this.events.emit('enterCar', { id: car.def.id });
     };
     if (silent || this.state !== 'play') return finish();
-    // animacja: podejście do drzwi od strony, z której stoi gracz
+    // animacja: podejście do drzwi od strony, z której stoi gracz, i usadowienie się na fotelu
     const dx = this.player.x - car.x,
       dz = this.player.z - car.z;
     const lat = Math.cos(car.yaw) * dx - Math.sin(car.yaw) * dz;
-    const door = car.local(Math.sign(lat || 1) * (car.def.width / 2 + 0.1), 0.3);
+    const side = Math.sign(lat || 1);
+    const from = { x: this.player.model.root.position.x, z: this.player.model.root.position.z };
     this.audio.door();
-    this.player.playSeat('in', this.player.model.root.position.x, this.player.model.root.position.z, door.x, door.z, car.yaw, finish);
+    this.player.playSeat('in', from, car.local(side * (car.def.width / 2 + 0.28), 0.05), car.local(side * 0.35, 0.05), car.yaw, (k) => car.model.setDoor(side, doorOpen(k)), finish);
   }
 
   exitCar(): void {
@@ -759,11 +788,11 @@ export class Game {
     const dx = spot.x - car.x,
       dz = spot.z - car.z;
     const lat = Math.cos(car.yaw) * dx - Math.sin(car.yaw) * dz;
-    const door = car.local(Math.sign(lat || 1) * (car.def.width / 2 - 0.2), 0.3);
+    const side = Math.sign(lat || 1);
     this.player.setActive(true);
     this.player.teleport(spot.x, spot.z, car.yaw);
     this.player.postStep();
-    this.player.playSeat('out', door.x, door.z, spot.x, spot.z, car.yaw);
+    this.player.playSeat('out', { x: spot.x, z: spot.z }, car.local(side * (car.def.width / 2 + 0.28), 0.05), car.local(side * 0.35, 0.05), car.yaw, (k) => car.model.setDoor(side, doorOpen(k)));
     car.setOccupied(false);
     this.inCar = null;
     this.audio.door();
@@ -829,6 +858,47 @@ export class Game {
     }
     this.buyPending = { id: car.def.id, until: now + 4 };
     this.events.emit('toast', { text: `Kupić ${car.def.name} za ${price} 🪙? ${this.touch.active ? 'Dotknij jeszcze raz.' : 'Naciśnij E jeszcze raz.'}`, kind: 'info' });
+  }
+
+  /** kamera przed postacią (okno „Wygląd”): postać po lewej albo nad oknem */
+  private frameCharacter(): void {
+    if (this.inCar) return;
+    this.player.halt();
+    const p = this.player.model.root.position;
+    const portrait = this.engine.getRenderHeight() > this.engine.getRenderWidth();
+    const want = portrait ? 4.2 : 3.4;
+    // postać obraca się w stronę, w której kamera ma najwięcej miejsca
+    let yaw = this.player.yaw,
+      dist = 0;
+    for (const a of [0, 0.7, -0.7, 1.4, -1.4, 2.3, -2.3, Math.PI]) {
+      const y = this.player.yaw + a;
+      const free = this.freeAhead(p.x, p.z, y, want);
+      if (free > dist + 0.3) {
+        dist = free;
+        yaw = y;
+      }
+      if (dist >= want - 0.05) break;
+    }
+    dist = Math.max(1.4, Math.min(want, dist));
+    this.player.face(yaw);
+    const fx = Math.sin(yaw),
+      fz = Math.cos(yaw);
+    // przesunięcie punktu patrzenia: w prawo (postać po lewej) albo w dół (postać wyżej)
+    const side = portrait ? 0 : dist * 0.33;
+    const down = portrait ? dist * 0.28 : 0;
+    const cam = new Vector3(p.x + fx * dist, p.y + 1.45, p.z + fz * dist);
+    const tgt = new Vector3(p.x - fz * side, p.y + 0.8 - down, p.z + fx * side);
+    this.freeCam = { p: cam, t: tgt };
+  }
+
+  /** ile metrów przed punktem jest pusto (ściany, auta, słupy) – dla kamery w oknie „Wygląd” */
+  private freeAhead(x: number, z: number, yaw: number, max: number): number {
+    const fx = Math.sin(yaw),
+      fz = Math.cos(yaw);
+    const wall = this.phys.rayBuilding({ x, y: 1.4, z }, { x: fx, y: 0, z: fz }, max + 0.4) - 0.4;
+    let d = 0.8;
+    while (d < max && d + 0.4 <= wall && this.phys.isFree(x + fx * (d + 0.4), z + fz * (d + 0.4), 0.45, this.player.body)) d += 0.4;
+    return Math.min(d, wall, max);
   }
 
   private toggleNavKey(): void {
@@ -942,6 +1012,7 @@ export class Game {
     // --- klawisze
     if (inp.wasPressed('escape')) {
       if (this.settings.open) this.settings.toggle(false);
+      else if (this.lookUi.open) this.lookUi.toggle(false);
       else if (this.mapOpen) this.toggleMap(false);
       else if (this.ws.ui.open && !this.dialog.open && this.t - this.ws.lastDialogClose > 0.15) {
         if (!this.ws.ui.busy) this.ws.close();
@@ -985,6 +1056,10 @@ export class Game {
     const running = inp.isDown('shift') && this.player.realSpeed() > 4.5;
     this.player.render(alpha, dt, running);
     for (const c of this.cars) c.render(alpha, dt);
+    if (this.player.landed > 0) {
+      this.audio.bump(this.player.landed / 3);
+      this.player.landed = 0;
+    }
     if (!ui) this.destruct.update(dt);
     this.ws.update(dt, this.t);
     this.race.update(dt, this.t);

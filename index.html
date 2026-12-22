@@ -58,8 +58,10 @@
       <div id="money" class="pill"><span class="coin-ico"></span><b id="moneyVal">0</b></div>
       <div id="lvl" class="pill small-pill"><span id="whoIco">🧒</span>⭐<span class="lvl-word">Poziom</span><b id="lvlVal">1</b><span id="lvlBar"><u></u></span><span id="dayIco" title="Dzień">☀️</span></div>
       <div id="coinsLeft" class="pill small-pill">🪙 <span id="coinsLeftVal">0</span> w mieście</div>
-      <div id="objective" class="pill"><span id="objText">…</span></div>
-      <div id="street" class="pill small-pill"></div>
+      <div id="topCenter">
+        <div id="objective" class="pill"><span id="objText">…</span></div>
+        <div id="street" class="pill small-pill"></div>
+      </div>
       <div id="topButtons">
         <button id="bMap" title="Mapa (M)">🗺️</button>
         <button id="bSound" title="Dźwięk">🔊</button>
@@ -151,6 +153,17 @@
     <div id="pinDialog" class="overlay hidden" role="dialog" aria-modal="true"><div class="card pin-card"></div></div>
 
     <!-- ===== PAUZA / POMOC ===== -->
+    <div id="look" class="overlay hidden">
+      <div class="card look-card">
+        <h2>👕 Wygląd postaci</h2>
+        <div class="look-body">
+          <div id="lookPreview"></div>
+          <div id="lookRows"></div>
+        </div>
+        <button id="lookDone" class="btn green">✔ Gotowe</button>
+      </div>
+    </div>
+
     <div id="pause" class="overlay hidden">
       <div class="card">
         <h2>⏸ Pauza <span id="pauseWho" class="who-badge"></span></h2>
@@ -158,6 +171,7 @@
           <button id="pResume" class="btn green">▶ Wróć do gry</button>
           <button id="pSave" class="btn blue">💾 Zapisz grę</button>
           <button id="pExit" class="btn orange">🚪 Zapisz i wyjdź</button>
+          <button id="pLook" class="btn teal">👕 Wygląd postaci</button>
           <button id="pTow" class="btn yellow">🚚 Wezwij holownik (za darmo)</button>
           <button id="pCity" class="btn teal">🔧 Napraw miasto (latarnie i znaki)</button>
           <button id="pSettings" class="btn blue">⚙️ Ustawienia (trudność, głos, GPS)</button>

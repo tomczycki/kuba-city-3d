@@ -43,6 +43,35 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe9ff; fon
 .btn.red { background: var(--red); }
 .btn.yellow { background: var(--yellow); color: var(--ink); }
 .btn.teal { background: #1a9e8f; }
+/* wygląd postaci: okno z boku, żeby widać było postać */
+#look { background: none; backdrop-filter: none; justify-content: flex-end; }
+/* przewija się tylko środek: przewijana cała karta rysowała w testach prostokąt nad płótnem 3D */
+.look-card { max-width: min(520px, 62vw); padding: 14px 18px; overflow: visible; display: flex; flex-direction: column; }
+.look-card h2 { font-size: 24px; margin-bottom: 8px; }
+.look-body { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; overflow-y: auto; min-height: 0; touch-action: pan-y; padding: 3px; }
+#lookPreview { width: 96px; height: 144px; flex: 0 0 auto; }
+#lookRows { flex: 1; text-align: left; }
+#lookDone { align-self: center; flex: 0 0 auto; }
+.look-row { margin: 4px 0; }
+.look-row b { display: block; font-size: 15px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(29,53,87,.35); cursor: pointer; font-weight: 900; font-size: 16px; color: var(--ink); padding: 0; }
+.swatch.on { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yellow); }
+@media (orientation: portrait) {
+  #look { align-items: flex-end; justify-content: center; }
+  .look-card { max-width: 96vw; max-height: 62vh; }
+  .swatch { width: 31px; height: 31px; }
+  .swatches { gap: 5px; }
+  /* postać widać nad oknem – mały rysunek niepotrzebny (chyba że siedzimy w aucie) */
+  #look:not(.in-car) #lookPreview { display: none; }
+}
+@media (max-height: 520px) {
+  .look-card { max-height: 96vh; max-width: min(520px, 66vw); }
+  .look-card h2 { font-size: 20px; margin-bottom: 4px; }
+  #lookPreview { display: none; }
+  #lookDone { font-size: 17px; padding: 5px 16px; }
+  .swatch { width: 30px; height: 30px; }
+}
 .btn.small { font-size: 16px; padding: 6px 14px; background: var(--blue); }
 .btn[disabled] { filter: grayscale(.8); opacity: .6; cursor: default; }
 
@@ -60,8 +89,8 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .coin-ico { width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3a8, #ffd23f 50%, #ffa600); border: 3px solid #b86e00; display: inline-block; }
 #coinsLeft { top: 70px; left: 16px; }
 #lvl { top: 104px; left: 16px; }
-#objective { top: 14px; left: 50%; transform: translateX(-50%); font-size: 20px; max-width: 46vw; text-align: center; background: rgba(255,246,196,.95); }
-#street { top: 62px; left: 50%; transform: translateX(-50%); }
+#topCenter { top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 16px); }
+#objective { font-size: 20px; max-width: 46vw; text-align: center; background: rgba(255,246,196,.95); }
 #topButtons { top: 14px; right: 16px; display: flex; gap: 8px; pointer-events: auto; }
 #topButtons button { font-size: 24px; width: 48px; height: 48px; border-radius: 16px; border: 3px solid var(--ink); background: #fffdf6; cursor: pointer; box-shadow: 0 4px 0 var(--ink); }
 #topButtons button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
@@ -395,7 +424,8 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   .lvl-word { display: none; }
   #lvlBar { width: 36px; }
   #coinsLeft { display: none; }
-  #objective { top: 54px; font-size: 13px; padding: 3px 10px; max-width: calc(100vw - 20px); width: max-content; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #topCenter { top: 54px; }
+  #objective { font-size: 13px; padding: 3px 10px; max-width: calc(100vw - 20px); width: max-content; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #street { display: none; }
   body.gps-on #objective { display: none; }
   #gps { top: 54px; gap: 8px; padding: 5px 6px; border-width: 3px; border-radius: 18px; width: min(380px, calc(100vw - 16px)); }
@@ -424,7 +454,8 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
 }
 /* telefon poziomo: mniej wysokości – przyciski niżej i mniejsze */
 @media (max-height: 500px) {
-  #objective { top: 8px; max-width: 40vw; }
+  #topCenter { top: 8px; }
+  #objective { max-width: 40vw; }
   #gps { top: 6px; width: min(340px, 44vw); }
   .gps-btns { flex-direction: column; }
   .gps-btns button { width: 36px; height: 30px; font-size: 14px; }

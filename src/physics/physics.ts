@@ -1,9 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 
 /** Grupy kolizji: budynki mają dodatkowy bit, żeby kamera mogła je prześwietlać promieniem. */
-export const G_DEFAULT = 0xffffffff;
-export const G_BUILDING = 0x0003ffff;
+/** bit 0x4000 mają tylko budynki – kamera może je odróżnić od słupów i pni */
+export const G_DEFAULT = 0xbfffffff;
+export const G_BUILDING = 0x4003ffff;
 const RAY_BUILDINGS = 0xffff0002;
+const RAY_WALLS = 0xffff4000;
 
 /**
  * Warstwy wysokości (bity członkostwa): gracz dynamicznie wyłącza z kolizji te warstwy,
@@ -159,7 +161,14 @@ export class Physics {
     this.world.step();
   }
 
-  /** Odległość od `from` w kierunku `dir` do najbliższego budynku (lub max) – dla kamery. */
+  /** jak rayBuilding, ale tylko ściany budynków (bez pni, latarni i znaków) */
+  rayWall(from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, max: number): number {
+    const ray = new RAPIER.Ray(from, dir);
+    const hit = this.world.castRay(ray, max, true, undefined, RAY_WALLS);
+    return hit ? hit.timeOfImpact : max;
+  }
+
+  /** Odległość od `from` w kierunku `dir` do najbliższego budynku lub wysokiej przeszkody (lub max) – dla kamery. */
   rayBuilding(from: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, max: number): number {
     const ray = new RAPIER.Ray(from, dir);
     const hit = this.world.castRay(ray, max, true, undefined, RAY_BUILDINGS);

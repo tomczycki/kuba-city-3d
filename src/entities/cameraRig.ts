@@ -20,6 +20,8 @@ export class CameraRig {
   private hS = 3;
   private tgtS = new Vector3();
   private tgtInit = false;
+  /** 0..1 – płynne przejście do widoku „cofanie” */
+  private rev = 0;
 
   constructor(private scene: Scene, private phys: Physics) {
     this.camera = new UniversalCamera('cam', new Vector3(0, 5, -10), scene);
@@ -40,6 +42,7 @@ export class CameraRig {
 
   snap(x: number, z: number, yaw: number): void {
     this.tgtInit = false;
+    this.rev = 0;
     this.yaw = yaw;
     this.offYaw = 0;
     this.pos.set(x - Math.sin(yaw) * 6, 3, z - Math.cos(yaw) * 6);
@@ -86,14 +89,17 @@ export class CameraRig {
     const vm = this.view === 1 ? 0.7 : this.view === 2 ? 1.5 : 1;
     // ekran pionowy (telefon): dalej i szerzej, żeby było widać drogę przed sobą
     const tall = Math.max(0, 1 - this.scene.getEngine().getAspectRatio(this.camera));
-    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm * (1 + tall * 0.55);
+    // cofanie: kamera wyżej i dalej, patrzy za auto, żeby było widać, dokąd jedziemy
+    this.rev += ((inCar && t.speed < -1.2 ? 1 : 0) - this.rev) * Math.min(1, dt * 2.5);
+    const rev = this.rev;
+    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm * (1 + tall * 0.55) + rev * 1.4;
     const dist = baseDist * this.zoom;
     const by = (t.y ?? 0.12) - 0.12; // gdy gracz stoi na ławce/schodach, kamera unosi się razem z nim
-    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) * (1 + tall * 0.45) + this.offPitch * 3.5 + by;
-    const lookY = (inCar ? 1.1 : 1.3) + by;
+    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) * (1 + tall * 0.45) + this.offPitch * 3.5 + by + rev * 1.9;
+    const lookY = (inCar ? 1.1 : 1.3) + by - rev * 0.4;
     const aheadT = inCar ? Math.min(6, Math.abs(t.speed) * 0.15) : 0.6;
     this.aheadS += (aheadT - this.aheadS) * Math.min(1, dt * 2.5);
-    const ahead = this.aheadS;
+    const ahead = this.aheadS * (1 - rev) - 3.5 * rev;
 
     this.tgt.set(t.x + Math.sin(t.yaw) * ahead, lookY, t.z + Math.cos(t.yaw) * ahead);
     // wygładzony punkt, na który patrzy kamera (mniej drgań przy szybkiej jeździe)
@@ -115,9 +121,21 @@ export class CameraRig {
     }
     this.hS += (height - this.hS) * Math.min(1, dt * (height < this.hS ? 9 : 3));
     height = this.hS;
-    const hit = Math.min(cb.t, this.phys.rayBuilding({ x: t.x, y: height, z: t.z }, { x: dirx, y: 0, z: dirz }, dist + 0.6));
+    // ściany: trzy promienie (środek i boki), żeby róg budynku nie wchodził w kadr
+    let wall = dist + 0.6;
+    for (const a of [0, -0.14, 0.14]) {
+      const ca = Math.cos(a),
+        sa = Math.sin(a);
+      wall = Math.min(wall, this.phys.rayWall({ x: t.x, y: height, z: t.z }, { x: dirx * ca - dirz * sa, y: 0, z: dirx * sa + dirz * ca }, dist + 0.6));
+    }
+    const hit = Math.min(cb.t, wall, this.phys.rayBuilding({ x: t.x, y: height, z: t.z }, { x: dirx, y: 0, z: dirz }, dist + 0.6));
     this.dist += ((Math.min(dist, hit - 0.6)) - this.dist) * Math.min(1, dt * (hit < dist ? 20 : 3));
-    const d = Math.max(1.6, this.dist);
+    // tuż przy ścianie: kamera nie wchodzi w mur, tylko podnosi się i patrzy z góry
+    let d = Math.max(1.6, this.dist);
+    if (wall - 0.3 < d) {
+      d = Math.max(0.7, wall - 0.3);
+      height = Math.max(height, lookY + 0.8 + (1.6 - d) * 1.6);
+    }
     this.pos.set(t.x + dirx * d, height, t.z + dirz * d);
 
     this.shake = Math.max(0, this.shake - dt * 2.2);

@@ -5,6 +5,7 @@
  * Wszystko zostaje w tej przeglądarce – inne urządzenie nie ma dostępu do postępów.
  */
 import { DAY_START } from '../config/time';
+import { cleanLook, DEFAULT_LOOK, type PlayerLook } from './look';
 import type { Quality, QualitySetting } from './quality';
 import { CARS } from '../config/cars';
 import type { LevelId, Subject } from '../config/difficulty';
@@ -91,6 +92,8 @@ export interface SaveData {
   races: Record<string, { best: number; medal: number }>;
   /** pora dnia w cyklu (sekundy) */
   timeOfDay: number;
+  /** strój postaci */
+  look: PlayerLook;
 }
 
 export interface CarMods {
@@ -181,6 +184,7 @@ export function defaultSave(): SaveData {
     discovered: [],
     races: {},
     timeOfDay: DAY_START,
+    look: { ...DEFAULT_LOOK },
   };
 }
 
@@ -189,6 +193,7 @@ export function upgrade(raw: unknown): SaveData | null {
   if (!isObj(raw) || (raw.v !== 1 && raw.v !== 2)) return null;
   if (typeof raw.money !== 'number' || !Array.isArray(raw.unlockedCars)) return null;
   const d = merge(defaultSave(), raw) as SaveData;
+  d.look = cleanLook(d.look);
   if (raw.v === 1) {
     d.v = 2;
     // w v1 głos nawigacji był domyślnie wyłączony – nowa nawigacja mówi (można wyciszyć przyciskiem 🔊)
