@@ -21,8 +21,8 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 | 0 | Analiza kodu, pomiary i zrzuty „przed” (`tools/bench.mjs`) | ✅ |
 | 1 | GPS, sterowanie mobilne, profile i zapisy | ✅ (testy e2e: gps, touch, profiles, core) |
 | 2 | Grafika, oświetlenie, dzień i noc, wydajność, 4 poziomy jakości | ✅ (testy: graphics, quality; zrzuty) |
-| 3 | Fizyka aut, kolizje i niszczone obiekty, animacje, kamera, wygląd postaci | ⬜ |
-| 4 | Ruch uliczny i piesi | ⬜ |
+| 3 | Fizyka aut, kolizje i niszczone obiekty, animacje, kamera, wygląd postaci | ✅ (testy: physics, movement, look, camera-ui) |
+| 4 | Ruch uliczny i piesi | ✅ (testy: traffic – jednostkowe i e2e; gps z ruchem) |
 | 5 | Nowe misje, wyzwania dzienne, sklep i personalizacja | ⬜ |
 | 6 | Testy całości (5 rozdzielczości, scenariusz Taty), README, CHANGELOG, paczka ZIP, raport | ⬜ |
 
@@ -80,10 +80,18 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
   płynnie (`entities/character.ts`, `player.ts`). Strój: `save.look` (osobno dla profilu), okno „Wygląd”.
 - Kamera: przy cofaniu wyżej i patrzy za auto, przy ścianach 3 promienie i unoszenie zamiast wejścia w mur.
 
-### Etapy 4–5 (skrót)
-- Ruch: auta AI na grafie pasów (światła, omijanie gracza), piesi na chodnikach; natężenie 0/mało/średnio/dużo.
-- Misje: paczki, taxi, skarby, parkowanie, szkoła jazdy, znaki drogowe, zbieranie EN/ES, sklep; wyzwania
-  dzienne bez kar; sklep za monety (bez płatności i reklam).
+### Ruch uliczny i mieszkańcy (Etap 4)
+- `src/traffic/`: `lanes.ts` (pasy, łuki, światła – jeden zegar sygnalizacji dla gry i aut), `sim.ts`
+  (auta: rezerwacja skrzyżowań, czerwone, omijanie stojących przeszkód i przewróconych latarni, ustępowanie
+  pieszym; po 6 s czekania za autem gracza – klakson i cofnięcie), `peds.ts` (spacerowicze po chodnikach
+  i pasach), `avoid.ts` (odskok przed autem – nikogo nie da się potrącić), `view.ts`/`traffic.ts` (thin
+  instances, liczba wg ustawienia i jakości; w czasie wyścigu ulice są puste).
+- Ustawienia → „Ruch uliczny”: wyłączony / mały / średni (domyślnie) / duży; limit zależny od jakości grafiki.
+- Auta z ruchu mają kinematyczne kolidery (grupa `TIER.TRAFFIC`); na dach stojącego można wskoczyć.
+
+### Etap 5 (w toku)
+- Zadania w mieście (`src/activities/`): paczki, taxi, skarby, parkowanie, szkoła jazdy, zbieranie EN/ES;
+  quizy u nauczycieli: sklep i znaki drogowe; wyzwania dnia (`src/core/daily.ts`) bez kar; sklep za monety.
 
 ## Pomiary „przed” (commit `8cd5d41`)
 

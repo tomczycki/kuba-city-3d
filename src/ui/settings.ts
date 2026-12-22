@@ -8,6 +8,7 @@ import { LANG_NAMES, type Speech, type SpeechLang } from '../core/speech';
 export interface SettingsHooks {
   onGraphics: (q: QualitySetting) => void;
   onGps: () => void;
+  onTraffic: () => void;
   onChange: () => void;
   /** eksport / import / kopia / PIN zapisu */
   onSaveAction: (action: SaveAction) => void;
@@ -68,6 +69,8 @@ export class SettingsUI {
       <div class="set-row">${tog('showFps', '📈 Pokaż licznik FPS', s.showFps)}</div>
       <div class="set-row"><b>🖥️ Grafika</b><div class="seg">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<button class="${s.graphics === q ? 'on' : ''}" data-gfx="${q}">${{ auto: '✨ Automatyczna', low: 'Niska', medium: 'Średnia', high: 'Wysoka' }[q]}</button>`).join('')}</div></div>
       <div class="set-row"><b>🌗 Pora dnia</b><div class="seg">${(['auto', 'day'] as const).map((q) => `<button class="${s.dayCycle === q ? 'on' : ''}" data-cycle="${q}">${q === 'auto' ? '🌅 Zmienia się' : '☀️ Zawsze dzień'}</button>`).join('')}</div></div>
+      <div class="set-row"><b>🚗 Ruch uliczny</b><div class="seg">${(['off', 'low', 'medium', 'high'] as const).map((q) => `<button class="${s.traffic === q ? 'on' : ''}" data-traffic="${q}">${{ off: 'Wyłączony', low: 'Mały', medium: 'Średni', high: 'Duży' }[q]}</button>`).join('')}</div></div>
+      <p class="small">Auta i przechodnie w mieście. Na słabszym telefonie przy niskiej grafice będzie ich mniej.</p>
       <h3>📍 GPS</h3>
       <div class="set-row">${tog('gpsLights', '🟣 Linia GPS na jezdni', s.gpsLights)}${tog('gpsVoice', '🗣️ Głos nawigacji po polsku', s.gpsVoice)}</div>
       <h3>💾 Zapis gry – ${this.save.info.icon} ${this.save.info.name}</h3>
@@ -111,6 +114,12 @@ export class SettingsUI {
       s.graphics = b.dataset.gfx as never;
       this.hooks.onGraphics(s.graphics);
       this.save.markDirty();
+      this.render();
+    }));
+    this.body.querySelectorAll<HTMLButtonElement>('[data-traffic]').forEach((b) => (b.onclick = () => {
+      s.traffic = b.dataset.traffic as typeof s.traffic;
+      this.save.markDirty();
+      this.hooks.onTraffic();
       this.render();
     }));
     this.body.querySelectorAll<HTMLButtonElement>('[data-cycle]').forEach((b) => (b.onclick = () => {

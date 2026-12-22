@@ -91,6 +91,17 @@ export class Destructibles {
     return out;
   }
 
+  /** przewrócone rzeczy jako podłużne przeszkody (auta z ruchu hamują przed nimi i je omijają) */
+  fallen(): { x: number; z: number; yaw: number; speed: number; halfL: number; halfW: number }[] {
+    const out = [];
+    for (const it of this.items) {
+      if (it.state !== 'falling' && it.state !== 'down') continue;
+      const [halfL, halfW] = it.b.kind === 'lamp' ? [2.5, 0.25] : it.b.kind === 'sign' ? [1.45, 0.35] : [0.45, 0.35];
+      out.push({ x: it.b.x + it.ox + it.dx * halfL, z: it.b.z + it.oz + it.dz * halfL, yaw: Math.atan2(it.dx, it.dz), speed: 0, halfL, halfW });
+    }
+    return out;
+  }
+
   /** przed krokiem fizyki: czy któreś jadące auto zaraz w coś uderzy */
   check(cars: Car[], dt: number): void {
     for (const car of cars) {

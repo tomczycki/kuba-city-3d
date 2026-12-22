@@ -114,6 +114,23 @@ const shin = (st: CharStyle, shoes: string) => (g: Geo) => {
 };
 
 /**
+ * Części przechodnia do rysowania instancjami: tułów z głową, ręka i noga (bez stawów).
+ * Ręka obraca się w barku (±0,33; 1,05), noga w biodrze (±0,13; 0,58).
+ */
+export function pedestrianGeo(st: CharStyle): { body: Geo; arm: Geo; leg: Geo } {
+  const body = new Geo();
+  torsoGeo(body, st);
+  body.pushT(0, 1.18, 0);
+  headGeo(body, st);
+  body.popT();
+  const arm = new Geo();
+  armFull(st)(arm);
+  const leg = new Geo();
+  legFull(st, st.shoes ?? '#ffffff')(leg);
+  return { body, arm, leg };
+}
+
+/**
  * Postać low-poly (dziecko): ruchome ręce, nogi i głowa. Wysokość ≈ 1.45 m, początek w stopach.
  * `joints` – dodatkowo łokcie i kolana (gracz; NPC bez nich, żeby nie mnożyć rysowań).
  */

@@ -160,6 +160,14 @@ export class AudioManager {
   click(): void {
     this.tone(660, 0.05, 'square', 0.08);
   }
+  /** klakson auta z ruchu („przepraszam, chcę przejechać”) */
+  horn(vol = 1): void {
+    this.tone(392, 0.16, 'square', 0.09 * vol);
+    this.tone(330, 0.16, 'square', 0.09 * vol);
+    this.tone(392, 0.28, 'square', 0.09 * vol, 0.2);
+    this.tone(330, 0.28, 'square', 0.09 * vol, 0.2);
+  }
+
   bump(power: number): void {
     if (!this.ctx || !this.sound || !this.noiseBuf) return;
     const t = this.ctx.currentTime;

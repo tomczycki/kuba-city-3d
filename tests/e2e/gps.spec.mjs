@@ -31,9 +31,16 @@ const AUTOPILOT = () => {
     while (diff < -Math.PI) diff += 2 * Math.PI;
     set('a', diff < -0.08);
     set('d', diff > 0.08);
-    const target = Math.abs(diff) > 0.5 ? 4 : 9;
+    let target = Math.abs(diff) > 0.5 ? 4 : 9;
+    // jak rozsądny kierowca: przed autem z ruchu na wprost zwalniamy i czekamy
+    const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
+    for (const a of g.traffic?.sim.cars ?? []) {
+      const dx = a.x - car.x, dz = a.z - car.z;
+      const fwd = dx * sn + dz * cs, side = dx * cs - dz * sn;
+      if (fwd > 0 && fwd < 11 && Math.abs(side) < 2.2) target = Math.min(target, fwd < 7 ? 0 : 3);
+    }
     set('w', car.speed < target);
-    set('s', car.speed > target + 3);
+    set('s', car.speed > target + 3 || (target === 0 && car.speed > 0.5));
   }, 30);
 };
 

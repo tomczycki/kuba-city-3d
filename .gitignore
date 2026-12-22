@@ -5,5 +5,9 @@ dist
 .audio-phrases.mjs
 .test-gen.mjs
 .test-dmg.mjs
+.test-nav.mjs
+.test-quality.mjs
+.test-traffic.mjs
+.test-act.mjs
 tests/e2e/.shots
 bench-out

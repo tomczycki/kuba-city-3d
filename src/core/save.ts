@@ -4,6 +4,7 @@
  * Stary zapis (kubacity3d.save.v1) trafia do profilu Kuby; oryginału nigdy nie usuwamy.
  * Wszystko zostaje w tej przeglądarce – inne urządzenie nie ma dostępu do postępów.
  */
+import type { TrafficLevel } from '../traffic/traffic';
 import { DAY_START } from '../config/time';
 import { cleanLook, DEFAULT_LOOK, type PlayerLook } from './look';
 import type { Quality, QualitySetting } from './quality';
@@ -75,6 +76,8 @@ export interface SaveData {
     autoGraphics: Quality | '';
     /** 'day' = stale jasny dzień, bez zmroku */
     dayCycle: 'auto' | 'day';
+    /** natężenie ruchu ulicznego (auta i spacerowicze) */
+    traffic: TrafficLevel;
     autoLevel: boolean;
     speech: { voiceEn: string; voiceEs: string; voicePl: string; volume: number; rate: number; mp3: boolean };
   };
@@ -172,6 +175,7 @@ export function defaultSave(): SaveData {
       graphics: 'auto',
       autoGraphics: '',
       dayCycle: 'auto',
+      traffic: 'medium',
       autoLevel: false,
       speech: { voiceEn: '', voiceEs: '', voicePl: '', volume: 1, rate: 0.85, mp3: true },
     },
@@ -194,6 +198,7 @@ export function upgrade(raw: unknown): SaveData | null {
   if (typeof raw.money !== 'number' || !Array.isArray(raw.unlockedCars)) return null;
   const d = merge(defaultSave(), raw) as SaveData;
   d.look = cleanLook(d.look);
+  if (!['off', 'low', 'medium', 'high'].includes(d.settings.traffic)) d.settings.traffic = 'medium';
   if (raw.v === 1) {
     d.v = 2;
     // w v1 głos nawigacji był domyślnie wyłączony – nowa nawigacja mówi (można wyciszyć przyciskiem 🔊)

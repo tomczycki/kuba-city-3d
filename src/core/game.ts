@@ -34,6 +34,9 @@ import { MissionNpcs } from '../world/npcs';
 import { WorkshopSite, buildTowTruck } from '../world/workshop';
 import { WorkshopUI } from '../ui/workshop';
 import { WorkshopFlow } from './workshopFlow';
+import type { Vehicle } from '../traffic/avoid';
+import { signal } from '../traffic/lanes';
+import { Traffic, trafficCounts } from '../traffic/traffic';
 import { RaceFlow } from './raceFlow';
 import { ACHIEVEMENTS, Progress, levelOf } from './progress';
 import { WORLD } from '../config/world';
@@ -68,6 +71,11 @@ export class Game {
   player!: Player;
   cars: Car[] = [];
   destruct!: Destructibles;
+  traffic!: Traffic;
+  /** ruch wyłączony na czas wyścigu */
+  private trafficOn = true;
+  /** pierwsze zaludnienie miasta (wtedy auta mogą pojawić się też blisko) */
+  private trafficSeeded = false;
   private lookUi!: LookUI;
   rig!: CameraRig;
   npcs!: MissionNpcs;
@@ -177,6 +185,17 @@ export class Game {
     this.setupPlayer();
     this.rig = new CameraRig(this.scene, this.phys);
     this.npcs = new MissionNpcs(this.scene, this.mats, this.city);
+    this.traffic = new Traffic(this.scene, this.mats, this.phys);
+    this.traffic.onHonk = (x, z) => {
+      const d = Math.hypot(x - this.focusPos().x, z - this.focusPos().z);
+      if (d > 40) return;
+      this.audio.horn(1 - d / 50);
+      if (!this.save.data.flags.hornHint) {
+        this.save.data.flags.hornHint = true;
+        this.hud.toast('📯 Auto chce przejechać. Cofnij trochę albo je objedź 🙂', 'info');
+      }
+    };
+    for (const m of this.traffic.casters()) this.registerCaster(m);
     const castPlayer = (root: TransformNode) => {
       for (const m of root.getChildMeshes()) this.registerCaster(m as Mesh);
     };
@@ -202,6 +221,7 @@ export class Game {
     this.settings = new SettingsUI(this.save, this.speech, this.audio, {
       onGraphics: (q) => this.applyGraphics(q),
       onGps: () => this.applyGpsSettings(),
+      onTraffic: () => this.applyTraffic(true),
       onChange: () => this.syncButtons(),
       onSaveAction: (a) => void this.saveAction(a),
     });
@@ -324,6 +344,25 @@ export class Game {
     this.fx.quality = cfg.fx;
     this.refreshCasters(undefined, undefined, true);
     this.lodTimer = 0;
+    this.applyTraffic();
+  }
+
+  /** miejsce, wokół którego żyje miasto: auto gracza albo sam gracz */
+  private focusPos(): { x: number; z: number } {
+    return this.inCar ? { x: this.inCar.x, z: this.inCar.z } : { x: this.player.x, z: this.player.z };
+  }
+
+  /** auta gracza (także stojące) – przeszkody dla ruchu i pieszych */
+  private playerVehicles(): Vehicle[] {
+    return this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed, halfL: c.def.length / 2, halfW: c.def.width / 2 }));
+  }
+
+  /** liczba aut i przechodniów wg ustawień i jakości grafiki; w czasie wyścigu ulice są puste */
+  applyTraffic(near = false): void {
+    if (!this.traffic || !this.player) return;
+    const n = trafficCounts(this.trafficOn ? this.save.data.settings.traffic : 'off', this.quality);
+    this.traffic.setCounts(n, this.focusPos(), this.playerVehicles(), near || !this.trafficSeeded);
+    if (n.cars) this.trafficSeeded = true;
   }
 
   pipe: DefaultRenderingPipeline | null = null;
@@ -407,7 +446,7 @@ export class Game {
       z = s?.z ?? gp.z + fz * 2.5;
     const yaw = s?.yaw ?? gp.rot + Math.PI;
     this.player = new Player(this.scene, this.mats, this.phys, x, z, yaw, this.save.data.look);
-    this.player.carSurfaces = () => this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length }));
+    this.player.carSurfaces = () => [...this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length })), ...(this.traffic?.carTops() ?? [])];
     this.player.postStep();
     this.casterAt = { x, z };
     const inCarId = this.save.data.inCar;
@@ -990,13 +1029,10 @@ export class Game {
   }
 
   private updateSceneBits(dt: number): void {
-    // sygnalizacja
-    const p = this.t % 20;
-    const g = new Color3(0.15, 1, 0.3),
-      y = new Color3(1, 0.8, 0.1),
-      r = new Color3(1, 0.15, 0.1);
-    this.mats.tlNS.emissiveColor = p < 8 ? g : p < 10 ? y : r;
-    this.mats.tlEW.emissiveColor = p < 10 ? r : p < 18 ? g : y;
+    // sygnalizacja (ta sama, której słuchają auta z ruchu)
+    const colors = { green: new Color3(0.15, 1, 0.3), yellow: new Color3(1, 0.8, 0.1), red: new Color3(1, 0.15, 0.1) };
+    this.mats.tlNS.emissiveColor = colors[signal(this.t, 0)];
+    this.mats.tlEW.emissiveColor = colors[signal(this.t, 1)];
     this.fx.update(dt);
     // dalekie drzewa w uproszczeniu
     this.lodTimer -= dt;
@@ -1044,6 +1080,7 @@ export class Game {
         if (!this.inCar) this.player.preStep(inp, STEP, false, this.rig.heading);
         for (const c of this.cars) c.preStep(c === this.inCar ? drive : null, STEP);
         this.destruct.check(this.cars, STEP);
+        this.traffic.step(STEP, this.t, this.focusPos(), this.playerVehicles(), this.inCar ? null : { x: this.player.x, z: this.player.z, y: this.player.feetY }, this.destruct.fallen());
         this.phys.step();
         if (!this.inCar) this.player.postStep();
         for (const c of this.cars) c.postStep();
@@ -1063,6 +1100,10 @@ export class Game {
     if (!ui) this.destruct.update(dt);
     this.ws.update(dt, this.t);
     this.race.update(dt, this.t);
+    if (!this.race.active !== this.trafficOn) {
+      this.trafficOn = !this.race.active;
+      this.applyTraffic();
+    }
 
     // --- cel kamery
     const car = this.inCar;
@@ -1070,6 +1111,7 @@ export class Game {
     const tz = car ? car.model.root.position.z : this.player.model.root.position.z;
     const tyaw = car ? car.model.root.rotation.y : this.player.model.root.rotation.y;
     const spd = car ? car.speed : this.player.realSpeed();
+    this.traffic.render(alpha, this.mats.night > 0.05, tx, tz);
     if (this.freeCam) {
       this.rig.camera.position.copyFrom(this.freeCam.p);
       this.rig.camera.setTarget(this.freeCam.t);
@@ -1147,7 +1189,7 @@ export class Game {
     }
     this.updateHud(dt, car, tx, tz, spd);
     const gpsId = this.nav.target?.id?.startsWith('mission:') ? this.nav.target.id.slice(8) : null;
-    this.npcs.update(this.t, this.missions.nextMission()?.id ?? null, new Set(MISSIONS.filter((m) => this.missions.isDone(m.id)).map((m) => m.id)), gpsId);
+    this.npcs.update(this.t, this.missions.nextMission()?.id ?? null, new Set(MISSIONS.filter((m) => this.missions.isDone(m.id)).map((m) => m.id)), gpsId, [...this.playerVehicles(), ...this.traffic.vehicles()], ui ? 0 : dt);
 
     // --- zapis
     this.saveTimer += dt;

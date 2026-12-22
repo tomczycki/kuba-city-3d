@@ -363,6 +363,17 @@ export class Geo {
     return this;
   }
 
+  /** dokleja inną geometrię, opcjonalnie przyciemniając jej kolory */
+  append(o: Geo, tint: [number, number, number] = [1, 1, 1]): this {
+    const base = this.p.length / 3;
+    for (const v of o.p) this.p.push(v);
+    for (const v of o.n) this.n.push(v);
+    for (const v of o.uv) this.uv.push(v);
+    for (let i = 0; i < o.col.length; i += 4) this.col.push(o.col[i] * tint[0], o.col[i + 1] * tint[1], o.col[i + 2] * tint[2], o.col[i + 3]);
+    for (const i of o.idx) this.idx.push(base + i);
+    return this;
+  }
+
   get vertexCount(): number {
     return this.p.length / 3;
   }
