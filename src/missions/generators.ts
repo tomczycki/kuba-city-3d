@@ -14,6 +14,9 @@ import {
 } from '../config/lessons';
 import { sentenceFor, vocabFor, type Word } from '../config/vocab';
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
+import type { SignKind } from '../gfx/roadSigns';
+import { finish } from './finish';
+import { shopGen, signsGen } from './townGenerators';
 
 export type Lang = 'en' | 'es' | 'pl';
 
@@ -34,6 +37,10 @@ export interface Question {
   emojiOptions?: boolean;
   /** tekst pomocniczy nad pytaniem (dialog, historyjka) */
   context?: string;
+  /** znak drogowy jako duży obrazek zamiast `big` */
+  sign?: SignKind;
+  /** odpowiedzi jako obrazki znaków (`options` trzyma ich nazwy) */
+  optionSigns?: SignKind[];
   /** zadanie układania zdania ze słów */
   build?: { words: string[]; target: string[] };
   /** unikalny klucz do ograniczania powtórek */
@@ -42,12 +49,6 @@ export interface Question {
 
 /** level: 0 łatwy, 1 średni, 2 trudny, 3 mistrz */
 export type Generator = (rng: RNG, level: number, index: number) => Question;
-
-function finish(rng: RNG, correct: string, wrong: string[], base: Omit<Question, 'options' | 'answer'>): Question {
-  const uniq = [...new Set(wrong.filter((w) => w !== correct))].slice(0, 3);
-  const opts = shuffle(rng, [correct, ...uniq]);
-  return { ...base, options: opts, answer: opts.indexOf(correct) };
-}
 
 // ====================================================================== MATEMATYKA
 /** błędne odpowiedzi „blisko” poprawnej (typowe pomyłki dzieci) */
@@ -314,4 +315,6 @@ export const GENERATORS: Record<string, Generator> = {
   math: mathGen,
   vocab_en: vocabGen('en'),
   vocab_es: vocabGen('es'),
+  shop: shopGen,
+  signs: signsGen,
 };

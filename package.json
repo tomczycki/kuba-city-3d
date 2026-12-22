@@ -16,7 +16,8 @@
     "test:nav": "rolldown tests/nav.test.ts --platform node --format esm -o .test-nav.mjs && node .test-nav.mjs; r=$?; rm -f .test-nav.mjs; exit $r",
     "test:quality": "rolldown tests/quality.test.ts --platform node --format esm -o .test-quality.mjs && node .test-quality.mjs; r=$?; rm -f .test-quality.mjs; exit $r",
     "test:traffic": "rolldown tests/traffic.test.ts --platform node --format esm -o .test-traffic.mjs && node .test-traffic.mjs; r=$?; rm -f .test-traffic.mjs; exit $r",
-    "test": "npm run test:gen && npm run test:dmg && npm run test:nav && npm run test:quality && npm run test:traffic",
+    "test:act": "rolldown tests/activities.test.ts --platform node --format esm -o .test-act.mjs && node .test-act.mjs; r=$?; rm -f .test-act.mjs; exit $r",
+    "test": "npm run test:gen && npm run test:dmg && npm run test:nav && npm run test:quality && npm run test:traffic && npm run test:act",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {

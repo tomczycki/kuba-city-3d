@@ -51,7 +51,8 @@ export function buildBuilding(c: Ctx, defId: string, x: number, z: number, rot: 
 
   if (def.kind === 'garage') {
     H = buildGarage(c, def, collide, sign);
-    for (const sx of [-11, 0, 11]) slots.push({ x: wx(sx, -1.5), z: wz(sx, -1.5), rot });
+    // trzy stanowiska z pasami + dwa boczne (nowe auta ze sklepu)
+    for (const [sx, sz] of [[-11, -1.5], [0, -1.5], [11, -1.5], [-15.2, 4], [15.2, 4]] as const) slots.push({ x: wx(sx, sz), z: wz(sx, sz), rot });
   } else if (def.kind === 'workshop') {
     H = buildWorkshop(c, def, collide, sign);
     slots.push({ x: wx(0, -3.5), z: wz(0, -3.5), rot });

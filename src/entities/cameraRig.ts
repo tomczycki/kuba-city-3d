@@ -48,7 +48,7 @@ export class CameraRig {
     this.pos.set(x - Math.sin(yaw) * 6, 3, z - Math.cos(yaw) * 6);
   }
 
-  update(dt: number, input: Input, t: { x: number; z: number; yaw: number; speed: number; maxSpeed: number; y?: number }, inCar: boolean): void {
+  update(dt: number, input: Input, t: { x: number; z: number; yaw: number; speed: number; maxSpeed: number; y?: number; big?: boolean }, inCar: boolean): void {
     // mysz: przeciąganie obraca kamerę
     this.offYaw += input.mouseDX * 0.006;
     this.offPitch = Math.max(-0.5, Math.min(0.9, this.offPitch + input.mouseDY * 0.004));
@@ -79,7 +79,8 @@ export class CameraRig {
       const hy = t.yaw + this.offYaw * 0.6;
       const fx = Math.sin(hy),
         fz = Math.cos(hy);
-      this.camera.position.set(t.x + Math.sin(t.yaw) * 2.1, 1.0, t.z + Math.cos(t.yaw) * 2.1);
+      const hood = t.big ? 2.55 : 2.1;
+      this.camera.position.set(t.x + Math.sin(t.yaw) * hood, t.big ? 1.55 : 1.0, t.z + Math.cos(t.yaw) * hood);
       this.camera.setTarget(new Vector3(this.camera.position.x + fx * 12, 0.9 - this.offPitch * 3, this.camera.position.z + fz * 12));
       this.fov += (1.1 - this.fov) * Math.min(1, dt * 3);
       this.camera.fov = this.fov;
@@ -92,11 +93,13 @@ export class CameraRig {
     // cofanie: kamera wyżej i dalej, patrzy za auto, żeby było widać, dokąd jedziemy
     this.rev += ((inCar && t.speed < -1.2 ? 1 : 0) - this.rev) * Math.min(1, dt * 2.5);
     const rev = this.rev;
-    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm * (1 + tall * 0.55) + rev * 1.4;
+    // wysokie auta (terenówka, lodowóz): kamera wyżej i dalej, żeby nadwozie nie zasłaniało drogi
+    const big = inCar && t.big ? 1 : 0;
+    const baseDist = (inCar ? 7.2 + Math.abs(t.speed) * 0.06 : 5.0) * vm * (1 + tall * 0.55) + rev * 1.4 + big * 1.6;
     const dist = baseDist * this.zoom;
     const by = (t.y ?? 0.12) - 0.12; // gdy gracz stoi na ławce/schodach, kamera unosi się razem z nim
-    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) * (1 + tall * 0.45) + this.offPitch * 3.5 + by + rev * 1.9;
-    const lookY = (inCar ? 1.1 : 1.3) + by - rev * 0.4;
+    let height = (inCar ? 2.8 : 2.5) * (0.8 + this.zoom * 0.2) * (0.75 + vm * 0.25) * (1 + tall * 0.45) + this.offPitch * 3.5 + by + rev * 1.9 + big * 1.2;
+    const lookY = (inCar ? 1.1 : 1.3) + by - rev * 0.4 + big * 0.55;
     const aheadT = inCar ? Math.min(6, Math.abs(t.speed) * 0.15) : 0.6;
     this.aheadS += (aheadT - this.aheadS) * Math.min(1, dt * 2.5);
     const ahead = this.aheadS * (1 - rev) - 3.5 * rev;

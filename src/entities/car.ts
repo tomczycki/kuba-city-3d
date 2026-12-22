@@ -87,7 +87,8 @@ export class Car {
     this.mats = mats;
     this.wheelXZ = wheelPositions(def);
     this.gripS = def.grip;
-    this.body = phys.createCarBody(x, z, yaw, def.width / 2, def.length / 2);
+    // wysokich aut (terenówka, lodowóz) nie da się przeskoczyć
+    this.body = phys.createCarBody(x, z, yaw, def.width / 2, def.length / 2, def.tall);
     this.model = buildCarModel(scene, mats, { ...def, body: paintColor(state.mods.paint) }, def.id, state.mods.plate);
     this.model.onRebuild = (body) => this.onBody?.(body);
     this.refreshLook();

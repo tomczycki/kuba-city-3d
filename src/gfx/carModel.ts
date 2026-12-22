@@ -5,7 +5,7 @@ import { Geo, shade, type V3 } from './geo';
 import type { Mats } from './materials';
 
 export interface CarSpec {
-  style: 'hatch' | 'sedan' | 'sport';
+  style: 'hatch' | 'sedan' | 'sport' | 'suv' | 'van';
   length: number;
   width: number;
   body: string;
@@ -44,7 +44,11 @@ const TOP: Record<CarSpec['style'], { body: number; roof: number; roofZ: number;
   hatch: { body: 0.85, roof: 1.52, roofZ: -0.22, roofLen: 1.7, hood0: 1.05, rear: 1.55 },
   sedan: { body: 0.88, roof: 1.51, roofZ: -0.3, roofLen: 1.8, hood0: 1.1, rear: 2.0 },
   sport: { body: 0.78, roof: 1.31, roofZ: -0.6, roofLen: 1.0, hood0: 0.7, rear: 1.93 },
+  suv: { body: 1.02, roof: 1.8, roofZ: -0.72, roofLen: 2.3, hood0: 0.75, rear: 2.05 },
+  van: { body: 1.1, roof: 2.22, roofZ: -0.75, roofLen: 3.3, hood0: 1.75, rear: 2.4 },
 };
+
+const isTall = (s: CarSpec): boolean => s.style === 'suv' || s.style === 'van';
 
 /** zarysowania: cienkie skośne pasy na burtach (poly = dowolny czworokąt) */
 function scratch(g: Geo, x: number, z0: number, y0: number, z1: number, y1: number, col: string): void {
@@ -136,6 +140,10 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}, gl
     }
     g.box(0, 0.89, L * 0.34, 0.7, 0.02, L * 0.28, s.accent);
     g.box(0, 0.89, -L * 0.36, 0.9, 0.02, L * 0.2, s.accent);
+  } else if (s.style === 'suv') {
+    suvGeo(g, glow, s, paint, glass);
+  } else if (s.style === 'van') {
+    vanGeo(g, glow, s, paint, glass);
   } else {
     g.box(0, 0.28, 0, W, 0.5, L, paint);
     glass.frustum(0, 0.78, -0.25, 1.7, 2.1, 1.25, 1.05, 0.46, GLASS, { toz: -0.35 });
@@ -155,15 +163,16 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}, gl
     for (const sx of [-0.2, 0.2]) {
       g.box(sx, t.body + (s.style === 'sport' ? 0.07 : 0.0), (t.hood0 + L / 2 - 0.1) / 2, 0.16, 0.012, L / 2 - 0.1 - t.hood0, stripe.color);
       g.box(sx, t.roof, t.roofZ, 0.16, 0.012, t.roofLen - 0.1, stripe.color);
-      g.box(sx, t.body, (-L / 2 + 0.1 - t.rear + 0.4) / 2 - 0.1, 0.16, 0.012, 0.5, stripe.color);
+      if (!isTall(s)) g.box(sx, t.body, (-L / 2 + 0.1 - t.rear + 0.4) / 2 - 0.1, 0.16, 0.012, 0.5, stripe.color);
     }
   }
 
   // spoiler z tuningu
   const sp = m?.spoiler ?? 0;
   if (sp > 0) {
-    const zr = -(s.style === 'hatch' ? 1.5 : s.style === 'sedan' ? L / 2 - 0.25 : L / 2 - 0.3);
-    const y0 = s.style === 'sport' ? 0.78 : t.body;
+    // wysokie auta: spoiler na tylnej krawędzi dachu, pozostałe: na klapie bagażnika
+    const zr = isTall(s) ? t.roofZ - t.roofLen / 2 + 0.22 : -(s.style === 'hatch' ? 1.5 : s.style === 'sedan' ? L / 2 - 0.25 : L / 2 - 0.3);
+    const y0 = isTall(s) ? t.roof : s.style === 'sport' ? 0.78 : t.body;
     if (sp === 1) {
       g.box(0, y0 + 0.01, zr, W * 0.78, 0.06, 0.3, dark);
       g.box(0, y0 + 0.06, zr - 0.02, W * 0.78, 0.03, 0.24, s.accent);
@@ -198,15 +207,89 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}, gl
   damageGeo(g, glow, s, paint, hp);
 }
 
+/** Terenówka: wysoko zawieszona, kanciasta, z bagażnikiem na dachu, orurowaniem i kołem zapasowym. */
+function suvGeo(g: Geo, glow: Geo, s: CarSpec, paint: string, glass: Geo): void {
+  const L = s.length,
+    W = s.width;
+  const t = TOP.suv;
+  g.box(0, 0.42, 0, W, t.body - 0.42, L, paint);
+  // czarne nakładki nad kołami
+  for (const sx of [-1, 1]) {
+    for (const z of [L * 0.3, -L * 0.3]) g.box(sx * (W / 2 + 0.03), 0.66, z, 0.08, 0.14, 0.95, DARK);
+    g.box(sx * (W / 2 + 0.04), 0.4, 0, 0.16, 0.08, 1.5, DARK); // próg
+  }
+  // kabina z szybami
+  glass.frustum(0, t.body, -0.68, 1.86, 2.55, 1.66, 2.22, t.roof - t.body - 0.08, GLASS, { toz: -0.06 });
+  g.box(0, t.roof - 0.08, t.roofZ, 1.74, 0.1, t.roofLen, s.accent);
+  for (const sx of [-0.9, 0.9]) {
+    g.box(sx, t.body, 0.5, 0.08, t.roof - t.body - 0.08, 0.12, paint);
+    g.box(sx, t.body, -0.65, 0.08, t.roof - t.body - 0.08, 0.14, paint);
+    g.box(sx, t.body, -1.82, 0.08, t.roof - t.body - 0.08, 0.2, paint);
+  }
+  // bagażnik dachowy z kołem i skrzynką
+  for (const sx of [-0.72, 0.72]) g.box(sx, t.roof + 0.02, t.roofZ, 0.07, 0.1, t.roofLen - 0.35, DARK);
+  for (let i = 0; i < 4; i++) g.box(0, t.roof + 0.09, t.roofZ - 0.82 + i * 0.55, 1.51, 0.05, 0.08, DARK);
+  g.box(0.25, t.roof + 0.14, t.roofZ - 0.45, 0.7, 0.22, 0.55, '#f4a261');
+  // orurowanie z przodu i światła dachowe
+  for (const sx of [-0.62, 0.62]) g.box(sx, 0.28, L / 2 + 0.14, 0.09, 0.6, 0.09, '#c9ced8');
+  g.box(0, 0.82, L / 2 + 0.14, 1.34, 0.08, 0.08, '#c9ced8');
+  for (const sx of [-0.45, 0, 0.45]) {
+    g.box(sx, t.roof + 0.08, t.roofZ + t.roofLen / 2 - 0.15, 0.24, 0.16, 0.1, DARK);
+    glow.box(sx, t.roof + 0.11, t.roofZ + t.roofLen / 2 - 0.095, 0.18, 0.1, 0.02, '#fff6b0');
+  }
+  // koło zapasowe na tylnych drzwiach
+  g.pushT(0, 0.92, -L / 2 - 0.1, Math.PI / 2);
+  g.cylX(0, 0, 0, 0.36, 0.22, 10, '#22232b');
+  g.cylX(0, 0, 0, 0.18, 0.24, 8, '#c9ced8');
+  g.popT();
+  g.box(0, t.body + 0.004, L * 0.33, 0.6, 0.014, L * 0.26, s.accent);
+}
+
+/** Lodowóz: szoferka z przodu, wysoka skrzynia z okienkiem i markizą, wielki rożek na dachu. */
+function vanGeo(g: Geo, glow: Geo, s: CarSpec, paint: string, glass: Geo): void {
+  const L = s.length,
+    W = s.width;
+  const t = TOP.van;
+  // szoferka (niski przód) i skrzynia
+  g.box(0, 0.36, L / 2 - 0.75, W - 0.04, t.body - 0.36, 1.5, paint);
+  glass.frustum(0, t.body, 1.3, 1.92, 0.95, 1.8, 0.5, 0.72, GLASS, { toz: -0.2 });
+  g.box(0, t.body + 0.72, 1.08, 1.88, 0.09, 0.66, paint);
+  g.box(0, 0.36, -0.75, W, t.roof - 0.42, 3.3, paint);
+  g.box(0, t.roof - 0.06, -0.75, W + 0.04, 0.09, 3.36, s.accent);
+  g.box(0, 0.62, -0.75, W + 0.012, 0.16, 3.32, s.accent);
+  // okienko sprzedaży po obu stronach z markizą w paski
+  for (const sx of [-1, 1]) {
+    g.box(sx * (W / 2 + 0.008), 1.12, -0.85, 0.02, 0.62, 1.5, '#3d2b56');
+    glow.box(sx * (W / 2 + 0.02), 1.18, -0.85, 0.012, 0.5, 1.36, '#ffe8b0');
+    g.box(sx * (W / 2 + 0.11), 1.07, -0.85, 0.2, 0.06, 1.62, '#c9ced8');
+    for (let i = 0; i < 6; i++) g.box(sx * (W / 2 + 0.2), 1.76, -1.53 + i * 0.27, 0.36, 0.07, 0.27, i % 2 ? '#ffffff' : '#ff4d6d');
+    // gałki lodów namalowane na burcie
+    for (const [z, c] of [[0.45, '#ff70a6'], [0.7, '#70d6ff']] as const) {
+      g.box(sx * (W / 2 + 0.008), 1.3, z, 0.014, 0.2, 0.2, c);
+      g.box(sx * (W / 2 + 0.008), 1.08, z, 0.014, 0.22, 0.1, '#e0a458');
+    }
+  }
+  // tylne drzwi i kogut na dachu
+  g.box(0, 0.5, -L / 2 - 0.005, 1.2, 1.45, 0.02, shade(paint, 0.9));
+  g.box(0.06, 1.2, -L / 2 - 0.02, 0.06, 0.2, 0.03, DARK);
+  // wielki rożek z gałkami
+  g.cyl(0, t.roof + 0.02, -0.4, 0.06, 0.34, 0.62, 10, '#e0a458');
+  g.dome(0, t.roof + 0.62, -0.4, 0.37, '#ff70a6', { sides: 10, rings: 3 });
+  g.dome(0, t.roof + 0.88, -0.4, 0.27, '#fff1c1', { sides: 10, rings: 3 });
+  g.dome(0, t.roof + 1.07, -0.4, 0.17, '#8ce99a', { sides: 8, rings: 3 });
+  g.dome(0, t.roof + 1.19, -0.4, 0.08, '#e63946', { sides: 8, rings: 2 });
+}
+
 /** Koło o osi X, środek w (0,0,0). `style` – wzór felgi (0–4). */
 export function wheelGeo(g: Geo, style = 0): void {
   g.cylX(0, 0, 0, WHEEL_R, 0.26, 10, '#22232b');
   const r = WHEEL_R * 0.55;
-  const disc = ['#d7dae0', '#2c2f3a', '#e0b030', '#262833', '#1a3a55'][style] ?? '#d7dae0';
+  const disc = ['#d7dae0', '#2c2f3a', '#e0b030', '#262833', '#1a3a55', '#f2f4f7', '#111318'][style] ?? '#d7dae0';
   g.cylX(0, 0, 0, r, 0.3, 8, disc);
   if (style === 0) return;
-  const spokeCol = ['', '#f2f4f7', '#5a3b00', '#e63946', '#25f4ee'][style];
-  const n = [0, 5, 6, 8, 8][style];
+  const spokeCol = ['', '#f2f4f7', '#5a3b00', '#e63946', '#25f4ee', '', '#c9ced8'][style] ?? '#f2f4f7';
+  const n = [0, 5, 6, 8, 8, 6, 10][style] ?? 0;
+  const rainbow = ['#e63946', '#ff9f1c', '#ffd23f', '#06d6a0', '#4361ee', '#9b5de5'];
   const xs = [-0.155, 0.155];
   for (const x of xs) {
     for (let i = 0; i < n; i++) {
@@ -224,7 +307,7 @@ export function wheelGeo(g: Geo, style = 0): void {
         [x, dy * r1 - py * w, dz * r1 - pz * w],
         [x, dy * r0 - py * w, dz * r0 - pz * w],
       ];
-      const c = Number.parseInt(spokeCol.slice(1), 16);
+      const c = Number.parseInt((style === 5 ? rainbow[i % rainbow.length] : spokeCol).slice(1), 16);
       g.poly(pts, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], [0, 0, 0]);
     }
   }
@@ -370,8 +453,8 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
   });
 
   // drzwi (tylko animacja wsiadania): płat w kolorze lakieru + ciemne wnętrze za nim
-  const DOOR_LEN = Math.min(1.25, s.length * 0.3);
-  const HINGE_Z = s.style === 'sport' ? 0.35 : 0.6;
+  const DOOR_LEN = s.style === 'van' ? 0.95 : Math.min(1.25, s.length * 0.3);
+  const HINGE_Z = s.style === 'sport' ? 0.35 : s.style === 'van' ? 1.9 : s.style === 'suv' ? 0.66 : 0.6;
   const doors = [-1, 1].map((side) => {
     const pivot = new TransformNode(`${name}_door${side}`, scene);
     pivot.parent = tilt;

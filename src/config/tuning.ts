@@ -30,6 +30,10 @@ export const PAINTS: PaintDef[] = [
   { id: 'xmint', name: 'Miętowy mat', color: '#8fe3c0', finish: 'matte' },
   { id: 'xgrey', name: 'Grafitowy mat', color: '#5a6070', finish: 'matte' },
   { id: 'xsand', name: 'Piaskowy mat', color: '#d9c08a', finish: 'matte' },
+  { id: 'coral', name: 'Koralowy', color: '#ff6f61', finish: 'gloss' },
+  { id: 'sky', name: 'Błękit nieba', color: '#6ec6ff', finish: 'gloss' },
+  { id: 'mindigo', name: 'Indygo metalik', color: '#4b3f9e', finish: 'metal' },
+  { id: 'mcopper', name: 'Miedziany metalik', color: '#c8743a', finish: 'metal' },
 ];
 
 /** wartość lakieru: id z katalogu lub (domyślnie) bezpośrednio kolor #hex */
@@ -47,6 +51,8 @@ export const RIMS: RimDef[] = [
   { name: 'Złote 6-ramienne', price: 250 },
   { name: 'Czerwone wyścigowe', price: 250 },
   { name: 'Gwiazdy turkusowe', price: 250 },
+  { name: 'Tęczowe', price: 300 },
+  { name: 'Czarne sportowe', price: 300 },
 ];
 
 export interface SpoilerDef {

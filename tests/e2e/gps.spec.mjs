@@ -24,7 +24,12 @@ const AUTOPILOT = () => {
       return;
     }
     let aim = r.at(g.nav.s + 7);
-    if (d.forceStraight) aim = d.forceStraight;
+    if (d.forceStraight) {
+      // dalej prosto tym samym pasem
+      const f = d.forceStraight;
+      const along = (car.x - f.x) * Math.sin(f.yaw) + (car.z - f.z) * Math.cos(f.yaw) + 7;
+      aim = { x: f.x + Math.sin(f.yaw) * along, z: f.z + Math.cos(f.yaw) * along };
+    }
     const want = Math.atan2(aim.x - car.x, aim.z - car.z);
     let diff = want - car.yaw;
     while (diff > Math.PI) diff -= 2 * Math.PI;
@@ -69,9 +74,9 @@ export async function run() {
     const g = window.__game.game;
     const turn = g.nav.route.turns.find((tt) => tt.s > g.nav.s + 12);
     if (!turn) return null;
-    const x = turn.x + Math.sin(turn.inYaw) * 40, z = turn.z + Math.cos(turn.inYaw) * 40;
-    window.__drive.forceStraight = { x, z };
-    return { dir: turn.dir, at: turn.s, x, z, re: g.nav.rerouteCount };
+    const lane = g.nav.route.at(turn.s - 15); // punkt na pasie tuż przed skrętem
+    window.__drive.forceStraight = { x: lane.x, z: lane.z, yaw: turn.inYaw };
+    return { dir: turn.dir, at: turn.s, re: g.nav.rerouteCount };
   });
   t.ok(!!missed, 'wybrany skręt do pominięcia', missed);
   const rerouted = await until(page, (n) => window.__game.game.nav.rerouteCount > n, missed?.re ?? 0, { timeout: 240000, step: 500 });

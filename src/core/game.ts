@@ -7,7 +7,14 @@ import { CARS, getCar } from '../config/cars';
 import { defaultMods } from '../config/tuning';
 import type { ImpactResult } from '../entities/carDamage';
 import { MISSIONS, type MissionDef } from '../config/missions';
-import { getLevel } from '../config/difficulty';
+import { getLevel, type Subject } from '../config/difficulty';
+import { ActivityManager } from '../activities/manager';
+import type { ActivityHost, Result, Target } from '../activities/base';
+import { ACTIVITIES, type ActivityDef, type ActivityId } from '../config/activities';
+import { itemKey, type LookItem } from '../config/shop';
+import { TaskPanel } from '../ui/taskPanel';
+import { ShopUI } from '../ui/shop';
+import { DAILY_BONUS, checkDay, trackDaily, type DailyKind } from './daily';
 import { RACES } from '../config/races';
 import { Navigation, type NavInfo, type NavPos, type NavTarget } from '../nav/navigation';
 import { NavGrid } from '../nav/navGrid';
@@ -72,6 +79,12 @@ export class Game {
   cars: Car[] = [];
   destruct!: Destructibles;
   traffic!: Traffic;
+  private tasks!: ActivityManager;
+  private shop!: ShopUI;
+  private meterAcc = 0;
+  /** kierunek postaci ustawiony dla przymierzalni */
+  private lookYaw = 0;
+  private lookDist = 3.4;
   /** ruch wyłączony na czas wyścigu */
   private trafficOn = true;
   /** pierwsze zaludnienie miasta (wtedy auta mogą pojawić się też blisko) */
@@ -132,7 +145,7 @@ export class Game {
   private skidT = 0;
 
   get uiOpen(): boolean {
-    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.lookUi?.open || !!this.ws?.active || !!this.race?.locked || !!this.player?.animating;
+    return !!document.getElementById('levelUp') && !document.getElementById('levelUp')!.classList.contains('hidden') || this.dialog.open || this.mapOpen || this.paused || this.settings.open || !!this.lookUi?.open || !!this.shop?.open || !!this.ws?.active || !!this.race?.locked || !!this.player?.animating;
   }
 
   // ------------------------------------------------------------------ INIT
@@ -184,7 +197,9 @@ export class Game {
     this.setupCars();
     this.setupPlayer();
     this.rig = new CameraRig(this.scene, this.phys);
-    this.npcs = new MissionNpcs(this.scene, this.mats, this.city);
+    // jeden krok, żeby zapytania „czy tu jest wolno” widziały już budynki i ławki
+    this.phys.step();
+    this.npcs = new MissionNpcs(this.scene, this.mats, this.city, this.phys);
     this.traffic = new Traffic(this.scene, this.mats, this.phys);
     this.traffic.onHonk = (x, z) => {
       const d = Math.hypot(x - this.focusPos().x, z - this.focusPos().z);
@@ -246,6 +261,29 @@ export class Game {
       },
     );
     this.applyGpsSettings();
+    this.tasks = new ActivityManager(this.activityHost(), new TaskPanel(), {
+      navigate: (t) => this.navigateTask(t),
+      finished: (id, r) => this.onTaskDone(id, r),
+      changed: () => (this.objTimer = 0),
+    });
+    this.shop = new ShopUI({
+      daily: () => (this.save.data.daily = checkDay(this.save.data.daily)),
+      money: () => this.save.data.money,
+      owned: (id) => this.save.data.unlockedCars.includes(id),
+      buyCar: (id) => {
+        const car = this.cars.find((c) => c.def.id === id);
+        return car ? this.buyCar(car) : false;
+      },
+      guideToCar: (id) => {
+        const car = this.cars.find((c) => c.def.id === id);
+        if (car && car !== this.inCar) this.startNav({ x: car.x, z: car.z, label: car.def.name, icon: '🚗', kind: 'car', id: 'car:' + id, say: car.def.name });
+      },
+      openLook: () => this.openLook(),
+      guideToWorkshop: () => {
+        const s = this.ws.site;
+        if (s.ok) this.startNav({ x: s.door.x, z: s.door.z, label: 'Warsztat', icon: '🔧', kind: 'workshop', id: 'workshop:main', say: 'warsztat' });
+      },
+    });
     this.buildMarkers();
     this.bindUi();
 
@@ -259,13 +297,15 @@ export class Game {
     });
     this.events.on('toast', ({ text, kind }) => this.hud.toast(text, kind));
     this.progress.onChange = () => this.refreshLevel();
-    this.progress.onLevelUp = (lv) => {
-      this.pendingLevels.push(lv);
-      this.flushLevelUp();
-    };
+    // okno awansu pokazuje pętla gry (w tej samej klatce otworzy się wcześniej np. okno wyniku zadania)
+    this.progress.onLevelUp = (lv) => this.pendingLevels.push(lv);
     this.progress.onAchievement = (a) => this.hud.toast(`🏆 Osiągnięcie: ${a.icon} ${a.name}!`, 'good');
     this.refreshLevel();
+    this.dialog.onAnswer = (correct) => {
+      if (correct) this.daily('answers');
+    };
     this.events.on('missionDone', ({ id, stars }) => {
+      this.daily('missions');
       this.progress.missionDone(id, stars);
       this.hud.toast(`Misja ukończona: ${MISSIONS.find((m) => m.id === id)?.title}!`, 'good');
     });
@@ -446,7 +486,7 @@ export class Game {
       z = s?.z ?? gp.z + fz * 2.5;
     const yaw = s?.yaw ?? gp.rot + Math.PI;
     this.player = new Player(this.scene, this.mats, this.phys, x, z, yaw, this.save.data.look);
-    this.player.carSurfaces = () => [...this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length })), ...(this.traffic?.carTops() ?? [])];
+    this.player.carSurfaces = () => [...this.cars.filter((c) => !c.def.tall).map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length })), ...(this.traffic?.carTops() ?? [])];
     this.player.postStep();
     this.casterAt = { x, z };
     const inCarId = this.save.data.inCar;
@@ -531,14 +571,21 @@ export class Game {
     // nawigacja z poprzedniej gry rusza dalej
     const t = this.save.data.activeNav;
     if (t && !this.nav.active) this.startNav(t);
+    this.save.data.daily = checkDay(this.save.data.daily);
+    // przerwane zadanie w mieście wraca tam, gdzie było
+    const task = this.save.data.task;
+    if (task && !this.tasks.active) this.tasks.restore(task.id, task.data);
   }
 
   private syncButtons(): void {
     this.audio.sound = this.save.data.settings.sound;
     this.audio.music = this.save.data.settings.music;
     this.audio.apply();
-    $('bSound').classList.toggle('off', !this.audio.sound);
-    $('bMusic').classList.toggle('off', !this.audio.music || !this.audio.sound);
+    const off = { Sound: !this.audio.sound, Music: !this.audio.music || !this.audio.sound };
+    for (const [k, v] of Object.entries(off)) {
+      $('b' + k).classList.toggle('off', v);
+      $('p' + k).classList.toggle('off', v);
+    }
   }
 
   private bindUi(): void {
@@ -571,7 +618,7 @@ export class Game {
       this.syncButtons();
       this.save.markDirty();
     };
-    for (const id of ['bMap', 'bSound', 'bMusic', 'bHelp']) $(id).addEventListener('click', () => ($('game') as HTMLCanvasElement).focus());
+    for (const id of ['bMap', 'bShop', 'bSound', 'bMusic', 'bHelp']) $(id).addEventListener('click', () => ($('game') as HTMLCanvasElement).focus());
     this.dialog.onClose = () => {
       ($('game') as HTMLCanvasElement).focus();
       this.ws.onDialogClosed(this.t);
@@ -580,21 +627,41 @@ export class Game {
       this.setPaused(false);
       this.ws.startTow();
     };
-    this.lookUi = new LookUI(() => this.save.data.look);
-    this.lookUi.onChange = (look) => {
-      this.save.data.look = look;
-      this.player.setLook(look);
-      this.save.markDirty();
-    };
+    this.lookUi = new LookUI({
+      look: () => this.save.data.look,
+      owned: () => this.save.data.owned,
+      money: () => this.save.data.money,
+      buy: (item) => this.buyItem(item),
+      apply: (look) => {
+        this.save.data.look = look;
+        this.player.setLook(look);
+        this.save.markDirty();
+      },
+      // plecak czy pelerynę widać dopiero od tyłu
+      preview: (look, back) => {
+        this.player.setLook(look);
+        if (this.inCar) return;
+        this.player.face(this.lookYaw + (back ? Math.PI : 0));
+        if (this.freeCam) this.aimLook(); // okno mogło urosnąć o pasek z zakupem
+      },
+    });
     this.lookUi.onClose = () => {
       this.freeCam = null;
       this.rig.snap(this.inCar?.x ?? this.player.x, this.inCar?.z ?? this.player.z, this.inCar?.yaw ?? this.player.yaw);
       if (this.paused) $('pause').classList.remove('hidden');
     };
-    $('pLook').onclick = () => {
-      $('pause').classList.add('hidden');
-      this.lookUi.toggle(true, !!this.inCar);
-      this.frameCharacter();
+    $('pLook').onclick = () => this.openLook();
+    $('bShop').onclick = () => this.toggleShop();
+    $('pShop').onclick = () => this.toggleShop(true);
+    this.shop.onClose = () => {
+      if (this.paused) $('pause').classList.remove('hidden');
+      this.input.clear();
+      ($('game') as HTMLCanvasElement).focus();
+    };
+    for (const id of ['pSound', 'pMusic']) $(id).onclick = () => $(id === 'pSound' ? 'bSound' : 'bMusic').click();
+    $('taskText').onclick = () => {
+      if (!this.uiOpen) this.navigateTaskAgain();
+      ($('game') as HTMLCanvasElement).focus();
     };
     $('pCity').onclick = () => {
       this.setPaused(false);
@@ -639,10 +706,28 @@ export class Game {
   }
 
   private missionTarget(def: MissionDef): NavTarget | null {
-    const n = this.npcs.list.find((q) => q.def.id === def.id);
+    const n = this.npcs.list.find((q) => q.key === 'mission:' + def.id);
     if (!n) return null;
     const label = def.place ?? def.title;
-    return { x: n.x, z: n.z, label, icon: def.icon, kind: 'mission', id: 'mission:' + def.id, say: label.toLocaleLowerCase('pl') };
+    return { x: n.x, z: n.z, label, icon: def.icon, kind: 'mission', id: n.key, say: label.toLocaleLowerCase('pl') };
+  }
+
+  /** cel do osoby zlecającej zadanie w mieście */
+  private activityTarget(def: ActivityDef): NavTarget | null {
+    const n = this.npcs.list.find((q) => q.key === 'activity:' + def.id);
+    return n ? { x: n.x, z: n.z, label: def.place, icon: def.icon, kind: 'activity', id: n.key, say: def.place.toLocaleLowerCase('pl') } : null;
+  }
+
+  /** GPS do bieżącego punktu zadania (null = zadanie nie potrzebuje już prowadzenia) */
+  private navigateTask(t: Target | null): void {
+    if (t) this.startNav({ x: t.x, z: t.z, label: t.label, icon: t.icon, kind: 'activity', id: 'task:' + this.tasks.id, say: t.label.toLocaleLowerCase('pl') });
+    else if (this.nav.target?.id?.startsWith('task:')) this.nav.cancel();
+  }
+
+  private navigateTaskAgain(): boolean {
+    const t = this.tasks.current?.gps() ?? this.tasks.target();
+    if (t) this.navigateTask(t);
+    return !!t;
   }
 
   private applyGpsSettings(): void {
@@ -679,6 +764,9 @@ export class Game {
       if (m.kind === 'mission') {
         const def = MISSIONS.find((q) => 'mission:' + q.id === m.id)!;
         t = this.missionTarget(def);
+      } else if (m.kind === 'activity') {
+        const def = ACTIVITIES.find((q) => 'activity:' + q.id === m.id);
+        t = def ? this.activityTarget(def) : { x: m.x, z: m.z, label: m.label ?? 'Zadanie', icon: m.icon, kind: 'activity', id: 'task:' + this.tasks.id };
       } else {
         const kind = m.kind === 'garage' || m.kind === 'workshop' || m.kind === 'race' ? m.kind : 'car';
         t = { x: m.x, z: m.z, label: m.label ?? 'Cel', icon: m.icon, kind, id: m.id };
@@ -732,7 +820,8 @@ export class Game {
     this.map.selected = null;
     this.map.customPin = null;
     this.mapSel = null;
-    this.events.emit('toast', { text: `Jesteś na miejscu: ${t.label}${!this.inCar && t.kind === 'mission' ? ' – porozmawiaj z nauczycielem!' : ''}`, kind: 'good' });
+    const talk = this.inCar ? '' : t.kind === 'mission' ? ' – porozmawiaj z nauczycielem!' : t.id?.startsWith('activity:') ? ' – porozmawiaj, żeby zacząć zadanie!' : '';
+    this.events.emit('toast', { text: `Jesteś na miejscu: ${t.label}${talk}`, kind: 'good' });
   }
 
   private updateGps(dt: number): void {
@@ -755,7 +844,7 @@ export class Game {
   }
 
   private toggleMap(force?: boolean): void {
-    if (this.dialog.open || this.paused) return;
+    if (this.dialog.open || this.paused || this.shop.open) return;
     this.mapOpen = force ?? !this.mapOpen;
     $('mapOverlay').classList.toggle('hidden', !this.mapOpen);
     this.input.clear();
@@ -775,10 +864,16 @@ export class Game {
       const active = this.nav.active && this.nav.target?.id === 'mission:' + m.id;
       return `<button type="button" class="m-item ${active ? 'sel' : ''}" data-m="${m.id}"><span class="ic">${m.icon}</span><span class="m-txt">${m.place ?? m.title}<small>${m.title} · ${m.npc.name} · ${lv.icon} ${lv.name} · ukończono ${p.done}×</small></span><span class="st">${stars}</span></button>`;
     }).join('');
+    list.innerHTML += `<h3 class="m-head">Zadania w mieście</h3>` + ACTIVITIES.map((a) => {
+      const sel = this.nav.active && this.nav.target?.id === 'activity:' + a.id;
+      const now = this.tasks.id === a.id;
+      return `<button type="button" class="m-item ${sel ? 'sel' : ''}" data-a="${a.id}"><span class="ic">${a.icon}</span><span class="m-txt">${a.title}<small>${a.desc}${a.car ? ' · potrzebne auto' : ''}</small></span><span class="st">${now ? '▶' : ''}</span></button>`;
+    }).join('');
     list.querySelectorAll<HTMLElement>('.m-item').forEach((el) => {
       el.onclick = () => {
-        const def = MISSIONS.find((q) => q.id === el.dataset.m)!;
-        const t = this.missionTarget(def);
+        const def = MISSIONS.find((q) => q.id === el.dataset.m);
+        const act = ACTIVITIES.find((q) => q.id === el.dataset.a);
+        const t = def ? this.missionTarget(def) : act ? this.activityTarget(act) : null;
         if (t) this.navigateFromMap(t);
       };
     });
@@ -863,7 +958,8 @@ export class Game {
     if (npc && npcD < bd) {
       this.audio.click();
       this.input.clear();
-      this.dialog.openIntro(npc.def);
+      if (npc.kind === 'mission') this.dialog.openIntro(npc.def as MissionDef);
+      else this.openActivityIntro(npc.def as ActivityDef);
       return;
     }
     if (bestCar) {
@@ -876,19 +972,8 @@ export class Game {
     const price = car.def.price;
     const now = this.t;
     if (this.buyPending && this.buyPending.id === car.def.id && this.buyPending.until > now) {
-      if (this.save.data.money >= price) {
-        this.save.data.money -= price;
-        this.save.data.unlockedCars.push(car.def.id);
-        car.setLocked(false);
-        this.buyPending = null;
-        this.save.save();
-        this.events.emit('money', { total: this.save.data.money, delta: 0 });
-        this.audio.buy();
-        this.progress.addXp(50);
-        this.progress.unlock('first_car');
-        this.events.emit('toast', { text: `Kupiono: ${car.def.name}! 🎉`, kind: 'good' });
-        this.enterCar(car, true);
-      }
+      this.buyPending = null;
+      if (this.buyCar(car)) this.enterCar(car, true);
       return;
     }
     if (this.save.data.money < price) {
@@ -899,13 +984,150 @@ export class Game {
     this.events.emit('toast', { text: `Kupić ${car.def.name} za ${price} 🪙? ${this.touch.active ? 'Dotknij jeszcze raz.' : 'Naciśnij E jeszcze raz.'}`, kind: 'info' });
   }
 
+  /** płaci za auto i odblokowuje je (w sklepie albo przy aucie) */
+  private buyCar(car: Car): boolean {
+    const price = car.def.price;
+    if (!car.locked || this.save.data.money < price) return false;
+    this.save.data.money -= price;
+    this.save.data.unlockedCars.push(car.def.id);
+    car.setLocked(false);
+    this.save.save();
+    this.events.emit('money', { total: this.save.data.money, delta: 0 });
+    this.audio.buy();
+    this.progress.addXp(50);
+    this.progress.unlock('first_car');
+    this.events.emit('toast', { text: `Kupiono: ${car.def.name}! 🎉`, kind: 'good' });
+    return true;
+  }
+
+  /** zakup dodatku do stroju */
+  private buyItem(item: LookItem): boolean {
+    const d = this.save.data;
+    if (d.money < item.price) return false;
+    d.money -= item.price;
+    d.owned.push(itemKey(item));
+    this.save.save();
+    this.events.emit('money', { total: d.money, delta: 0 });
+    this.audio.buy();
+    this.progress.unlock('shopper');
+    this.events.emit('toast', { text: `Kupiono: ${item.name}! 🎉`, kind: 'good' });
+    return true;
+  }
+
+  private openLook(): void {
+    $('pause').classList.add('hidden');
+    this.lookUi.toggle(true, !!this.inCar);
+    this.frameCharacter();
+  }
+
+  private toggleShop(fromPause = false): void {
+    if (this.shop.open) return this.shop.toggle(false);
+    if (this.state !== 'play' || this.dialog.open || this.mapOpen || this.settings.open || this.ws.active || this.lookUi.open || this.race.active) return;
+    if (this.paused && !fromPause) return;
+    $('pause').classList.add('hidden');
+    this.input.clear();
+    this.shop.toggle(true);
+  }
+
+  // ------------------------------------------------------------------ ZADANIA W MIEŚCIE
+  private activityHost(): ActivityHost {
+    const g = this;
+    return {
+      scene: this.scene,
+      mats: this.mats,
+      phys: this.phys,
+      city: this.city,
+      fx: this.fx,
+      audio: this.audio,
+      hud: this.hud,
+      dialog: this.dialog,
+      speech: this.speech,
+      player: () => g.player,
+      car: () => g.inCar,
+      pos: () => g.playerPos(),
+      level: (s: Subject) => getLevel(g.save.data.levels[s]).index,
+      money: (coins) => {
+        g.save.data.money += coins;
+        g.events.emit('money', { total: g.save.data.money, delta: coins });
+      },
+      xp: (n) => g.progress.addXp(n),
+      track: (kind, n) => g.daily(kind, n),
+      unlock: (id) => g.progress.unlock(id),
+      npcPos: (id) => g.npcs.list.find((n) => n.key === 'activity:' + id) ?? null,
+    };
+  }
+
+  private openActivityIntro(def: ActivityDef): void {
+    const running = this.tasks.current ? ACTIVITIES.find((a) => a.id === this.tasks.id) : undefined;
+    const same = running?.id === def.id;
+    const text = same ? 'To zadanie już trwa. Powodzenia!' : running ? `Masz już zadanie „${running.title}”. Przerwać je i zacząć to?<br><br>${def.intro}` : def.intro;
+    this.dialog.card({
+      emoji: def.npc.emoji,
+      name: def.npc.name,
+      sub: `${def.icon} ${def.title}${def.car ? ' · potrzebne auto' : ''}`,
+      text,
+      buttons: [
+        {
+          label: same ? '👍 Gram dalej' : '▶ Zaczynamy!',
+          cls: 'green',
+          run: () => {
+            this.dialog.close();
+            if (!same) this.tasks.start(def.id);
+          },
+        },
+        { label: same ? '✖ Przerwij zadanie' : 'Nie teraz', cls: same ? 'red' : 'blue', run: () => {
+          this.dialog.close();
+          if (same) this.tasks.cancel();
+        } },
+      ],
+    });
+  }
+
+  private onTaskDone(id: ActivityId, r: Result): void {
+    const def = ACTIVITIES.find((a) => a.id === id)!;
+    if (r.coins) {
+      this.save.data.money += r.coins;
+      this.events.emit('money', { total: this.save.data.money, delta: r.coins });
+    }
+    if (r.xp) this.progress.addXp(r.xp);
+    if (r.stars > 0) {
+      this.daily(id);
+      this.audio.fanfare();
+    }
+    this.save.save();
+    this.input.clear();
+    this.dialog.card({
+      emoji: def.icon,
+      name: r.stars ? 'Brawo!' : 'Prawie się udało!',
+      sub: r.stars ? '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : def.title,
+      text: r.text,
+      extra: `<div class="reward">${r.coins ? `+${r.coins} 🪙 · ` : ''}+${r.xp} XP</div>`,
+      buttons: [{ label: '👍 Super', cls: 'green', run: () => this.dialog.close() }],
+    });
+  }
+
+  /** postęp wyzwań dnia (nagrody przyznają się same) */
+  private daily(kind: DailyKind, n = 1): void {
+    const d = (this.save.data.daily = checkDay(this.save.data.daily));
+    for (const r of trackDaily(d, kind, n)) {
+      this.save.data.money += r.def.coins + (r.all ? DAILY_BONUS : 0);
+      this.events.emit('money', { total: this.save.data.money, delta: r.def.coins });
+      this.events.emit('toast', { text: `🎯 Wyzwanie dnia: ${r.def.text} – +${r.def.coins} 🪙`, kind: 'good' });
+      if (r.all) {
+        this.events.emit('toast', { text: `🏅 Wszystkie wyzwania dnia! +${DAILY_BONUS} 🪙`, kind: 'good' });
+        this.progress.unlock('daily');
+      }
+    }
+    this.save.markDirty();
+    if (this.shop?.open) this.shop.render();
+  }
+
   /** kamera przed postacią (okno „Wygląd”): postać po lewej albo nad oknem */
   private frameCharacter(): void {
     if (this.inCar) return;
     this.player.halt();
     const p = this.player.model.root.position;
-    const portrait = this.engine.getRenderHeight() > this.engine.getRenderWidth();
-    const want = portrait ? 4.2 : 3.4;
+    const want = window.innerHeight > window.innerWidth ? 5 : 3.4;
     // postać obraca się w stronę, w której kamera ma najwięcej miejsca
     let yaw = this.player.yaw,
       dist = 0;
@@ -918,16 +1140,34 @@ export class Game {
       }
       if (dist >= want - 0.05) break;
     }
-    dist = Math.max(1.4, Math.min(want, dist));
+    this.lookDist = Math.max(1.4, Math.min(want, dist));
+    this.lookYaw = yaw;
     this.player.face(yaw);
-    const fx = Math.sin(yaw),
-      fz = Math.cos(yaw);
-    // przesunięcie punktu patrzenia: w prawo (postać po lewej) albo w dół (postać wyżej)
-    const side = portrait ? 0 : dist * 0.33;
-    const down = portrait ? dist * 0.28 : 0;
-    const cam = new Vector3(p.x + fx * dist, p.y + 1.45, p.z + fz * dist);
-    const tgt = new Vector3(p.x - fz * side, p.y + 0.8 - down, p.z + fx * side);
-    this.freeCam = { p: cam, t: tgt };
+    this.aimLook();
+  }
+
+  /** ustawia kamerę okna „Wygląd” tak, żeby postać była w środku części ekranu, której okno nie zasłania */
+  private aimLook(): void {
+    const card = document.querySelector('#look .look-card');
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    const W = window.innerWidth,
+      H = window.innerHeight;
+    // pion: miejsce nad oknem (pod licznikiem monet), poziom: miejsce po lewej stronie okna
+    const portrait = H > W;
+    const cx = portrait ? W / 2 : box.left / 2;
+    const cy = portrait ? (50 + box.top) / 2 : H / 2;
+    const dist = this.lookDist;
+    const k = (2 * dist * Math.tan(this.rig.camera.fov / 2)) / H; // metry na piksel w odległości postaci
+    const side = (W / 2 - cx) * k;
+    const down = (H / 2 - cy) * k;
+    const p = this.player.model.root.position;
+    const fx = Math.sin(this.lookYaw),
+      fz = Math.cos(this.lookYaw);
+    this.freeCam = {
+      p: new Vector3(p.x + fx * dist, p.y + 1.45, p.z + fz * dist),
+      t: new Vector3(p.x - fz * side, p.y + 0.9 - down, p.z + fx * side),
+    };
   }
 
   /** ile metrów przed punktem jest pusto (ściany, auta, słupy) – dla kamery w oknie „Wygląd” */
@@ -946,6 +1186,7 @@ export class Game {
       this.hud.toast('GPS wyłączony', 'info');
       return;
     }
+    if (this.navigateTaskAgain()) return;
     const next = this.missions.nextMission();
     const t = next ? this.missionTarget(next) : null;
     if (t) this.startNav(t);
@@ -1049,6 +1290,7 @@ export class Game {
     if (inp.wasPressed('escape')) {
       if (this.settings.open) this.settings.toggle(false);
       else if (this.lookUi.open) this.lookUi.toggle(false);
+      else if (this.shop.open) this.shop.toggle(false);
       else if (this.mapOpen) this.toggleMap(false);
       else if (this.ws.ui.open && !this.dialog.open && this.t - this.ws.lastDialogClose > 0.15) {
         if (!this.ws.ui.busy) this.ws.close();
@@ -1057,6 +1299,7 @@ export class Game {
     }
     if (!this.paused && !this.dialog.open && !this.settings.open && !this.ws.active) {
       if (inp.wasPressed('m')) this.toggleMap();
+      if (inp.wasPressed('k')) this.toggleShop();
     }
     const ui = this.uiOpen;
     if (!ui) {
@@ -1100,9 +1343,13 @@ export class Game {
     if (!ui) this.destruct.update(dt);
     this.ws.update(dt, this.t);
     this.race.update(dt, this.t);
+    // zadanie w mieście czeka, gdy otwarte jest okno albo trwa wyścig czy naprawa
+    if (!ui && !this.race.active) this.tasks.update(dt, this.t);
+    this.tasks.setVisible(!ui && !this.race.active);
     if (!this.race.active !== this.trafficOn) {
       this.trafficOn = !this.race.active;
       this.applyTraffic();
+      if (this.trafficOn) this.tasks.refreshGps();
     }
 
     // --- cel kamery
@@ -1115,7 +1362,7 @@ export class Game {
     if (this.freeCam) {
       this.rig.camera.position.copyFrom(this.freeCam.p);
       this.rig.camera.setTarget(this.freeCam.t);
-    } else if (!ui || this.state === 'play') this.rig.update(dt, inp, { x: tx, z: tz, yaw: tyaw, speed: spd, maxSpeed: car ? car.def.maxSpeed : 8, y: car ? 0.12 : this.player.visY }, !!car);
+    } else if (!ui || this.state === 'play') this.rig.update(dt, inp, { x: tx, z: tz, yaw: tyaw, speed: spd, maxSpeed: car ? car.def.maxSpeed : 8, y: car ? 0.12 : this.player.visY, big: car?.def.tall }, !!car);
     this.sky.follow(tx, tz, this.t);
     this.refreshCasters(tx, tz);
     this.updatePhase();
@@ -1160,6 +1407,11 @@ export class Game {
       }
       this.save.data.stats.meters += Math.abs(car.speed) * dt;
       this.progress.drive(Math.abs(car.speed) * dt);
+      this.meterAcc += Math.abs(car.speed) * dt;
+      if (this.meterAcc >= 25) {
+        this.daily('meters', Math.floor(this.meterAcc));
+        this.meterAcc %= 1;
+      }
     } else {
       this.audio.setEngine(false, 0, 0);
       this.audio.setSkid(0);
@@ -1175,7 +1427,7 @@ export class Game {
       this.events.emit('money', { total: this.save.data.money, delta: c.v });
       this.audio.coin(c.v >= 5);
       this.fx.pop(c.x, 1.2, c.z, c.v >= 5);
-      this.save.markDirty();
+      this.daily('coins', c.v);
       this.hud.setCoinsLeft(this.coins.remaining);
     }
 
@@ -1188,8 +1440,9 @@ export class Game {
       if (bi >= 0 && bj >= 0 && this.progress.visit(bi, bj)) this.hud.toast('🧭 Nowa dzielnica odkryta! +5 XP', 'info');
     }
     this.updateHud(dt, car, tx, tz, spd);
-    const gpsId = this.nav.target?.id?.startsWith('mission:') ? this.nav.target.id.slice(8) : null;
-    this.npcs.update(this.t, this.missions.nextMission()?.id ?? null, new Set(MISSIONS.filter((m) => this.missions.isDone(m.id)).map((m) => m.id)), gpsId, [...this.playerVehicles(), ...this.traffic.vehicles()], ui ? 0 : dt);
+    const next = this.missions.nextMission();
+    const done = new Set(MISSIONS.filter((m) => this.missions.isDone(m.id)).map((m) => m.id));
+    this.npcs.update(this.t, next ? 'mission:' + next.id : null, done, this.nav.target?.id ?? null, [...this.playerVehicles(), ...this.traffic.vehicles()], ui ? 0 : dt, this.rig.camera.position);
 
     // --- zapis
     this.saveTimer += dt;
@@ -1224,6 +1477,7 @@ export class Game {
 
   private onCarHit(car: Car, h: ImpactResult): void {
     const power = Math.min(1, h.dv / 14);
+    if (car === this.inCar) this.tasks.onCarHit(power);
     // punkt uderzenia: przed/za/obok auta
     const off = { front: [0, car.def.length / 2], rear: [0, -car.def.length / 2], left: [-car.def.width / 2, 0], right: [car.def.width / 2, 0] }[h.zone];
     const p = car.local(off[0], off[1]);
@@ -1248,7 +1502,7 @@ export class Game {
 
   /** czy na ekranie jest okno, które nie powinno być zasłonięte oknem awansu */
   private blockingOverlay(): boolean {
-    return !$('raceRes').classList.contains('hidden') || this.dialog.open || this.ws.ui.open || !!this.ws.active || this.paused || this.settings.open || this.mapOpen || this.race.active;
+    return !$('raceRes').classList.contains('hidden') || this.dialog.open || this.ws.ui.open || !!this.ws.active || this.paused || this.settings.open || this.mapOpen || this.race.active || this.shop.open || this.lookUi.open;
   }
 
   /** awans czeka w kolejce, dopóki nie zamkniesz okna wyniku wyścigu / quizu / warsztatu */
@@ -1284,6 +1538,7 @@ export class Game {
     d.inCar = car ? car.def.id : null;
     for (const c of this.cars) d.carPos[c.def.id] = { x: c.x, z: c.z, yaw: c.yaw };
     d.activeNav = this.nav.target ? { ...this.nav.target } : null;
+    d.task = this.tasks.serialize();
     d.timeOfDay = Math.round(this.dayTime);
     this.save.markDirty();
     return force ? this.save.save() : true;
@@ -1322,7 +1577,7 @@ export class Game {
         const npc = this.npcs.nearest(x, z, 4.6);
         const nd = npc ? Math.hypot(npc.x - x, npc.z - z) : 99;
         if (!bc && this.ws.canEnter(x, z, false)) prompt = '<kbd>E</kbd> 🔧 Porozmawiaj z mechanikiem Maxem';
-        else if (npc && nd < bd) prompt = `<kbd>E</kbd> porozmawiaj: ${npc.def.npc.name} ${npc.def.icon}`;
+        else if (npc && nd < bd) prompt = `<kbd>E</kbd> ${npc.kind === 'mission' ? 'porozmawiaj' : 'zadanie'}: ${npc.def.npc.name} ${npc.def.icon}`;
         else if (bc) prompt = bc.locked ? `🔒 ${bc.def.name} – <kbd>E</kbd> kup za ${bc.def.price} 🪙` : `<kbd>E</kbd> wsiądź: ${bc.def.name}`;
       }
     }
@@ -1336,7 +1591,7 @@ export class Game {
       if (!this.save.data.flags.enteredCar) {
         hud.setObjective(this.touch.active ? '🚗 Podejdź do <b>żółtego auta</b> i dotknij <b>wsiądź</b>' : '🚗 Podejdź do <b>żółtego auta</b> w garażu i naciśnij <kbd>E</kbd>');
       } else if (next) {
-        const n = this.npcs.list.find((q) => q.def.id === next.id);
+        const n = this.npcs.list.find((q) => q.key === 'mission:' + next.id);
         const dist = n ? Math.round(Math.hypot(n.x - x, n.z - z)) : 0;
         hud.setObjective(`${next.icon} Misja: <b>${next.title}</b> – ${n?.def.npc.name} (${dist} m)`);
       } else {
@@ -1362,8 +1617,16 @@ export class Game {
     if (this.ws.site.ok) out.push({ id: 'workshop:main', kind: 'workshop', x: this.ws.site.door.x, z: this.ws.site.door.z, icon: '🔧', color: '#ff7b00', important: true, label: 'KUBA GARAGE – warsztat' });
     const next = this.missions.nextMission();
     for (const n of this.npcs.list) {
-      out.push({ id: 'mission:' + n.def.id, kind: 'mission', x: n.x, z: n.z, icon: n.def.icon, color: n.def.color, important: true, pulse: next?.id === n.def.id, label: n.def.place ?? n.def.title });
+      if (n.kind === 'mission') {
+        const def = n.def as MissionDef;
+        out.push({ id: n.key, kind: 'mission', x: n.x, z: n.z, icon: def.icon, color: def.color, important: true, pulse: next?.id === def.id, label: def.place ?? def.title });
+      } else {
+        const def = n.def as ActivityDef;
+        out.push({ id: n.key, kind: 'activity', x: n.x, z: n.z, icon: def.icon, color: def.color, label: def.place });
+      }
     }
+    const tt = this.tasks.target();
+    if (tt) out.push({ id: 'task:' + this.tasks.id, kind: 'activity', x: tt.x, z: tt.z, icon: tt.icon, color: '#ff4d8d', important: true, pulse: true, label: tt.label });
     const g = this.city.anchor('garage');
     if (g) out.push({ id: 'garage:main', kind: 'garage', x: g.door.x, z: g.door.z, icon: '🏠', color: '#ffb703', important: true, label: 'Garaż' });
     for (const c of this.cars) out.push({ id: c === this.inCar ? undefined : 'car:' + c.def.id, kind: 'car', x: c.x, z: c.z, icon: c === this.inCar ? '' : '🚗', color: c.def.body, label: c === this.inCar ? undefined : c.def.name });
@@ -1383,6 +1646,8 @@ export class Game {
       this.freeCam = p && t ? { p: new Vector3(p[0], p[1], p[2]), t: new Vector3(t[0], t[1], t[2]) } : null;
     },
     enter: (i: number) => this.enterCar(this.cars[i], true),
+    activity: (id: ActivityId) => this.tasks.start(id),
+    task: () => this.tasks,
     info: () => ({ state: this.state, inCar: this.inCar?.def.id, x: this.inCar?.x ?? this.player.x, z: this.inCar?.z ?? this.player.z, speed: this.inCar?.speed ?? this.player.realSpeed(), money: this.save.data.money, coins: this.coins.remaining }),
     game: this,
   };

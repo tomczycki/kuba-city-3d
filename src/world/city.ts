@@ -8,7 +8,7 @@ import { TEX_SCALE, type Mats } from '../gfx/materials';
 import { buildSignAtlas, type SignReq } from '../gfx/signs';
 import type { Physics } from '../physics/physics';
 import { buildBuilding, type Placed } from './buildingBuilder';
-import { MapData, Y_WALK, type Breakable, type Ctx } from './ctx';
+import { type ParkingBay, MapData, Y_WALK, type Breakable, type Ctx } from './ctx';
 import { PropField } from './propField';
 import { propKinds } from './propProtos';
 import { buildOuterRing, buildRoads } from './roads';
@@ -48,6 +48,7 @@ export class City {
   placed: Placed[] = [];
   anchors: Record<string, Placed[]> = {};
   coins: Coin[] = [];
+  bays: ParkingBay[] = [];
   meshes: Mesh[] = [];
   /** sektory rzucające cienie */
   casterChunks: Chunk[] = [];
@@ -81,6 +82,7 @@ export class City {
       signs: this.signs,
       map: this.map,
       coins: this.coins,
+      bays: this.bays,
     };
     this.buildGround();
     for (const b of BLOCKS) this.buildBlock(ctx, b);

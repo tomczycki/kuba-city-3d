@@ -48,8 +48,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe9ff; fon
 /* przewija się tylko środek: przewijana cała karta rysowała w testach prostokąt nad płótnem 3D */
 .look-card { max-width: min(520px, 62vw); padding: 14px 18px; overflow: visible; display: flex; flex-direction: column; }
 .look-card h2 { font-size: 24px; margin-bottom: 8px; }
-.look-body { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; overflow-y: auto; min-height: 0; touch-action: pan-y; padding: 3px; }
-#lookPreview { width: 96px; height: 144px; flex: 0 0 auto; }
+/* flex-start: wyśrodkowana lista wyższa niż okno uciekałaby w górę, poza przewijanie */
+.look-body { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; overflow-y: auto; min-height: 0; touch-action: pan-y; padding: 3px; }
+#lookPreview { width: 96px; height: 144px; flex: 0 0 auto; align-self: center; }
 #lookRows { flex: 1; text-align: left; }
 #lookDone { align-self: center; flex: 0 0 auto; }
 .look-row { margin: 4px 0; }
@@ -57,9 +58,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe9ff; fon
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(29,53,87,.35); cursor: pointer; font-weight: 900; font-size: 16px; color: var(--ink); padding: 0; }
 .swatch.on { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yellow); }
+/* dodatki ze sklepu: kwadratowe kafelki z ceną */
+.item-btn { position: relative; width: 40px; height: 40px; border-radius: 12px; border: 3px solid rgba(29,53,87,.35); background: #fffdf6; font-size: 21px; line-height: 1; padding: 0; cursor: pointer; color: var(--ink); font-weight: 900; }
+.item-btn.on { border-color: var(--ink); box-shadow: 0 0 0 3px var(--yellow); }
+.item-btn.locked { background: #e9edf5; margin-bottom: 9px; }
+.item-btn small { position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); white-space: nowrap; background: var(--yellow); border: 2px solid var(--ink); border-radius: 8px; font-size: 10px; line-height: 13px; padding: 0 3px; font-weight: 900; }
+.look-buy { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; margin: 0 0 8px; font-size: 15px; }
 @media (orientation: portrait) {
   #look { align-items: flex-end; justify-content: center; }
-  .look-card { max-width: 96vw; max-height: 62vh; }
+  .look-card { max-width: 96vw; max-height: 58vh; }
   .swatch { width: 31px; height: 31px; }
   .swatches { gap: 5px; }
   /* postać widać nad oknem – mały rysunek niepotrzebny (chyba że siedzimy w aucie) */
@@ -71,6 +78,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe9ff; fon
   #lookPreview { display: none; }
   #lookDone { font-size: 17px; padding: 5px 16px; }
   .swatch { width: 30px; height: 30px; }
+}
+/* przymierzanie: nic nie zasłania postaci */
+body.look-on #topCenter, body.look-on #topButtons, body.look-on #minimapWrap, body.look-on #speedo,
+body.look-on #carHp, body.look-on #gps, body.look-on #arrive, body.look-on #prompt, body.look-on #touch { visibility: hidden; }
+@media (max-height: 520px) {
+  .look-buy { flex-wrap: nowrap; font-size: 14px; margin-bottom: 4px; padding: 4px 8px; }
+  .look-buy .btn.small { font-size: 14px; padding: 4px 10px; white-space: nowrap; }
 }
 .btn.small { font-size: 16px; padding: 6px 14px; background: var(--blue); }
 .btn[disabled] { filter: grayscale(.8); opacity: .6; cursor: default; }
@@ -129,6 +143,7 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .m-item { display: flex; gap: 10px; align-items: center; background: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 6px 10px; margin: 6px 0; }
 .m-item .ic { font-size: 28px; }
 .m-item .st { margin-left: auto; font-size: 18px; letter-spacing: 1px; }
+#missionList .m-head { margin: 12px 0 2px; }
 .m-item small { display: block; font-weight: 600; opacity: .75; font-size: 13px; }
 
 /* dialog / quiz */
@@ -150,6 +165,9 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .opt:hover { background: #fff3c4; }
 .opt:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
 .opt .k { position: absolute; left: 10px; top: 6px; font-size: 14px; opacity: .5; }
+.opts.long .opt { font-size: clamp(18px, 3.6vw, 24px); line-height: 1.2; }
+.q-sign { width: clamp(96px, min(30vw, 30vh), 160px); height: auto; filter: drop-shadow(0 4px 0 rgba(29,53,87,.35)); }
+.opt-sign { width: clamp(64px, 16vw, 96px); height: auto; display: block; margin: 0 auto; }
 .opt.right { background: #b8f0cf; animation: pop .4s; }
 .opt.wrong { background: #ffc9c9; opacity: .55; animation: shake .35s; pointer-events: none; }
 @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
@@ -203,6 +221,18 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .m-item .m-txt { flex: 1; min-width: 0; font-size: 18px; }
 .m-item:hover, .m-item.sel { outline: 4px solid #9d3df0; }
 #objective { pointer-events: auto; cursor: pointer; }
+/* zadanie w mieście: zastępuje pasek „Misja” na czas zadania */
+#task { display: flex; align-items: center; gap: 8px; pointer-events: auto; background: rgba(255,246,196,.97); color: var(--ink); border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 5px 7px 5px 14px; max-width: min(600px, calc(100vw - 16px)); }
+#task.hidden { display: none; }
+#taskText { font-weight: 800; font-size: 18px; line-height: 1.25; text-align: center; min-width: 0; }
+#taskText small { display: block; font-size: 14px; font-weight: 700; opacity: .85; }
+#taskText .limit { color: #c1121f; }
+#task button { flex: none; min-width: 40px; height: 40px; border-radius: 12px; border: 3px solid var(--ink); background: #fffdf6; color: var(--ink); font-size: 18px; font-weight: 900; font-family: var(--font); cursor: pointer; padding: 0 6px; }
+#task button.hidden { display: none; }
+#taskCancel { background: #ffe3e3 !important; }
+#taskCancel.sure { background: #e63946 !important; color: #fff !important; font-size: 13px !important; }
+body.task-on #objective { display: none; }
+body.gps-on.task-on #street { display: none; }
 .lvl-word { margin-right: 2px; }
 #mapInfo .btn { font-size: 18px; padding: 8px 14px; }
 
@@ -216,12 +246,20 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .lvl.on { background: var(--c); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .lvl.on b, .lvl.on small { color: #fff; }
 .lvl-desc { margin: 8px 0 10px; font-weight: 700; font-size: 17px; }
-.lvl-badge { font-style: normal; font-size: 14px; background: var(--c); color: #fff; padding: 2px 10px; border-radius: 12px; margin-left: 6px; border: 2px solid var(--ink); }
+.lvl-badge { white-space: nowrap; font-style: normal; font-size: 14px; background: var(--c); color: #fff; padding: 2px 10px; border-radius: 12px; margin-left: 6px; border: 2px solid var(--ink); }
 .lvl-note { margin: 8px 0; font-weight: 800; background: #fff6c4; border: 3px solid var(--ink); border-radius: 14px; padding: 6px 10px; }
 .speech-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .speak { font-family: var(--font); font-weight: 800; font-size: 17px; border: 3px solid var(--ink); background: #e8f6ff; border-radius: 14px; padding: 5px 10px; cursor: pointer; box-shadow: 0 3px 0 var(--ink); }
 .speak:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .speak span { font-size: 14px; }
+/* wąski telefon: tytuł w osobnym wierszu, pod nim kropki i same ikony głośnika */
+@media (max-width: 600px) {
+  .q-top { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+  .q-top > span:first-child { width: 100%; }
+  .speech-btns { flex-wrap: nowrap; }
+  .speak span { display: none; }
+  .speak { min-width: 44px; min-height: 38px; }
+}
 .q-ctx { background: #f4f9ff; border: 3px dashed #7aa7d9; border-radius: 16px; padding: 10px 14px; font-weight: 700; font-size: 20px; text-align: left; margin: 6px 0; line-height: 1.5; }
 .feedback .hint { font-size: 17px; font-weight: 700; margin-top: 4px; color: #7a5b00; }
 .feedback .explain { font-size: 17px; font-weight: 700; margin-top: 6px; background: #eaf7ee; border: 3px solid #2bb673; border-radius: 12px; padding: 6px 10px; color: var(--ink); }
@@ -437,6 +475,10 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   .gps-txt small { font-size: 12px; }
   .gps-btns { flex-direction: row; }
   .gps-btns button { width: 40px; height: 40px; font-size: 16px; }
+  #task { gap: 5px; padding: 3px 4px 3px 10px; border-radius: 14px; }
+  #taskText { font-size: 14px; }
+  #taskText small { font-size: 12px; }
+  #task button { min-width: 34px; height: 34px; font-size: 15px; border-width: 2px; }
   body.touch #minimapWrap { top: 132px; left: 8px; width: 112px; height: 112px; }
   body.touch #speedo { top: 132px; width: 106px; }
   body.touch #speedo .speed-num b { font-size: 26px; }
@@ -466,6 +508,13 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   body.touch #prompt { bottom: 12px; max-width: 40vw; }
   body.touch #toasts { top: 84px; }
   body.gps-on #toasts { top: 96px; }
+  /* środek (cel, zadanie, GPS) mieści się między poziomem po lewej a przyciskami w rogu */
+  #topCenter { left: 236px; right: clamp(152px, calc(100vw - 600px), 236px); transform: none; width: auto; max-width: none; }
+  #gps { left: 236px; right: clamp(152px, calc(100vw - 600px), 236px); margin: 0 auto; transform: none; width: auto; max-width: 340px; }
+  #objective { max-width: 100%; }
+  #task { max-width: 100%; }
+  body.gps-on.task-on #topCenter { top: 86px; }
+  body.gps-on.task-on #toasts { top: 148px; }
   #tJump { --b: 78px; bottom: 20px; }
   #tRun { --b: 62px; right: 104px; bottom: 10px; }
   #tGas { --b: 84px; bottom: 12px; }
@@ -533,4 +582,69 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   .pin-keys button { min-height: 40px; font-size: 20px; }
   .pin-card { width: min(440px, 96vw); }
   .menu-buttons { margin: 6px 0 10px; gap: 10px; }
+}
+/* telefon pionowo: przy GPS i zadaniu panel zadania schodzi pod nawigację, a mapa i prędkość niżej */
+@media (max-width: 600px) and (orientation: portrait) {
+  body.gps-on.task-on #topCenter { top: 146px; }
+  body.touch.gps-on.task-on #minimapWrap, body.touch.gps-on.task-on #speedo { top: 208px; }
+  body.touch.gps-on.task-on #carHp { top: 282px; }
+  body.gps-on.task-on #toasts, body.touch.gps-on.task-on #toasts { top: 300px; }
+}
+
+/* ---------- wyzwania i sklep ---------- */
+.shop-card { width: min(640px, calc(100vw - 20px)); max-height: 92vh; display: flex; flex-direction: column; padding: 14px 18px; overflow: hidden; }
+.shop-card .map-head { display: flex; align-items: center; gap: 10px; }
+.shop-card h2 { flex: 1; font-size: 24px; margin: 0; text-align: left; }
+.shop-money { display: flex; align-items: center; gap: 6px; font-size: 22px; font-weight: 900; }
+.shop-tabs { display: flex; gap: 8px; margin: 10px 0; }
+.shop-tabs button { flex: 1; font-family: var(--font); font-weight: 900; font-size: 17px; padding: 8px; border: 3px solid var(--ink); border-radius: 14px; background: #e9edf5; color: var(--ink); cursor: pointer; }
+.shop-tabs button.on { background: var(--yellow); box-shadow: 0 3px 0 var(--ink); }
+#shopBody { overflow-y: auto; min-height: 0; touch-action: pan-y; text-align: left; padding: 2px; }
+.daily, .car-row, .style-row { display: flex; align-items: center; gap: 10px; border: 3px solid var(--ink); border-radius: 16px; padding: 8px 10px; margin-bottom: 8px; background: #fffdf6; }
+.daily.done { background: #e6f9e6; }
+.daily .ic, .style-row .ic { font-size: 32px; flex: none; }
+.d-txt, .car-txt, .style-row > div { flex: 1; min-width: 0; }
+.style-row small, .car-txt small { display: block; font-size: 14px; }
+.d-bar { height: 12px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; overflow: hidden; margin: 4px 0 2px; }
+.d-bar i { display: block; height: 100%; background: #2bb673; }
+.daily-bonus { text-align: center; font-weight: 900; margin: 6px 0; }
+.daily-bonus.got { color: #1a7f4b; }
+.car-row.own { background: #eef7ff; }
+.car-dot { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--c); border: 4px solid var(--a); display: grid; place-items: center; font-size: 26px; }
+.car-txt em { font-style: normal; font-size: 13px; color: #1a7f4b; font-weight: 900; }
+.stats { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; font-size: 11px; font-weight: 800; margin-top: 3px; max-width: 260px; }
+.stat { height: 8px; border: 2px solid var(--ink); border-radius: 5px; background: #fff; overflow: hidden; }
+.stat i { display: block; height: 100%; background: #4cc9f0; }
+.car-row .btn { flex: none; }
+.menu-row { display: flex; gap: 8px; justify-content: center; }
+.menu-row .btn.off { filter: grayscale(1); opacity: .6; }
+@media (max-width: 600px), (max-height: 500px) {
+  .shop-card { padding: 8px 10px; max-height: 96vh; }
+  .shop-card h2 { font-size: 19px; }
+  .shop-money { font-size: 17px; }
+  .shop-tabs { margin: 6px 0; }
+  .shop-tabs button { font-size: 14px; padding: 6px 4px; }
+  .car-row { flex-wrap: wrap; }
+  .car-row .btn { width: 100%; }
+}
+/* wąski albo niski ekran: dźwięk i muzyka przechodzą do menu pauzy, w pasku zostają mapa, plecak i menu */
+@media (max-width: 500px), (max-height: 500px) {
+  #topButtons #bSound, #topButtons #bMusic { display: none; }
+}
+@media (max-width: 380px) {
+  #lvl { font-size: 12px; padding: 1px 6px; gap: 3px; }
+  #lvlBar { width: 24px; }
+}
+/* duże ekrany: środek nie wchodzi pod przyciski w prawym rogu */
+@media (min-width: 901px) and (min-height: 501px) {
+  #topCenter { max-width: calc(100vw - 600px); }
+}
+/* tablet pionowo: przyciski i licznik zajmują boki, więc środek przesuwa się pod nie */
+@media (min-width: 601px) and (max-width: 900px) and (min-height: 501px) {
+  #topCenter { top: 72px; left: 276px; right: 12px; transform: none; width: auto; max-width: none; }
+  #gps { top: 72px; left: 276px; right: 12px; margin: 0 auto; transform: none; width: auto; max-width: 430px; }
+  body.touch #topCenter, body.touch #gps { right: 150px; }
+  body.gps-on.task-on #topCenter { top: 196px; }
+  #task { max-width: 100%; }
+  #objective { max-width: 100%; }
 }

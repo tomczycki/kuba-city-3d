@@ -2,6 +2,7 @@
 import { VOCAB } from '../src/config/vocab';
 import { makeRng } from '../src/core/rng';
 import { GENERATORS, type Question } from '../src/missions/generators';
+import { plural, zl } from '../src/missions/townGenerators';
 
 let fails = 0;
 const fail = (m: string) => {
@@ -12,6 +13,9 @@ const fail = (m: string) => {
 const en = new Set(VOCAB.map((w) => w.en)).size;
 const es = new Set(VOCAB.map((w) => w.es)).size;
 console.log(`Słówka: EN ${en}, ES ${es}`);
+const LIZAK: [string, string, string] = ['lizak', 'lizaki', 'lizaków'];
+for (const [n, w] of [[1, 'lizak'], [2, 'lizaki'], [4, 'lizaki'], [5, 'lizaków'], [12, 'lizaków'], [22, 'lizaki'], [25, 'lizaków']] as const) if (plural(n, LIZAK) !== w) fail(`liczba mnoga ${n} → ${plural(n, LIZAK)}`);
+if (zl(450) !== '4,50 zł' || zl(1200) !== '12 zł' || zl(5) !== '0,05 zł') fail(`kwoty: ${zl(450)} ${zl(1200)} ${zl(5)}`);
 if (en < 100 || es < 100) fail('za mało słówek');
 
 function evalMath(big: string): number | null {
@@ -20,6 +24,24 @@ function evalMath(big: string): number | null {
   if (!m) return null;
   // eslint-disable-next-line no-new-func
   return Function(`"use strict";return (${m[1]})`)() as number;
+}
+
+/** poprawna odpowiedź zakupów policzona z klucza pytania */
+function shopAnswer(key: string): string | null {
+  const [kind, ...r] = key.split(':');
+  const n = (i: number) => Number(r[i]);
+  switch (kind) {
+    case 'change': return zl((n(2) - n(1)) * 100);
+    case 'sum': return zl((n(1) + n(3)) * 100);
+    case 'sum3': return zl((n(0) + n(1) + n(2)) * 100);
+    case 'multi': return zl(n(0) * n(1) * 100);
+    case 'howmany': return String(Math.floor(n(0) / n(1)));
+    case 'grosze+': return zl(n(0) + n(1));
+    case 'grosze-': return zl(2000 - n(0) - n(1));
+    case 'gratis': return zl(n(1) * 2 * n(0) * 100);
+    case 'half': return zl((n(0) / 2) * n(1) * 100);
+    default: return null;
+  }
 }
 
 const rng = makeRng(12345);
@@ -46,6 +68,17 @@ for (const gname of Object.keys(GENERATORS)) {
         if (v !== null && String(v) !== q.options[q.answer]) fail(`${tag} zły wynik ${q.big} → ${q.options[q.answer]} (powinno ${v})`);
         for (const o of q.options) if (/^-/.test(o)) fail(`${tag} ujemna opcja ${q.big}`);
       }
+      if (gname === 'shop') {
+        const got = q.options[q.answer];
+        const want = shopAnswer(q.key ?? '');
+        if (want !== null && got !== want) fail(`${tag} zły wynik zakupów ${q.key} → ${got} (powinno ${want})`);
+        for (const o of q.options) if (/^-/.test(o)) fail(`${tag} ujemna kwota ${q.key}`);
+        // reszta nie może być większa niż to, czym płacimy; cztery odpowiedzi do wyboru
+        const paid = q.key?.startsWith('change:') ? Number(q.key.split(':')[3]) : 0;
+        if (paid && q.options.some((o) => Number.parseFloat(o.replace(',', '.')) >= paid)) fail(`${tag} reszta ≥ wpłaty ${q.key}: ${q.options}`);
+        if (q.options.length !== 4 && !q.key?.startsWith('cheaper:')) fail(`${tag} mniej niż 4 odpowiedzi ${q.key}: ${q.options}`);
+      }
+      if (q.optionSigns && q.optionSigns.length !== q.options.length) fail(`${tag} liczba znaków ≠ liczba odpowiedzi: ${q.key}`);
       keys.set(q.key ?? q.big + q.prompt, 1);
     }
     console.log(`${gname} L${level}: ${keys.size} różnych pytań na 300`);

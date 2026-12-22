@@ -1,3 +1,5 @@
+import type { Subject } from './difficulty';
+
 /**
  * Misje edukacyjne. Aby dodać nową: dopisz wpis tutaj + (jeśli to nowy typ pytań)
  * funkcję generatora w missions/generators.ts i zarejestruj ją w GENERATORS.
@@ -10,7 +12,7 @@ export interface MissionDef {
   place?: string;
   /** krótki opis na mapie */
   desc: string;
-  subject: 'math' | 'english' | 'spanish';
+  subject: Subject;
   icon: string;
   color: string; // kolor wiązki / markera
   generator: string;
@@ -49,6 +51,18 @@ export const MISSIONS: MissionDef[] = [
     npc: { name: 'Señora Luna', emoji: '💃', building: 'cafe', side: 5, look: { shirt: '#ff5d8f', pants: '#264653', skin: '#d9a273', hair: '#1b1b1b' } },
     intro: '¡Hola, Kuba! Soy la Señora Luna. Poznajmy hiszpańskie słówka! ¿Listo? (Gotowy?)',
     outro: '¡Muy bien! ¡Excelente! Bardzo dobrze!',
+  },
+  {
+    id: 'shop', order: 4, title: 'Zakupy i reszta', place: 'Sklep – zakupy', desc: 'Pani Basia przy supermarkecie. Policz ceny i resztę!', subject: 'math', icon: '🛒', color: '#2a9d8f', generator: 'shop', rounds: 5, rewardPerCorrect: 8, bonus3Stars: 30,
+    npc: { name: 'Pani Basia', emoji: '🧑‍💼', building: 'supermarket', side: -7, look: { shirt: '#2a9d8f', pants: '#343a40', skin: '#eab38a', hair: '#d9480f' } },
+    intro: 'Dzień dobry! Pomożesz mi przy kasie? Policz, ile kosztują zakupy i ile wydać reszty.',
+    outro: 'Brawo! Kasa się zgadza co do złotówki!',
+  },
+  {
+    id: 'signs', order: 5, title: 'Znaki drogowe', place: 'Miasteczko ruchu drogowego', desc: 'Policjant Paweł przy ratuszu. Poznaj znaki drogowe!', subject: 'road', icon: '🚸', color: '#4361ee', generator: 'signs', rounds: 6, rewardPerCorrect: 8, bonus3Stars: 30,
+    npc: { name: 'Policjant Paweł', emoji: '👮', building: 'town_hall', side: -8, look: { shirt: '#1d3557', pants: '#14213d', skin: '#f2c19b', hair: '#3b2a1a', cap: '#14213d' } },
+    intro: 'Cześć! Dobry kierowca i pieszy znają znaki drogowe. Sprawdźmy, które już znasz!',
+    outro: 'Świetnie! Teraz jesteś ekspertem od znaków!',
   },
 ];
 

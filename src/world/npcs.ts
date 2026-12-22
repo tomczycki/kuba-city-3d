@@ -1,22 +1,31 @@
-import { Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { ACTIVITIES, type ActivityDef } from '../config/activities';
 import { MISSIONS, type MissionDef } from '../config/missions';
-import { buildCharacter, type CharModel } from '../entities/character';
+import { buildStander } from '../entities/character';
 import { Geo } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';
+import type { Physics } from '../physics/physics';
 import { dodgeStep, type Dodge, type Vehicle } from '../traffic/avoid';
 import type { City } from './city';
 
+export type NpcDef = MissionDef | ActivityDef;
+export type NpcKind = 'mission' | 'activity';
+
 export interface MissionNpc {
-  def: MissionDef;
+  /** np. „mission:math” albo „activity:taxi” (ten sam klucz co cel GPS i znacznik mapy) */
+  key: string;
+  kind: NpcKind;
+  def: NpcDef;
   x: number;
   z: number;
   yaw: number;
-  model: CharModel;
-  beacon: Mesh;
-  beaconMat: StandardMaterial;
+  model: ReturnType<typeof buildStander>;
+  /** słup światła (tylko nauczyciele) */
+  beacon: Mesh | null;
+  beaconMat: StandardMaterial | null;
   ring: Mesh;
   icon: Mesh;
-  /** odskok przed autem (nauczycieli nie da się potrącić) */
+  /** odskok przed autem (postaci nie da się potrącić) */
   off: Dodge;
 }
 
@@ -47,53 +56,56 @@ function emojiMaterial(scene: Scene, emoji: string): StandardMaterial {
   return m;
 }
 
-/** Nauczyciele-zleceniodawcy misji: postać + słup światła + ikonka nad głową. */
+/** Ludzie do rozmowy: nauczyciele (misje) i zleceniodawcy zadań – postać + ikonka nad głową. */
 export class MissionNpcs {
   list: MissionNpc[] = [];
   private blobs: Mesh | null = null;
 
-  constructor(private scene: Scene, private mats: Mats, city: City) {
-    for (const def of MISSIONS) {
-      const p = city.anchor(def.npc.building);
-      if (!p) {
-        console.warn('Brak budynku dla misji', def.id);
+  constructor(private scene: Scene, private mats: Mats, city: City, phys: Physics) {
+    const people: { kind: NpcKind; def: NpcDef }[] = [
+      ...MISSIONS.map((def) => ({ kind: 'mission' as const, def })),
+      ...ACTIVITIES.map((def) => ({ kind: 'activity' as const, def })),
+    ];
+    for (const { kind, def } of people) {
+      const at = this.place(def, city, phys);
+      if (!at) {
+        console.warn('Brak miejsca dla postaci', def.id);
         continue;
       }
-      const c = Math.cos(p.rot),
-        s = Math.sin(p.rot);
-      const lx = def.npc.side,
-        lz = p.def.d / 2 + 1.6;
-      const x = p.x + c * lx + s * lz;
-      const z = p.z - s * lx + c * lz;
-      const model = buildCharacter(scene, mats, { ...def.npc.look, shoes: '#222' }, 'npc_' + def.id);
+      const { x, z, rot } = at;
+      const model = buildStander(scene, mats, { ...def.npc.look, shoes: '#222' }, 'npc_' + def.id);
       model.root.position.set(x, 0.12, z);
-      model.root.rotation.y = p.rot + 0.3;
+      model.root.rotation.y = rot + (kind === 'mission' ? 0.3 : 0);
       const col = Color3.FromHexString(def.color);
-      const bm = new StandardMaterial('beacon_' + def.id, scene);
-      bm.disableLighting = true;
-      bm.emissiveColor = col;
-      bm.alpha = 0.28;
-      bm.backFaceCulling = false;
-      bm.fogEnabled = false;
-      const beacon = MeshBuilder.CreateCylinder('beacon_' + def.id, { diameter: 2.6, height: 90, tessellation: 14 }, scene);
-      beacon.position.set(x, 45, z);
-      beacon.material = bm;
-      beacon.isPickable = false;
-      const ring = MeshBuilder.CreateTorus('ring_' + def.id, { diameter: 6, thickness: 0.28, tessellation: 28 }, scene);
+      let beacon: Mesh | null = null,
+        bm: StandardMaterial | null = null;
+      if (kind === 'mission') {
+        bm = new StandardMaterial('beacon_' + def.id, scene);
+        bm.disableLighting = true;
+        bm.emissiveColor = col;
+        bm.alpha = 0.28;
+        bm.backFaceCulling = false;
+        bm.fogEnabled = false;
+        beacon = MeshBuilder.CreateCylinder('beacon_' + def.id, { diameter: 2.6, height: 90, tessellation: 14 }, scene);
+        beacon.position.set(x, 45, z);
+        beacon.material = bm;
+        beacon.isPickable = false;
+      }
+      const ring = MeshBuilder.CreateTorus('ring_' + def.id, { diameter: kind === 'mission' ? 6 : 3.6, thickness: 0.28, tessellation: 28 }, scene);
       ring.position.set(x, 0.3, z);
       const rm = new StandardMaterial('ringmat_' + def.id, scene);
       rm.disableLighting = true;
       rm.emissiveColor = col;
       ring.material = rm;
       ring.isPickable = false;
-      const icon = MeshBuilder.CreatePlane('icon_' + def.id, { size: 2.2 }, scene);
+      const icon = MeshBuilder.CreatePlane('icon_' + def.id, { size: kind === 'mission' ? 2.2 : 1.8 }, scene);
       icon.material = emojiMaterial(scene, def.icon);
       icon.billboardMode = Mesh.BILLBOARDMODE_ALL;
       icon.position.set(x, 3.6, z);
       icon.isPickable = false;
-      this.list.push({ def, x, z, yaw: p.rot, model, beacon, beaconMat: bm, ring, icon, off: { ox: 0, oz: 0 } });
+      this.list.push({ key: `${kind}:${def.id}`, kind, def, x, z, yaw: rot, model, beacon, beaconMat: bm, ring, icon, off: { ox: 0, oz: 0 } });
     }
-    // cienie pod nauczycielami (instancje jednej siatki – wędrują razem z nimi)
+    // cienie pod postaciami (instancje jednej siatki – wędrują razem z nimi)
     this.blobs = new Geo().decal(0.95, 0.95).toMesh('npc_blobs', scene, mats.blobRound, { receive: false });
     if (this.blobs) {
       this.blobs.alwaysSelectAsActiveMesh = true;
@@ -103,8 +115,38 @@ export class MissionNpcs {
     }
   }
 
-  /** gpsId – misja, do której prowadzi GPS: jej znaczniki zastępuje oznaczenie celu GPS */
-  update(t: number, activeId: string | null, doneIds: Set<string>, gpsId: string | null = null, vehicles: Vehicle[] = [], dt = 0): void {
+  /** przed drzwiami budynku (przesunięcie w bok) albo w podanym punkcie – zawsze w wolnym miejscu */
+  private place(def: NpcDef, city: City, phys: Physics): { x: number; z: number; rot: number } | null {
+    const npc = def.npc;
+    let x: number, z: number, rot: number;
+    const spot = 'spot' in npc ? npc.spot : undefined;
+    if (spot) ({ x, z, rot } = spot);
+    else {
+      const p = npc.building ? city.anchor(npc.building) : undefined;
+      if (!p) return null;
+      const c = Math.cos(p.rot),
+        s = Math.sin(p.rot);
+      const lx = npc.side ?? 0,
+        lz = p.def.d / 2 + 1.6;
+      x = p.x + c * lx + s * lz;
+      z = p.z - s * lx + c * lz;
+      rot = p.rot;
+    }
+    // coś stoi w tym miejscu (ławka, donica…) → najbliższe wolne obok
+    for (let r = 0; r <= 4; r += 0.8)
+      for (let a = 0; a < (r ? 8 : 1); a++) {
+        const nx = x + Math.sin((a / 8) * Math.PI * 2) * r,
+          nz = z + Math.cos((a / 8) * Math.PI * 2) * r;
+        if (phys.isFree(nx, nz, 0.6)) return { x: nx, z: nz, rot };
+      }
+    return { x, z, rot };
+  }
+
+  /**
+   * gps – klucz celu GPS (jego znaczniki zastępuje oznaczenie celu); cam – do ukrywania dalekich postaci;
+   * hidden – postać zniknęła na czas zadania (np. pasażer w aucie)
+   */
+  update(t: number, activeKey: string | null, doneIds: Set<string>, gps: string | null, vehicles: Vehicle[], dt: number, cam: Vector3): void {
     this.list.forEach((n, i) => {
       // uskakujemy przed autami i wracamy na miejsce
       const pos = dodgeStep(n.off, n.x, n.z, vehicles, dt);
@@ -113,17 +155,21 @@ export class MissionNpcs {
         n.model.root.position.z = pos.z;
         this.blobs?.thinInstanceSetMatrixAt(i, Matrix.Translation(pos.x, 0.135, pos.z), true);
       }
-      const gps = n.def.id === gpsId;
-      n.beacon.setEnabled(!gps);
-      n.ring.setEnabled(!gps);
-      const active = n.def.id === activeId;
-      const done = doneIds.has(n.def.id);
+      const d = Math.hypot(cam.x - n.x, cam.z - n.z);
+      const atGps = n.key === gps;
+      n.model.root.setEnabled(d < 100);
+      n.ring.setEnabled(!atGps && d < 80);
+      n.icon.setEnabled(!atGps && d < 170);
+      const active = n.key === activeKey;
+      const done = n.kind === 'mission' && doneIds.has(n.def.id);
+      if (n.beacon && n.beaconMat) {
+        n.beacon.setEnabled(!atGps);
+        // nocą słup światła jest delikatniejszy, żeby nie dominował nad miastem
+        n.beaconMat.alpha = (active ? 0.34 + Math.sin(t * 3) * 0.08 : done ? 0.1 : 0.2) * (1 - 0.45 * this.mats.night);
+      }
       n.ring.rotation.y = t * 1.2;
       n.ring.scaling.setAll(1 + Math.sin(t * 3) * 0.06);
       n.icon.position.y = 3.6 + Math.sin(t * 2.4 + n.x) * 0.2;
-      // nocą słup światła jest delikatniejszy, żeby nie dominował nad miastem
-      n.beaconMat.alpha = (active ? 0.34 + Math.sin(t * 3) * 0.08 : done ? 0.1 : 0.2) * (1 - 0.45 * this.mats.night);
-      n.icon.setEnabled(!gps);
       // machanie ręką (przy uskoku – obie w górę)
       n.model.armR.rotation.x = -2.5 + Math.sin(t * 5) * 0.35;
       n.model.armL.rotation.x = pos.hopping ? -2.5 : 0;

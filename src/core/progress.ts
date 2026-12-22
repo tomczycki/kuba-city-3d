@@ -17,6 +17,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'careful', icon: '🛡️', name: 'Ostrożny kierowca', desc: 'Przejedź 1500 m bez żadnego uszkodzenia auta.', xp: 60 },
   { id: 'tuner', icon: '🎨', name: 'Mistrz tuningu', desc: 'Kup pierwszy dodatek do auta w warsztacie.', xp: 30 },
   { id: 'racer', icon: '🏁', name: 'Rajdowiec', desc: 'Ukończ wyścig.', xp: 60 },
+  { id: 'courier', icon: '📦', name: 'Kurier', desc: 'Rozwieź wszystkie paczki.', xp: 40 },
+  { id: 'taxi', icon: '🚕', name: 'Taksówkarz', desc: 'Zawieź pasażerów na miejsce.', xp: 40 },
+  { id: 'treasure', icon: '💰', name: 'Łowca skarbów', desc: 'Znajdź trzy skrzynie.', xp: 40 },
+  { id: 'parker', icon: '🅿️', name: 'Mistrz parkowania', desc: 'Zalicz ćwiczenia na parkingu.', xp: 40 },
+  { id: 'license', icon: '🪪', name: 'Prawo jazdy', desc: 'Zdaj egzamin w szkole jazdy.', xp: 80 },
+  { id: 'collector', icon: '🧺', name: 'Zbieracz słówek', desc: 'Znajdź rzeczy po angielsku i hiszpańsku.', xp: 40 },
+  { id: 'shopper', icon: '🛍️', name: 'Modniś', desc: 'Kup dodatek do stroju.', xp: 20 },
+  { id: 'daily', icon: '📅', name: 'Dzień na medal', desc: 'Wykonaj wszystkie wyzwania dnia.', xp: 50 },
 ];
 
 /** poziom gracza z sumy XP: kolejne poziomy wymagają coraz więcej (50, 150, 300, …) */

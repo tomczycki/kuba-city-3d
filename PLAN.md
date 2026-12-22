@@ -23,7 +23,7 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 | 2 | Grafika, oświetlenie, dzień i noc, wydajność, 4 poziomy jakości | ✅ (testy: graphics, quality; zrzuty) |
 | 3 | Fizyka aut, kolizje i niszczone obiekty, animacje, kamera, wygląd postaci | ✅ (testy: physics, movement, look, camera-ui) |
 | 4 | Ruch uliczny i piesi | ✅ (testy: traffic – jednostkowe i e2e; gps z ruchem) |
-| 5 | Nowe misje, wyzwania dzienne, sklep i personalizacja | ⬜ |
+| 5 | Nowe misje, wyzwania dzienne, sklep i personalizacja | ✅ (testy: activities – jednostkowe i e2e, generators) |
 | 6 | Testy całości (5 rozdzielczości, scenariusz Taty), README, CHANGELOG, paczka ZIP, raport | ⬜ |
 
 ## Decyzje architektoniczne
@@ -89,9 +89,19 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 - Ustawienia → „Ruch uliczny”: wyłączony / mały / średni (domyślnie) / duży; limit zależny od jakości grafiki.
 - Auta z ruchu mają kinematyczne kolidery (grupa `TIER.TRAFFIC`); na dach stojącego można wskoczyć.
 
-### Etap 5 (w toku)
-- Zadania w mieście (`src/activities/`): paczki, taxi, skarby, parkowanie, szkoła jazdy, zbieranie EN/ES;
-  quizy u nauczycieli: sklep i znaki drogowe; wyzwania dnia (`src/core/daily.ts`) bez kar; sklep za monety.
+### Nowe misje, sklep, personalizacja (Etap 5)
+- Sześć zadań w mieście (`src/activities/`): paczki, taxi, skarby, parkowanie, szkoła jazdy, zbieranie EN/ES.
+  `ActivityManager` trzyma najwyżej jedno naraz, `save()` każdego trafia do `save.task` i wraca po
+  odświeżeniu; `TaskPanel` (#task) pokazuje krok, 🔊 i ✖ (przerwanie po drugim dotknięciu). Nowe zadanie:
+  klasa w `src/activities/`, wpis w `config/activities.ts` i `manager.ts`.
+- Dwie misje quizowe u postaci: „Zakupy i reszta” (matematyka) i „Znaki drogowe” (nowy przedmiot `road`),
+  generatory w `missions/townGenerators.ts`, obrazki znaków `gfx/roadSigns.ts`; opisy poziomów zależą od
+  generatora (`LEVEL_SHORT`).
+- Sklep 🎒 (`ui/shop.ts`): wyzwania dnia, auta (5, w tym terenówka i lodowóz), styl; dodatki w
+  przymierzalni (`ui/look.ts`, `config/shop.ts`), lakiery i felgi w warsztacie. Tylko monety z gry.
+- Wyzwania dnia (`core/daily.ts`): 3 losowane z daty + premia za komplet; brak serii i kar za nieobecność.
+- Układ paska górnego: cel/zadanie/GPS omijają przyciski i liczniki od 360 px do 1920 px szerokości
+  (media queries w `style.css`); na wąskim lub niskim ekranie dźwięk i muzyka są w menu pauzy.
 
 ## Pomiary „przed” (commit `8cd5d41`)
 

@@ -12,7 +12,7 @@ const RAY_WALLS = 0xffff4000;
  * których szczyt ma pod stopami – dzięki temu może wskoczyć na ławkę, murek lub auto.
  * T0 – progi do 0,3 m (zawsze do przekroczenia), A – do 0,55, B – do 1,0, C – do 1,6, CAR – samochody.
  */
-export const TIER = { T0: 0x0008, A: 0x0010, B: 0x0020, C: 0x0040, CAR: 0x0080, TRAFFIC: 0x0100 };
+export const TIER = { T0: 0x0008, A: 0x0010, B: 0x0020, C: 0x0040, CAR: 0x0080, TRAFFIC: 0x0100, TALL: 0x0200 };
 export const TIER_TOP = { T0: 0.3, A: 0.55, B: 1.0, C: 1.25, CAR: 1.12 };
 export const GROUND_ROAD = 0.05;
 export const CAR_STAND_TOP = 1.15;
@@ -121,7 +121,7 @@ export class Physics {
   }
 
   /** samochód: dynamiczna bryła blokowana w osi Y i obrotach X/Z */
-  createCarBody(x: number, z: number, yaw: number, hx: number, hz: number): RAPIER.RigidBody {
+  createCarBody(x: number, z: number, yaw: number, hx: number, hz: number, tall = false): RAPIER.RigidBody {
     const bd = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, 0.62, z)
       .setRotation(this.yawQuat(yaw))
@@ -131,7 +131,7 @@ export class Physics {
       .setAngularDamping(2)
       .setCcdEnabled(true);
     const body = this.world.createRigidBody(bd);
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setFriction(0).setRestitution(0.15).setDensity(2.5).setCollisionGroups(((TIER.CAR << 16) | 0xffff) >>> 0), body);
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setFriction(0).setRestitution(0.15).setDensity(2.5).setCollisionGroups((((tall ? TIER.TALL : TIER.CAR) << 16) | 0xffff) >>> 0), body);
     return body;
   }
 

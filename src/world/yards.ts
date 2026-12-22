@@ -203,8 +203,12 @@ export function buildYard(c: Ctx, type: Yard, x0: number, z0: number, x1: number
         for (let x = x0 + 4; x < x1 - 3; x += 3.4) {
           c.g.flat(x - 0.06, zz - 3.3, x + 0.06, zz + 3.3, Y1 + 0.01, '#f1f3f5');
           if (rng() < 0.38 && x < x1 - 6) parkedCar(c, x + 1.7, zz, rng() < 0.5 ? 0 : Math.PI);
+          // wolne miejsca w skrajnych rzędach (alejka od strony środka placu)
+          else if (x + 3.4 < x1 - 3 && rows > 1 && (r === 0 || r === rows - 1)) c.bays.push({ x: x + 1.7, z: zz, yaw: r === 0 ? 0 : Math.PI });
         }
       }
+      // środki alejek między rzędami (parkowanie równoległe w ćwiczeniach)
+      for (let r = 0; r + 1 < rows; r++) c.bays.push({ x: cx, z: z0 + 6 + (r + 0.5) * ((D - 12) / (rows - 1)), yaw: Math.PI / 2, aisle: true });
       for (const [lx, lz] of [[x0 + 2, cz], [x1 - 2, cz]]) lamp(c, lx, lz);
       break;
     }

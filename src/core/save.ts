@@ -11,6 +11,8 @@ import type { Quality, QualitySetting } from './quality';
 import { CARS } from '../config/cars';
 import type { LevelId, Subject } from '../config/difficulty';
 import type { NavTarget } from '../nav/navigation';
+import type { DailyState } from './daily';
+import type { ActivityId } from '../config/activities';
 
 export type ProfileId = 'kuba' | 'tata' | 'gosc';
 export const PROFILES: readonly { id: ProfileId; name: string; icon: string }[] = [
@@ -97,6 +99,12 @@ export interface SaveData {
   timeOfDay: number;
   /** strój postaci */
   look: PlayerLook;
+  /** kupione dodatki do stroju, np. „head:crown” */
+  owned: string[];
+  /** wyzwania dnia */
+  daily: DailyState;
+  /** rozpoczęte zadanie w mieście (wraca po wczytaniu) */
+  task: { id: ActivityId; data: Record<string, unknown> } | null;
 }
 
 export interface CarMods {
@@ -180,7 +188,7 @@ export function defaultSave(): SaveData {
       speech: { voiceEn: '', voiceEs: '', voicePl: '', volume: 1, rate: 0.85, mp3: true },
     },
     flags: {},
-    levels: { math: 'easy', english: 'easy', spanish: 'easy' },
+    levels: { math: 'easy', english: 'easy', spanish: 'easy', road: 'easy' },
     levelStats: {},
     carState: {},
     xp: 0,
@@ -189,6 +197,9 @@ export function defaultSave(): SaveData {
     races: {},
     timeOfDay: DAY_START,
     look: { ...DEFAULT_LOOK },
+    owned: [],
+    daily: { date: '', items: [], bonus: false },
+    task: null,
   };
 }
 
@@ -198,6 +209,8 @@ export function upgrade(raw: unknown): SaveData | null {
   if (typeof raw.money !== 'number' || !Array.isArray(raw.unlockedCars)) return null;
   const d = merge(defaultSave(), raw) as SaveData;
   d.look = cleanLook(d.look);
+  d.owned = Array.isArray(d.owned) ? d.owned.filter((x) => typeof x === 'string') : [];
+  if (d.task && !(isObj(d.task) && typeof d.task.id === 'string')) d.task = null;
   if (!['off', 'low', 'medium', 'high'].includes(d.settings.traffic)) d.settings.traffic = 'medium';
   if (raw.v === 1) {
     d.v = 2;

@@ -101,7 +101,7 @@ export class TuningPanel {
       add('🏁 Sportowe pasy', STRIPES.map((s) => ({ key: `stripes:${s.id}`, label: s.name, price: s.id ? PRICES.stripes : 0, sel: m.stripes === s.id, swatch: s.color || '#ffffff', emoji: s.id ? undefined : '🚫', apply: (x) => { x.stripes = s.id; } })));
       html += `<div class="tn-title">🔤 Tablica rejestracyjna</div><div class="plate-row"><input id="plIn" maxlength="8" value="${m.plate}" placeholder="NAPIS"><button class="btn small" id="plBtn">Podgląd</button></div><small>Do 8 znaków: litery, cyfry. Zmiana: ${PRICES.plate} 🪙</small>`;
     } else if (this.tab === 'rims') {
-      add('🛞 Felgi', RIMS.map((r, i) => ({ key: `rims:${i}`, label: r.name, price: r.price, sel: m.rims === i, emoji: ['⚪', '✴️', '🟡', '🔴', '🌟'][i] ?? '⚪', apply: (x) => { x.rims = i; } })), 5);
+      add('🛞 Felgi', RIMS.map((r, i) => ({ key: `rims:${i}`, label: r.name, price: r.price, sel: m.rims === i, emoji: ['⚪', '✴️', '🟡', '🔴', '🌟', '🌈', '⚫'][i] ?? '⚪', apply: (x) => { x.rims = i; } })), 5);
     } else if (this.tab === 'spoiler') {
       add('🏎️ Spoiler', SPOILERS.map((r, i) => ({ key: `spoiler:${i}`, label: r.name, price: r.price, sel: m.spoiler === i, emoji: ['🚫', '▫️', '🪽', '🏁'][i] ?? '▫️', apply: (x) => { x.spoiler = i; } })), 4);
     } else if (this.tab === 'lights') {

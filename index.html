@@ -60,10 +60,16 @@
       <div id="coinsLeft" class="pill small-pill">🪙 <span id="coinsLeftVal">0</span> w mieście</div>
       <div id="topCenter">
         <div id="objective" class="pill"><span id="objText">…</span></div>
+        <div id="task" class="hidden">
+          <div id="taskText"></div>
+          <button id="taskSay" class="hidden" title="Posłuchaj" aria-label="Posłuchaj polecenia">🔊</button>
+          <button id="taskCancel" title="Przerwij zadanie" aria-label="Przerwij zadanie">✖</button>
+        </div>
         <div id="street" class="pill small-pill"></div>
       </div>
       <div id="topButtons">
         <button id="bMap" title="Mapa (M)">🗺️</button>
+        <button id="bShop" title="Wyzwania i sklep (K)" aria-label="Wyzwania i sklep">🎒</button>
         <button id="bSound" title="Dźwięk">🔊</button>
         <button id="bMusic" title="Muzyka">🎵</button>
         <button id="bHelp" title="Pomoc / pauza (Esc)">❓</button>
@@ -107,6 +113,7 @@
               <li><i style="background:#ff3b3b"></i> Ty</li>
               <li>🚗 Garaż i samochody</li>
               <li>❗ Nauczyciele (misje)</li>
+              <li>📦 Zadania w mieście</li>
               <li><i style="background:#ffd23f"></i> Monety</li>
             </ul>
             <div id="statsBox"></div>
@@ -152,6 +159,19 @@
     <!-- ===== PIN PROFILU ===== -->
     <div id="pinDialog" class="overlay hidden" role="dialog" aria-modal="true"><div class="card pin-card"></div></div>
 
+    <!-- ===== WYZWANIA I SKLEP ===== -->
+    <div id="shop" class="overlay hidden">
+      <div class="card shop-card">
+        <div class="map-head"><h2>🎒 Wyzwania i sklep</h2><span id="shopMoney" class="shop-money"></span><button id="shopClose" class="btn small">Zamknij</button></div>
+        <div class="shop-tabs" role="tablist">
+          <button type="button" role="tab" data-tab="daily">📅 Wyzwania</button>
+          <button type="button" role="tab" data-tab="cars">🚗 Auta</button>
+          <button type="button" role="tab" data-tab="style">🎨 Styl</button>
+        </div>
+        <div id="shopBody"></div>
+      </div>
+    </div>
+
     <!-- ===== PAUZA / POMOC ===== -->
     <div id="look" class="overlay hidden">
       <div class="card look-card">
@@ -160,6 +180,7 @@
           <div id="lookPreview"></div>
           <div id="lookRows"></div>
         </div>
+        <div id="lookBuy" class="buy-bar look-buy hidden"></div>
         <button id="lookDone" class="btn green">✔ Gotowe</button>
       </div>
     </div>
@@ -171,7 +192,12 @@
           <button id="pResume" class="btn green">▶ Wróć do gry</button>
           <button id="pSave" class="btn blue">💾 Zapisz grę</button>
           <button id="pExit" class="btn orange">🚪 Zapisz i wyjdź</button>
+          <button id="pShop" class="btn purple">🎒 Wyzwania i sklep</button>
           <button id="pLook" class="btn teal">👕 Wygląd postaci</button>
+          <div class="menu-row">
+            <button id="pSound" class="btn small">🔊 Dźwięk</button>
+            <button id="pMusic" class="btn small">🎵 Muzyka</button>
+          </div>
           <button id="pTow" class="btn yellow">🚚 Wezwij holownik (za darmo)</button>
           <button id="pCity" class="btn teal">🔧 Napraw miasto (latarnie i znaki)</button>
           <button id="pSettings" class="btn blue">⚙️ Ustawienia (trudność, głos, GPS)</button>

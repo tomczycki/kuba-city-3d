@@ -44,6 +44,14 @@ export class MapData {
 }
 
 /** kontekst budowy jednego fragmentu świata (bloku) */
+export interface ParkingBay {
+  x: number;
+  z: number;
+  yaw: number;
+  /** punkt na alejce między rzędami (parkowanie równoległe) */
+  aisle?: boolean;
+}
+
 export interface Ctx {
   g: Geo;
   glow: Geo;
@@ -66,6 +74,8 @@ export interface Ctx {
   tlEW: Geo;
   /** miejsca monet */
   coins: { x: number; z: number; v: number }[];
+  /** wolne miejsca parkingowe (yaw = w stronę alejki) i środki alejek – ćwiczenia parkowania */
+  bays: ParkingBay[];
   /** rejestruje powierzchnię do stania w układzie świata (ustawiane przez buildBuilding) */
   surf?: (lx: number, lz: number, w: number, d: number, top: number) => void;
   /** wysokość malowanej podłogi (tylko dla linii GPS) */

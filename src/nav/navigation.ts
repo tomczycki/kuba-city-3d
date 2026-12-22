@@ -13,7 +13,7 @@ export interface NavTarget {
   z: number;
   label: string;
   icon: string;
-  kind: 'mission' | 'garage' | 'workshop' | 'custom' | 'car' | 'race';
+  kind: 'mission' | 'activity' | 'garage' | 'workshop' | 'custom' | 'car' | 'race';
   id?: string;
   /** nazwa wypowiadana przez głos nawigacji */
   say?: string;

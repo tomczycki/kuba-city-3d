@@ -9,7 +9,7 @@ const SIZE = MARGIN * 2 * S;
 export interface MapMarker {
   /** identyfikator do klikania (np. 'mission:math') */
   id?: string;
-  kind?: 'mission' | 'garage' | 'workshop' | 'car' | 'custom' | 'race';
+  kind?: 'mission' | 'activity' | 'garage' | 'workshop' | 'car' | 'custom' | 'race';
   x: number;
   z: number;
   icon: string;
@@ -422,16 +422,42 @@ export class MapRenderer {
       ctx.fill();
       ctx.stroke();
     }
-    ctx.font = `800 ${Math.round(14 * Math.min(1.5, Math.max(0.9, z)))}px "Trebuchet MS", system-ui, sans-serif`;
+    // podpisy znaczników: od najważniejszych, pod ikoną albo nad nią; bez miejsca – pomijamy
+    // (np. pięć aut przy garażu); pierwszeństwo mają przed nazwami dzielnic i ulic
+    const taken: [number, number, number, number][] = [];
+    const place = (text: string, mx: number, ys: number[], force = false): { x: number; y: number } | null => {
+      const hw = ctx.measureText(text).width / 2 + 2;
+      // podpis przy brzegu mapy wsuwamy do środka, żeby nie był ucięty (ikony poza widokiem zostają bez zmian)
+      const x = mx > 0 && mx < W ? Math.min(W - hw - 2, Math.max(hw + 2, mx)) : mx;
+      for (const y of ys) {
+        const box: [number, number, number, number] = [x - hw, y - 12, x + hw, y + 4];
+        if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+        taken.push(box);
+        return { x, y };
+      }
+      if (force) taken.push([x - hw, ys[0] - 12, x + hw, ys[0] + 4]);
+      return force ? { x, y: ys[0] } : null;
+    };
+    const rank = (m: MapMarker) => (m.id && m.id === this.selected ? 0 : m.kind === 'mission' ? 1 : m.kind === 'workshop' || m.kind === 'garage' ? 2 : m.kind === 'activity' ? 3 : m.kind === 'race' ? 4 : 5);
+    const tags: { text: string; x: number; y: number }[] = [];
+    ctx.font = '800 14px "Trebuchet MS", system-ui, sans-serif';
     ctx.textAlign = 'center';
+    for (const m of [...st.markers].sort((a, b) => rank(a) - rank(b))) {
+      if (!m.label) continue;
+      const at = place(m.label, px(m.x), [pz(m.z) + 30, pz(m.z) - 20], !rank(m));
+      if (at) tags.push({ text: m.label, ...at });
+    }
+    ctx.font = `800 ${Math.round(14 * Math.min(1.5, Math.max(0.9, z)))}px "Trebuchet MS", system-ui, sans-serif`;
     ctx.lineJoin = 'round';
     for (const l of this.data.labels) {
       if (l.size < 8.5 && l.text === 'Wiatrak') continue;
+      const at = place(l.text, px(l.x), [pz(l.z) - 4]);
+      if (!at) continue;
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(255,255,255,.9)';
-      ctx.strokeText(l.text, px(l.x), pz(l.z) - 4);
+      ctx.strokeText(l.text, at.x, at.y);
       ctx.fillStyle = '#1d3557';
-      ctx.fillText(l.text, px(l.x), pz(l.z) - 4);
+      ctx.fillText(l.text, at.x, at.y);
     }
     if (st.route && st.route.length > 1) this.strokeRoute(ctx, st.route, px, pz, 7 + z * 2, t);
     this.lastMarkers = st.markers;
@@ -446,15 +472,17 @@ export class MapRenderer {
         ctx.stroke();
       }
       this.markerIcon(ctx, m, 26, t);
-      if (m.label) {
-        ctx.font = '800 14px "Trebuchet MS", system-ui, sans-serif';
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#fff';
-        ctx.strokeText(m.label, 0, 30);
-        ctx.fillStyle = '#1d3557';
-        ctx.fillText(m.label, 0, 30);
-      }
       ctx.restore();
+    }
+    ctx.font = '800 14px "Trebuchet MS", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 4;
+    for (const tg of tags) {
+      ctx.strokeStyle = '#fff';
+      ctx.strokeText(tg.text, tg.x, tg.y);
+      ctx.fillStyle = '#1d3557';
+      ctx.fillText(tg.text, tg.x, tg.y);
     }
     if (this.customPin) this.drawPin(ctx, px(this.customPin.x), pz(this.customPin.z), '📍', 22, t);
     if (st.target) this.drawPin(ctx, px(st.target.x), pz(st.target.z), st.target.icon, 24, t);

@@ -1,15 +1,23 @@
-/** Strój postaci (zapisywany osobno w każdym profilu). Pusta czapka = bez czapki. */
+import { findItem, type ItemSlot } from '../config/shop';
+
+/** Strój postaci (zapisywany osobno w każdym profilu). Pusty tekst = bez czapki / dodatku. */
 export interface PlayerLook {
   shirt: string;
   pants: string;
   shoes: string;
   cap: string;
+  /** dodatki ze sklepu (id z config/shop.ts) */
+  pattern: string;
+  head: string;
+  back: string;
 }
 
-export const DEFAULT_LOOK: PlayerLook = { shirt: '#ff7b00', pants: '#2b59c3', shoes: '#ffffff', cap: '#e63946' };
+export const DEFAULT_LOOK: PlayerLook = { shirt: '#ff7b00', pants: '#2b59c3', shoes: '#ffffff', cap: '#e63946', pattern: '', head: '', back: '' };
+
+export type ColorKey = 'shirt' | 'pants' | 'shoes' | 'cap';
 
 export interface LookPart {
-  key: keyof PlayerLook;
+  key: ColorKey;
   name: string;
   colors: { color: string; name: string }[];
 }
@@ -42,10 +50,14 @@ export const LOOK_PARTS: LookPart[] = [
 /** kolory z zapisu (np. z importowanego pliku) – przyjmujemy tylko #rrggbb, czapka może być pusta */
 export function cleanLook(v: unknown): PlayerLook {
   const src = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const pick = (k: keyof PlayerLook): string => {
+  const pick = (k: ColorKey): string => {
     const x = src[k];
     if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) return x;
     return k === 'cap' && x === '' ? '' : DEFAULT_LOOK[k];
   };
-  return { shirt: pick('shirt'), pants: pick('pants'), shoes: pick('shoes'), cap: pick('cap') };
+  const item = (slot: ItemSlot): string => {
+    const x = src[slot];
+    return typeof x === 'string' && findItem(slot, x) ? x : '';
+  };
+  return { shirt: pick('shirt'), pants: pick('pants'), shoes: pick('shoes'), cap: pick('cap'), pattern: item('pattern'), head: item('head'), back: item('back') };
 }
