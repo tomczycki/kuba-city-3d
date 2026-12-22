@@ -1,6 +1,7 @@
 import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
 import { MISSIONS, type MissionDef } from '../config/missions';
-import { animateWalk, buildCharacter, type CharModel } from '../entities/character';
+import { buildCharacter, type CharModel } from '../entities/character';
+import { Geo } from '../gfx/geo';
 import type { Mats } from '../gfx/materials';
 import type { City } from './city';
 
@@ -47,7 +48,7 @@ function emojiMaterial(scene: Scene, emoji: string): StandardMaterial {
 export class MissionNpcs {
   list: MissionNpc[] = [];
 
-  constructor(private scene: Scene, mats: Mats, city: City) {
+  constructor(private scene: Scene, private mats: Mats, city: City) {
     for (const def of MISSIONS) {
       const p = city.anchor(def.npc.building);
       if (!p) {
@@ -88,6 +89,10 @@ export class MissionNpcs {
       icon.isPickable = false;
       this.list.push({ def, x, z, yaw: p.rot, model, beacon, beaconMat: bm, ring, icon });
     }
+    // cienie pod nauczycielami (jedna siatka)
+    const shade = new Geo();
+    for (const n of this.list) shade.pushT(n.x, 0.135, n.z).decal(0.95, 0.95).popT();
+    shade.toMesh('npc_blobs', scene, mats.blobRound, { receive: false });
   }
 
   /** gpsId – misja, do której prowadzi GPS: jej znaczniki zastępuje oznaczenie celu GPS */
@@ -101,13 +106,13 @@ export class MissionNpcs {
       n.ring.rotation.y = t * 1.2;
       n.ring.scaling.setAll(1 + Math.sin(t * 3) * 0.06);
       n.icon.position.y = 3.6 + Math.sin(t * 2.4 + n.x) * 0.2;
-      n.beaconMat.alpha = active ? 0.34 + Math.sin(t * 3) * 0.08 : done ? 0.1 : 0.2;
+      // nocą słup światła jest delikatniejszy, żeby nie dominował nad miastem
+      n.beaconMat.alpha = (active ? 0.34 + Math.sin(t * 3) * 0.08 : done ? 0.1 : 0.2) * (1 - 0.45 * this.mats.night);
       n.icon.setEnabled(!gps);
       // machanie ręką
       n.model.armR.rotation.x = -2.5 + Math.sin(t * 5) * 0.35;
       n.model.armL.rotation.x = 0;
       n.model.body.position.y = Math.abs(Math.sin(t * 2.5)) * 0.02;
-      animateWalk;
     }
   }
 

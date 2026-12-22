@@ -1,8 +1,9 @@
 import { WORLD } from '../config/world';
 import { pick, range } from '../core/rng';
+import type { Placed } from './buildingBuilder';
 import type { Ctx } from './ctx';
 import { Y_CURB, Y_WALK } from './ctx';
-import { bench, bin, busStop, hydrant, lamp, tree } from './props';
+import { bench, bin, busStop, hydrant, lamp, roadSign, tree } from './props';
 
 const C = WORLD.roadCenters;
 const ASPHALT = '#4a4f57';
@@ -17,18 +18,41 @@ interface Pt {
 }
 
 /** Drogi, chodniki, oznakowanie, latarnie, drzewa uliczne, sygnalizacja, znaki. */
-export function buildRoads(c: Ctx, avoid: Pt[]): void {
+export function buildRoads(c: Ctx, avoid: Pt[], anchor: (id: string) => Placed | undefined): void {
   const { g, rng } = c;
   const sw = (x0: number, z0: number, x1: number, z1: number) => {
     if (x1 - x0 < 0.01 || z1 - z0 < 0.01) return;
-    g.box((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, Y_CURB, z1 - z0, SIDEWALK, { top: '#d6d9e0' });
+    c.paving.box((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, Y_CURB, z1 - z0, SIDEWALK, { top: '#d6d9e0' });
     c.phys.addSurface((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, Y_CURB);
   };
+  /** jasny pas krawężnika wzdłuż jezdni */
+  const curb = (x0: number, z0: number, x1: number, z1: number) => g.flat(x0, z0, x1, z1, Y_CURB + 0.012, '#eef0f4');
   const near = (x: number, z: number, r: number) => avoid.some((p) => Math.hypot(p.x - x, p.z - z) < r);
 
   // ---- asfalt
-  for (const cx of C) g.flat(cx - 5, -205, cx + 5, 205, ROAD_Y, ASPHALT);
-  for (const cz of C) for (let k = 0; k < 4; k++) g.flat(C[k] + 5, cz - 5, C[k + 1] - 5, cz + 5, ROAD_Y, ASPHALT);
+  for (const cx of C) c.asphalt.flat(cx - 5, -205, cx + 5, 205, ROAD_Y, ASPHALT);
+  for (const cz of C) for (let k = 0; k < 4; k++) c.asphalt.flat(C[k] + 5, cz - 5, C[k + 1] - 5, cz + 5, ROAD_Y, ASPHALT);
+  // krawężniki
+  for (const x of C)
+    for (let j = 0; j < 4; j++) {
+      curb(x - 5.3, C[j] + 8, x - 5, C[j + 1] - 8);
+      curb(x + 5, C[j] + 8, x + 5.3, C[j + 1] - 8);
+    }
+  for (const z of C)
+    for (let k = 0; k < 4; k++) {
+      curb(C[k] + 8, z - 5.3, C[k + 1] - 8, z - 5);
+      curb(C[k] + 8, z + 5, C[k + 1] - 8, z + 5.3);
+    }
+  // studzienki w jezdni
+  for (let i = 0; i < 70; i++) {
+    const k = Math.floor(rng() * 5),
+      j = Math.floor(rng() * 4);
+    const along = C[j] + range(rng, 14, 86),
+      side = rng() < 0.5 ? -2.4 : 2.6;
+    const [x, z] = rng() < 0.5 ? [C[k] + side, along] : [along, C[k] + side];
+    g.cyl(x, ROAD_Y, z, 0.42, 0.42, 0.012, 10, '#6d737d', { capBottom: false });
+    g.cyl(x, ROAD_Y, z, 0.31, 0.31, 0.016, 10, '#4d535d', { capBottom: false });
+  }
 
   // ---- chodniki (pionowe drogi)
   for (let k = 0; k < 5; k++) {
@@ -137,7 +161,7 @@ export function buildRoads(c: Ctx, avoid: Pt[]): void {
   };
   const sideTree = (x: number, z: number) => {
     if (near(x, z, 3.5)) return;
-    tree(c, x, z, pick(rng, ['round', 'round', 'blossom', 'poplar']));
+    tree(c, x, z, pick(rng, ['round', 'linden', 'linden', 'blossom', 'poplar', 'birch']));
   };
   for (let k = 0; k < 5; k++) {
     const x = C[k];
@@ -226,15 +250,31 @@ export function buildRoads(c: Ctx, avoid: Pt[]): void {
       }
     }
 
-  // ---- znaki ograniczenia prędkości
+  // ---- znaki drogowe (tarcza patrzy na nadjeżdżających)
+  const signAt = (kind: Parameters<typeof roadSign>[1], x: number, z: number, fx: number, fz: number) => {
+    if (near(x, z, 2.6)) return;
+    roadSign(c, kind, x, z, fx, fz, Y_CURB);
+  };
+  // ograniczenie prędkości po prawej stronie dla jadących na południe (zachodni chodnik)
   for (let i = 0; i < 14; i++) {
     const k = Math.floor(rng() * 5),
       j = Math.floor(rng() * 4);
     const z = (C[j] + C[j + 1]) / 2 + range(rng, -15, 15);
-    const x = C[k] - 7.2;
-    if (near(x, z, 3)) continue;
-    c.g.cyl(x, Y_WALK, z, 0.06, 0.06, 2.6, 5, '#6c757d');
-    c.signs.push({ text: '30', bg: '#ffffff', fg: '#d00000', w: 0.8, h: 0.8, x: x + 0.08, y: Y_WALK + 2.7, z, nx: 1, nz: 0 });
+    signAt('speed30', C[k] - 7.2, z, 0, 1);
+  }
+  // przejścia dla pieszych w centrum i przy szkole
+  for (const [ix, iz] of [[0, 0], [0, 100], [100, 100], [100, 200]]) {
+    if (iz > C[0]) signAt('crosswalk', ix + 5.7, iz - 9.8, 0, -1);
+    if (iz < C[4]) signAt('crosswalk', ix - 5.7, iz + 9.8, 0, 1);
+    signAt('crosswalk', ix - 9.8, iz - 5.7, -1, 0);
+    signAt('crosswalk', ix + 9.8, iz + 5.7, 1, 0);
+  }
+  // „Uwaga, dzieci” przed szkołą (z obu stron)
+  const school = anchor('school');
+  if (school) {
+    const zr = C.reduce((a, b) => (Math.abs(b - school.door.z) < Math.abs(a - school.door.z) ? b : a));
+    signAt('children', school.x - 24, zr - 5.7, -1, 0);
+    signAt('children', school.x + 24, zr + 5.7, 1, 0);
   }
 
   // ---- monety na jezdniach
@@ -273,14 +313,27 @@ export function buildOuterRing(c: Ctx): void {
     const z = side < 2 ? t : side === 2 ? -dist : dist;
     tree(c, x, z, pick(rng, ['pine', 'pine', 'round', 'poplar']), 0);
   }
-  // wzgórza w oddali
+  // wzgórza w oddali: ciemniejsze u podnóża (głębia), wyższe mają ośnieżone szczyty
   for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + rng() * 0.1;
     const dist = range(rng, 330, 430);
     const r = range(rng, 55, 110),
       h = range(rng, 40, 110);
     const col = pick(rng, ['#7fb98a', '#6aa97b', '#8cc29a', '#7aa8b8']);
-    g.cyl(Math.cos(a) * dist, -2, Math.sin(a) * dist, r, r * 0.12, h, 7, col, { rot: rng() });
-    if (h > 80) g.cyl(Math.cos(a) * dist, h - 2 - 18, Math.sin(a) * dist, r * 0.12 + 6, r * 0.05, 20, 7, '#f4f7fb');
+    const rot = rng();
+    const hill = (x: number, z: number, rBot: number, height: number, color: string) => {
+      const rTop = rBot * 0.12;
+      const v0 = g.vertexCount;
+      g.cyl(x, -2, z, rBot, rTop, height, 7, color, { rot });
+      g.gradeHeight(v0, -2, height - 2, 0.72);
+      if (height <= 72) return;
+      // czapa śniegu: nieco szersza od zbocza na tej samej wysokości
+      const cap = height * 0.24;
+      const rAt = rBot + (rTop - rBot) * (1 - cap / height);
+      g.cyl(x, height - 2 - cap, z, rAt * 1.04, rTop * 1.1, cap * 1.03, 7, '#eef4fa', { rot, capBottom: false });
+    };
+    hill(Math.cos(a) * dist, Math.sin(a) * dist, r, h, col);
+    // niższy pagórek z przodu co drugi raz – horyzont ma warstwy
+    if (i % 2 === 0) hill(Math.cos(a + 0.07) * (dist - 55), Math.sin(a + 0.07) * (dist - 55), r * 0.55, h * 0.38, i % 4 ? '#63a86c' : '#78b97a');
   }
 }

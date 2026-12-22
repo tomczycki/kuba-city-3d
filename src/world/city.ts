@@ -1,14 +1,16 @@
-import { Color3, Mesh, MeshBuilder, Scene, ShadowGenerator, StandardMaterial } from '@babylonjs/core';
+import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
 import { BUILDINGS } from '../config/buildings';
 import { BLOCKS, type BlockLayout } from '../config/districts';
 import { WORLD, blockCenter } from '../config/world';
-import { makeRng, type RNG } from '../core/rng';
+import { makeRng } from '../core/rng';
 import { Geo } from '../gfx/geo';
-import type { Mats } from '../gfx/materials';
-import { buildSign, type SignReq } from '../gfx/signs';
+import { TEX_SCALE, type Mats } from '../gfx/materials';
+import { buildSignAtlas, type SignReq } from '../gfx/signs';
 import type { Physics } from '../physics/physics';
 import { buildBuilding, type Placed } from './buildingBuilder';
-import { MapData, Y_WALK, type Ctx } from './ctx';
+import { MapData, Y_WALK, type Breakable, type Ctx } from './ctx';
+import { PropField } from './propField';
+import { propKinds } from './propProtos';
 import { buildOuterRing, buildRoads } from './roads';
 import { buildYard } from './yards';
 
@@ -23,10 +25,21 @@ const SLAB_COLORS: Record<BlockLayout['kind'], string> = {
   plaza: '#dad4c5',
 };
 
+/** bloki, których płytę stanowi trawa (reszta to płyty chodnikowe) */
+const GRASS_BLOCKS: BlockLayout['kind'][] = ['residential', 'park', 'sport'];
+
 export interface Coin {
   x: number;
   z: number;
   v: number;
+}
+
+/** siatka statyczna z położeniem sektora – do wyboru rzucających cienie w pobliżu */
+export interface Chunk {
+  mesh: Mesh;
+  x: number;
+  z: number;
+  size: number;
 }
 
 /** Generuje całe miasto z konfiguracji (config/districts.ts + config/buildings.ts). */
@@ -36,11 +49,13 @@ export class City {
   anchors: Record<string, Placed[]> = {};
   coins: Coin[] = [];
   meshes: Mesh[] = [];
+  /** sektory rzucające cienie */
+  casterChunks: Chunk[] = [];
+  props!: PropField;
+  breakables: Breakable[] = [];
   signs: SignReq[] = [];
-  private tlGeoNS = new Geo();
-  private tlGeoEW = new Geo();
 
-  constructor(private scene: Scene, private mats: Mats, private phys: Physics, private shadows: ShadowGenerator | null) {}
+  constructor(private scene: Scene, private mats: Mats, private phys: Physics) {}
 
   anchor(id: string): Placed | undefined {
     return this.anchors[id]?.[0];
@@ -48,21 +63,31 @@ export class City {
 
   build(): void {
     const rng = makeRng(20240601);
+    this.props = new PropField(propKinds(this.scene, this.mats));
+    const ctx: Ctx = {
+      g: new Geo(),
+      glow: new Geo(),
+      asphalt: new Geo(),
+      paving: new Geo(),
+      grass: new Geo(),
+      lit: new Geo(),
+      glass: new Geo(),
+      tlNS: new Geo(),
+      tlEW: new Geo(),
+      props: this.props,
+      breakables: this.breakables,
+      rng,
+      phys: this.phys,
+      signs: this.signs,
+      map: this.map,
+      coins: this.coins,
+    };
     this.buildGround();
-    for (const b of BLOCKS) {
-      const ctx = this.newCtx(rng);
-      this.buildBlock(ctx, b, rng);
-      this.flush(ctx, `block_${b.i}_${b.j}`);
-    }
-    this.lastBlockPlaced = [];
-
+    for (const b of BLOCKS) this.buildBlock(ctx, b);
     // drogi i rekwizyty uliczne (potrzebują znać położenie drzwi)
-    const rc = this.newCtx(rng);
-    buildRoads(rc, this.placed.map((p) => p.door));
-    buildOuterRing(rc);
-    this.flush(rc, 'roads');
-
-    for (const s of this.signs) buildSign(this.scene, s);
+    buildRoads(ctx, this.placed.map((p) => p.door), (id) => this.anchor(id));
+    buildOuterRing(ctx);
+    this.flush(ctx);
 
     // mapa: nazwy dzielnic
     for (const b of BLOCKS) {
@@ -71,39 +96,37 @@ export class City {
     }
   }
 
-  private lastBlockPlaced: Placed[] = [];
-
-  private newCtx(rng: RNG): Ctx {
-    return {
-      g: new Geo(),
-      glow: new Geo(),
-      rng,
-      phys: this.phys,
-      signs: this.signs,
-      map: this.map,
-      tlNS: this.tlGeoNS,
-      tlEW: this.tlGeoEW,
-      coins: this.coins,
+  private flush(ctx: Ctx): void {
+    const add = (m: Mesh | null): Mesh | null => {
+      if (m) this.meshes.push(m);
+      return m;
     };
-  }
-
-  private flush(ctx: Ctx, name: string): void {
-    const m1 = ctx.g.toMesh(name, this.scene, this.mats.flat);
-    const m2 = ctx.glow.toMesh(name + '_glow', this.scene, this.mats.glow, { receive: false });
-    for (const m of [m1, m2]) if (m) this.meshes.push(m);
-    if (m1) this.shadows?.addShadowCaster(m1);
-    // światła drogowe – osobne siatki ze zmiennym kolorem
-    if (name === 'roads') {
-      const t1 = this.tlGeoNS.toMesh('tl_ns', this.scene, this.mats.tlNS, { receive: false });
-      const t2 = this.tlGeoEW.toMesh('tl_ew', this.scene, this.mats.tlEW, { receive: false });
-      for (const m of [t1, t2]) if (m) this.meshes.push(m);
+    // bryły miasta w sektorach 100×100 m (granice na osiach ulic) – niewidoczne są pomijane
+    for (const cell of ctx.g.splitByGrid(100)) {
+      const m = add(cell.geo.toMesh('city_' + cell.key, this.scene, this.mats.flat));
+      if (m) this.casterChunks.push({ mesh: m, x: cell.x, z: cell.z, size: 100 });
     }
+    add(ctx.glow.toMesh('city_glow', this.scene, this.mats.glow, { receive: false }));
+    add(ctx.asphalt.worldUV(TEX_SCALE.asphalt).toMesh('asphalt', this.scene, this.mats.asphalt));
+    add(ctx.paving.worldUV(TEX_SCALE.paving).toMesh('paving', this.scene, this.mats.paving));
+    add(ctx.grass.worldUV(TEX_SCALE.grass).toMesh('grass', this.scene, this.mats.grass));
+    add(ctx.lit.toMesh('windows_lit', this.scene, this.mats.windowLit));
+    add(ctx.glass.toMesh('glass', this.scene, this.mats.carGlass));
+    add(ctx.tlNS.toMesh('tl_ns', this.scene, this.mats.tlNS, { receive: false }));
+    add(ctx.tlEW.toMesh('tl_ew', this.scene, this.mats.tlEW, { receive: false }));
+    add(buildSignAtlas(this.scene, this.signs));
+    const built = this.props.build(this.scene);
+    this.meshes.push(...built.meshes);
+    this.casterChunks.push(...built.casters);
   }
 
   private buildGround(): void {
     const ground = MeshBuilder.CreateGround('ground', { width: 3000, height: 3000 }, this.scene);
     const m = new StandardMaterial('groundmat', this.scene);
-    m.diffuseColor = Color3.FromHexString('#86d14c');
+    const tex = (this.mats.grass.diffuseTexture as import('@babylonjs/core').Texture).clone();
+    tex.uScale = tex.vScale = 3000 / TEX_SCALE.grass;
+    m.diffuseTexture = tex;
+    m.diffuseColor = Color3.FromHexString('#8fdc54');
     m.specularColor = new Color3(0, 0, 0);
     ground.material = m;
     ground.receiveShadows = true;
@@ -121,14 +144,15 @@ export class City {
       const s = 14 + rng() * 40;
       g.flat(x - s, z - s * 0.7, x + s, z + s * 0.7, 0.01, rng() < 0.5 ? '#7ac744' : '#93d95a');
     }
-    const mesh = g.toMesh('grass_patches', this.scene, this.mats.flat);
+    const mesh = g.worldUV(TEX_SCALE.grass).toMesh('grass_patches', this.scene, this.mats.grass);
     if (mesh) this.meshes.push(mesh);
   }
 
-  private buildBlock(c: Ctx, b: BlockLayout, rng: RNG): void {
+  private buildBlock(c: Ctx, b: BlockLayout): void {
     const bc = blockCenter(b.i, b.j);
     const H = WORLD.blockSize / 2;
-    c.g.box(bc.x, 0, bc.z, WORLD.blockSize, Y_WALK, WORLD.blockSize, SLAB_COLORS[b.kind], { top: SLAB_COLORS[b.kind] });
+    const slab = GRASS_BLOCKS.includes(b.kind) ? c.grass : c.paving;
+    slab.box(bc.x, 0, bc.z, WORLD.blockSize, Y_WALK, WORLD.blockSize, SLAB_COLORS[b.kind], { top: SLAB_COLORS[b.kind] });
     c.phys.addSurface(bc.x, bc.z, WORLD.blockSize, WORLD.blockSize, 0, Y_WALK);
     this.map.ground.push({ x: bc.x, z: bc.z, w: WORLD.blockSize, d: WORLD.blockSize, rot: 0, color: SLAB_COLORS[b.kind] });
 
@@ -166,7 +190,6 @@ export class City {
         }
         const p = buildBuilding(c, id, x, z, rot);
         this.placed.push(p);
-        this.lastBlockPlaced.push(p);
         (this.anchors[id] ??= []).push(p);
         cur += def.w + gap;
       }
@@ -177,6 +200,5 @@ export class City {
     place(b.rows.E, 'E');
 
     buildYard(c, b.yard, bc.x - H + dW, bc.z - H + dS, bc.x + H - dE, bc.z + H - dN, (b.i + b.j) % 2);
-    void rng;
   }
 }

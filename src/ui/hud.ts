@@ -22,11 +22,18 @@ export class Hud {
   private lastPrompt = '';
   private lastObj = '';
   private lastStreet = '';
+  private dayIco = this.$('dayIco');
 
   readonly root = this.$('hud');
 
   show(v: boolean): void {
     this.root.classList.toggle('hidden', !v);
+  }
+
+  /** ikona pory dnia w pasku poziomu */
+  setPhase(icon: string, label: string): void {
+    this.dayIco.textContent = icon;
+    this.dayIco.title = label;
   }
 
   setMoney(total: number, delta = 0): void {

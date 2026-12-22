@@ -4,6 +4,8 @@
  * Stary zapis (kubacity3d.save.v1) trafia do profilu Kuby; oryginału nigdy nie usuwamy.
  * Wszystko zostaje w tej przeglądarce – inne urządzenie nie ma dostępu do postępów.
  */
+import { DAY_START } from '../config/time';
+import type { Quality, QualitySetting } from './quality';
 import { CARS } from '../config/cars';
 import type { LevelId, Subject } from '../config/difficulty';
 import type { NavTarget } from '../nav/navigation';
@@ -18,14 +20,21 @@ export const PROFILES: readonly { id: ProfileId; name: string; icon: string }[] 
 export const LEGACY_KEY = 'kubacity3d.save.v1';
 export const INDEX_KEY = 'kubacity3d.profiles.v1';
 export const profileKey = (id: ProfileId) => `kubacity3d.profile.${id}.v2`;
-/** kopie: poprzednia sesja, przed „Nową grą” i przed importem */
-const BACKUPS = [
-  { id: 'sesja', label: 'Z początku tej gry' },
-  { id: 'nowa-gra', label: 'Sprzed „Nowej gry”' },
-  { id: 'import', label: 'Sprzed importu' },
+/**
+ * Kopie zapasowe: z początku sesji oraz po 3 ostatnie sprzed „Nowej gry”, importu i przywrócenia kopii.
+ * Gdy w rodzinie brakuje miejsca, wypada kopia z najmniejszym postępem (nigdy najnowsza ani najlepsza),
+ * więc seria „Nowych gier” nie wypchnie zapisu z prawdziwymi postępami.
+ */
+const BACKUP_KINDS = [
+  { id: 'sesja', label: 'Z początku tej gry', suffix: 'bak', slots: 1 },
+  { id: 'nowa-gra', label: 'Sprzed „Nowej gry”', suffix: 'przed-nowa-gra', slots: 3 },
+  { id: 'import', label: 'Sprzed importu', suffix: 'przed-importem', slots: 3 },
+  { id: 'przywrocenie', label: 'Sprzed przywrócenia', suffix: 'przed-przywroceniem', slots: 3 },
 ] as const;
-export type BackupId = (typeof BACKUPS)[number]['id'];
-const backupKeys = (id: ProfileId) => [`${profileKey(id)}.bak`, `${profileKey(id)}.przed-nowa-gra`, `${profileKey(id)}.przed-importem`];
+type BackupKind = (typeof BACKUP_KINDS)[number]['id'];
+/** np. „nowa-gra” (najnowsza) albo „nowa-gra:2” (starsza) */
+export type BackupId = string;
+const slotKey = (id: ProfileId, suffix: string, i: number) => `${profileKey(id)}.${suffix}${i ? `.${i + 1}` : ''}`;
 const UNLOCKED_KEY = 'kubacity3d.unlocked';
 const FORMAT = 'kubacity3d-zapis';
 
@@ -59,7 +68,12 @@ export interface SaveData {
     showFps: boolean;
     gpsLights: boolean;
     gpsVoice: boolean;
-    graphics: 'low' | 'medium' | 'high';
+    /** 'auto' = gra sama dobiera jakość do urządzenia */
+    graphics: QualitySetting;
+    /** ostatni poziom wybrany przez tryb automatyczny (start następnej gry) */
+    autoGraphics: Quality | '';
+    /** 'day' = stale jasny dzień, bez zmroku */
+    dayCycle: 'auto' | 'day';
     autoLevel: boolean;
     speech: { voiceEn: string; voiceEs: string; voicePl: string; volume: number; rate: number; mp3: boolean };
   };
@@ -75,6 +89,8 @@ export interface SaveData {
   achievements: string[];
   discovered: string[];
   races: Record<string, { best: number; medal: number }>;
+  /** pora dnia w cyklu (sekundy) */
+  timeOfDay: number;
 }
 
 export interface CarMods {
@@ -150,7 +166,9 @@ export function defaultSave(): SaveData {
       showFps: false,
       gpsLights: true,
       gpsVoice: true,
-      graphics: 'high',
+      graphics: 'auto',
+      autoGraphics: '',
+      dayCycle: 'auto',
       autoLevel: false,
       speech: { voiceEn: '', voiceEs: '', voicePl: '', volume: 1, rate: 0.85, mp3: true },
     },
@@ -162,6 +180,7 @@ export function defaultSave(): SaveData {
     achievements: [],
     discovered: [],
     races: {},
+    timeOfDay: DAY_START,
   };
 }
 
@@ -174,6 +193,8 @@ export function upgrade(raw: unknown): SaveData | null {
     d.v = 2;
     // w v1 głos nawigacji był domyślnie wyłączony – nowa nawigacja mówi (można wyciszyć przyciskiem 🔊)
     d.settings.gpsVoice = true;
+    // „wysoka” była domyślną – teraz domyślna jest automatyczna; świadomy wybór niższej zostaje
+    if (d.settings.graphics === 'high') d.settings.graphics = 'auto';
   }
   return d;
 }
@@ -234,6 +255,47 @@ export function migrateLegacy(): boolean {
   return store.set(profileKey('kuba'), JSON.stringify(old));
 }
 
+/** znacznik czasu zapisu w pamięci przeglądarki (0 = brak albo nieczytelny) */
+function storedAt(id: ProfileId): number {
+  try {
+    return (JSON.parse(store.get(profileKey(id)) ?? 'null') as { savedAt?: number } | null)?.savedAt ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** przybliżona „wartość” zapisu – którą kopię można w razie czego poświęcić */
+function progressScore(d: SaveData): number {
+  const missions = Object.values(d.missions).reduce((a, m) => a + m.done, 0);
+  return d.xp + d.money + 200 * Math.max(0, d.unlockedCars.length - 1) + 50 * missions;
+}
+
+/** dokłada kopię na początek rodziny; false = nie udało się jej zapisać (wtedy niczego nie nadpisujemy) */
+function pushBackup(id: ProfileId, kind: BackupKind, raw: string): boolean {
+  const d = parse(raw);
+  if (!d) return store.set(`${profileKey(id)}.uszkodzony`, raw);
+  if (d.savedAt === 0) return true; // świeży, nigdy niegrany zapis – nie ma czego chronić
+  const k = BACKUP_KINDS.find((b) => b.id === kind)!;
+  const list = [raw];
+  for (let i = 0; i < k.slots; i++) {
+    const old = store.get(slotKey(id, k.suffix, i));
+    if (old && old !== raw) list.push(old);
+  }
+  while (list.length > k.slots) {
+    const score = list.map((r) => {
+      const x = parse(r);
+      return x ? progressScore(x) : -1;
+    });
+    const best = score.indexOf(Math.max(...score));
+    let drop = -1;
+    for (let i = 1; i < list.length; i++) if (i !== best && (drop < 0 || score[i] <= score[drop])) drop = i;
+    list.splice(drop < 0 ? list.length - 1 : drop, 1);
+  }
+  // od końca: przy braku miejsca źródło każdej kopii zostaje nienaruszone
+  for (let i = list.length - 1; i >= 0; i--) if (!store.set(slotKey(id, k.suffix, i), list[i])) return false;
+  return true;
+}
+
 /** prosty skrót PIN-u (nie jest to zabezpieczenie kryptograficzne – chroni przed pomyłką) */
 function pinHash(salt: string, pin: string): string {
   let h = 2166136261;
@@ -252,13 +314,21 @@ export class SaveSystem {
   restoredFromBackup = false;
   /** po imporcie / przywróceniu / nowej grze nic już nie nadpisujemy – strona się przeładuje */
   frozen = false;
+  /** inna karta zapisała nowsze postępy */
+  conflict = false;
+  onConflict?: () => void;
+  /** zapis się nie udał (np. brak miejsca) */
+  onWriteError?: () => void;
   private dirty = false;
   private timer = 0;
+  /** znacznik czasu zapisu, który ta karta zna (wczytała albo sama zapisała) */
+  private seen = 0;
 
   constructor(profile?: ProfileId) {
     migrateLegacy();
     this.profile = profile ?? readIndex().last;
     this.data = this.load() ?? defaultSave();
+    this.seen = storedAt(this.profile);
     // monety odnawiają się każdego dnia
     if (this.data.coinsDay !== today()) {
       this.data.coinsDay = today();
@@ -266,21 +336,28 @@ export class SaveSystem {
     }
   }
 
+  /** w pamięci przeglądarki leży zapis nowszy niż ten, który znamy */
+  isStale(): boolean {
+    return storedAt(this.profile) > this.seen;
+  }
+
   get info(): (typeof PROFILES)[number] {
     return PROFILES.find((p) => p.id === this.profile)!;
   }
 
   hasSave(): boolean {
-    return !!store.get(profileKey(this.profile));
+    return !!store.get(profileKey(this.profile)) || (this.profile === 'kuba' && !!parse(store.get(LEGACY_KEY)));
   }
 
   private load(): SaveData | null {
     const key = profileKey(this.profile);
     const raw = store.get(key);
+    // migracja mogła się nie udać (brak miejsca) – wtedy stary zapis nadal jest postępami Kuby
+    if (!raw && this.profile === 'kuba') return parse(store.get(LEGACY_KEY));
     const d = parse(raw);
     if (d) {
       // kopia stanu z początku sesji (świeża, pusta gra nie nadpisuje kopii)
-      if (d.savedAt > 0) store.set(backupKeys(this.profile)[0], raw!);
+      if (d.savedAt > 0) store.set(slotKey(this.profile, 'bak', 0), raw!);
       return d;
     }
     if (raw) store.set(`${key}.uszkodzony`, raw); // nie nadpisujemy uszkodzonych danych bez śladu
@@ -292,10 +369,11 @@ export class SaveSystem {
   /** dostępne kopie zapasowe tego profilu */
   backups(): Backup[] {
     const out: Backup[] = [];
-    BACKUPS.forEach((b, i) => {
-      const data = parse(store.get(backupKeys(this.profile)[i]));
-      if (data) out.push({ ...b, data });
-    });
+    for (const k of BACKUP_KINDS)
+      for (let i = 0; i < k.slots; i++) {
+        const data = parse(store.get(slotKey(this.profile, k.suffix, i)));
+        if (data) out.push({ id: i ? `${k.id}:${i + 1}` : k.id, label: i ? `${k.label} (starsza)` : k.label, data });
+      }
     return out;
   }
 
@@ -305,9 +383,18 @@ export class SaveSystem {
 
   save(): boolean {
     if (this.frozen) return false;
-    this.data.savedAt = Date.now();
+    // nowszego zapisu z innej karty nie nadpisujemy
+    if (this.isStale()) {
+      this.frozen = this.conflict = true;
+      this.onConflict?.();
+      return false;
+    }
+    this.data.savedAt = Math.max(Date.now(), this.seen + 1);
     const ok = store.set(profileKey(this.profile), JSON.stringify(this.data));
-    if (ok) this.dirty = false;
+    if (ok) {
+      this.seen = this.data.savedAt;
+      this.dirty = false;
+    } else this.onWriteError?.();
     return ok;
   }
 
@@ -325,24 +412,37 @@ export class SaveSystem {
     }
   }
 
-  /** „Nowa gra” – poprzedni zapis zostaje jako kopia */
-  reset(): void {
+  /** „Nowa gra” – poprzedni zapis zostaje jako kopia; false = brak miejsca, niczego nie zmieniono */
+  reset(): boolean {
     const raw = store.get(profileKey(this.profile));
-    if (raw) store.set(backupKeys(this.profile)[1], raw);
-    this.data = defaultSave();
+    if (raw && !pushBackup(this.profile, 'nowa-gra', raw)) return false;
+    const fresh = defaultSave();
     // pusty zapis zamiast usuwania klucza – inaczej stary zapis v1 wróciłby przez migrację
-    store.set(profileKey(this.profile), JSON.stringify(this.data));
+    if (!store.set(profileKey(this.profile), JSON.stringify(fresh))) return false;
+    this.data = fresh;
     this.dirty = false;
     this.frozen = true;
+    return true;
   }
 
-  /** przywraca wybraną kopię (grę trzeba potem przeładować) */
+  /** przywraca wybraną kopię (grę trzeba potem przeładować); obecny stan też trafia do kopii */
   restore(id: BackupId): boolean {
     const b = this.backups().find((x) => x.id === id);
     if (!b) return false;
-    this.data = b.data;
+    const raw = store.get(profileKey(this.profile));
+    if (raw && !pushBackup(this.profile, 'przywrocenie', raw)) return false;
+    return this.replace(b.data);
+  }
+
+  /** świadome zastąpienie zapisu (import, przywrócenie) */
+  private replace(data: SaveData): boolean {
+    const prev = this.data;
+    this.data = data;
+    this.frozen = false;
+    this.seen = storedAt(this.profile);
     const ok = this.save();
-    this.frozen = true;
+    if (ok) this.frozen = true;
+    else this.data = prev;
     return ok;
   }
 
@@ -365,11 +465,8 @@ export class SaveSystem {
   /** wczytuje zaimportowany zapis do bieżącego profilu (poprzedni zostaje jako kopia) */
   importData(data: SaveData): boolean {
     const raw = store.get(profileKey(this.profile));
-    if (raw) store.set(backupKeys(this.profile)[2], raw);
-    this.data = data;
-    const ok = this.save();
-    this.frozen = true;
-    return ok;
+    if (raw && !pushBackup(this.profile, 'import', raw)) return false;
+    return this.replace(data);
   }
 
   // ---- profile i PIN

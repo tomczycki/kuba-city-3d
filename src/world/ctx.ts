@@ -1,7 +1,23 @@
+import type { Collider } from '@dimforge/rapier3d-compat';
 import type { Geo } from '../gfx/geo';
 import type { RNG } from '../core/rng';
 import type { Physics } from '../physics/physics';
 import type { SignReq } from '../gfx/signs';
+import type { PropField, PropRef } from './propField';
+
+/** obiekt, który auto może przewrócić (latarnia, znak, kosz) */
+export interface Breakable {
+  kind: 'lamp' | 'sign' | 'bin';
+  x: number;
+  y: number;
+  z: number;
+  /** wszystkie instancje należące do obiektu (przewracają się razem) */
+  parts: PropRef[];
+  /** kolizja – wyłączana po przewróceniu */
+  collider: Collider;
+  /** plama światła latarni (gaśnie po przewróceniu) */
+  pool?: PropRef;
+}
 
 export interface MapRect {
   x: number;
@@ -31,6 +47,16 @@ export class MapData {
 export interface Ctx {
   g: Geo;
   glow: Geo;
+  /** nawierzchnie z fakturą (osobne materiały, UV z położenia w świecie) */
+  asphalt: Geo;
+  paving: Geo;
+  grass: Geo;
+  /** okna zapalane wieczorem */
+  lit: Geo;
+  /** szyby samochodów (odbijają otoczenie) */
+  glass: Geo;
+  props: PropField;
+  breakables: Breakable[];
   rng: RNG;
   phys: Physics;
   signs: SignReq[];

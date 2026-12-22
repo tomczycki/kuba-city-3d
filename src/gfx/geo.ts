@@ -67,8 +67,8 @@ export class Geo {
     return [t.c * v[0] + t.s * v[2] + t.x, v[1] + t.y, -t.s * v[0] + t.c * v[2] + t.z];
   }
 
-  /** wypukły wielokąt; ref = punkt wewnątrz bryły (do orientacji ścian na zewnątrz) */
-  poly(verts: V3[], color: [number, number, number], ref: V3, uvs?: number[]): this {
+  /** wypukły wielokąt; ref = punkt wewnątrz bryły (do orientacji ścian na zewnątrz); vcols – osobny kolor wierzchołka */
+  poly(verts: V3[], color: [number, number, number], ref: V3, uvs?: number[], vcols?: [number, number, number][]): this {
     let vs = verts.map((v) => this.tx(v));
     const r = this.tx(ref);
     let order = verts.map((_, i) => i);
@@ -100,7 +100,8 @@ export class Geo {
       this.n.push(nn[0] / len, nn[1] / len, nn[2] / len);
       const oi = order[k] * 2;
       this.uv.push(uvs ? uvs[oi] : 0, uvs ? uvs[oi + 1] : 0);
-      this.col.push(color[0], color[1], color[2], 1);
+      const vc = vcols ? vcols[order[k]] : color;
+      this.col.push(vc[0], vc[1], vc[2], 1);
     }
     for (let k = 1; k < vs.length - 1; k++) this.idx.push(base, base + k, base + k + 1);
     return this;
@@ -328,6 +329,99 @@ export class Geo {
     const d: V3 = [cx - u[0] * hw, c[1] + hh, cz - u[1] * hw];
     const ref: V3 = [c[0] - n[0], c[1], c[2] - n[1]];
     return this.poly([a, b, cc, d], typeof color === 'string' ? hex(color) : color, ref);
+  }
+
+  /** panel z gradientem (np. szyba: ciemniejsza na dole, jaśniejsza u góry – udaje odbicie nieba) */
+  panelGrad(c: V3, u: [number, number], n: [number, number], ww: number, wh: number, bottom: string, top: string, off = 0.04): this {
+    const cx = c[0] + n[0] * off,
+      cz = c[2] + n[1] * off;
+    const hw = ww / 2,
+      hh = wh / 2;
+    const v: V3[] = [
+      [cx - u[0] * hw, c[1] - hh, cz - u[1] * hw],
+      [cx + u[0] * hw, c[1] - hh, cz + u[1] * hw],
+      [cx + u[0] * hw, c[1] + hh, cz + u[1] * hw],
+      [cx - u[0] * hw, c[1] + hh, cz - u[1] * hw],
+    ];
+    const b = hex(bottom),
+      t = hex(top);
+    return this.poly(v, b, [c[0] - n[0], c[1], c[2] - n[1]], undefined, [b, b, t, t]);
+  }
+
+  /**
+   * Przyciemnia wierzchołki tym bardziej, im niżej (udawane cienie kontaktowe / okluzja przy ziemi).
+   * Działa od wierzchołka `from` (liczba wierzchołków sprzed dodania brył).
+   */
+  gradeHeight(from: number, y0: number, y1: number, k = 0.78): this {
+    for (let i = from; i < this.p.length / 3; i++) {
+      const t = Math.max(0, Math.min(1, (this.p[i * 3 + 1] - y0) / Math.max(1e-6, y1 - y0)));
+      const f = k + (1 - k) * t;
+      this.col[i * 4] *= f;
+      this.col[i * 4 + 1] *= f;
+      this.col[i * 4 + 2] *= f;
+    }
+    return this;
+  }
+
+  get vertexCount(): number {
+    return this.p.length / 3;
+  }
+
+  /** UV z położenia w świecie (tekstury nawierzchni powtarzają się co `scale` metrów) */
+  worldUV(scale: number): this {
+    for (let i = 0; i < this.p.length / 3; i++) {
+      const x = this.p[i * 3],
+        y = this.p[i * 3 + 1],
+        z = this.p[i * 3 + 2];
+      const up = Math.abs(this.n[i * 3 + 1]) > 0.7;
+      this.uv[i * 2] = (up ? x : x + z) / scale;
+      this.uv[i * 2 + 1] = (up ? z : y) / scale;
+    }
+    return this;
+  }
+
+  /** dzieli geometrię na kwadratowe sektory (wg środka trójkąta) – pozwala pominąć niewidoczne */
+  splitByGrid(size: number, off = 0): { key: string; x: number; z: number; geo: Geo }[] {
+    const cells = new Map<string, { x: number; z: number; geo: Geo; map: Map<number, number> }>();
+    for (let t = 0; t < this.idx.length; t += 3) {
+      const a = this.idx[t],
+        b = this.idx[t + 1],
+        c = this.idx[t + 2];
+      const i = Math.floor(((this.p[a * 3] + this.p[b * 3] + this.p[c * 3]) / 3 + off) / size);
+      const j = Math.floor(((this.p[a * 3 + 2] + this.p[b * 3 + 2] + this.p[c * 3 + 2]) / 3 + off) / size);
+      const key = `${i}_${j}`;
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, (cell = { x: (i + 0.5) * size - off, z: (j + 0.5) * size - off, geo: new Geo(), map: new Map() }));
+      const g = cell.geo;
+      for (const v of [a, b, c]) {
+        let n = cell.map.get(v);
+        if (n === undefined) {
+          n = g.p.length / 3;
+          cell.map.set(v, n);
+          g.p.push(this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2]);
+          g.n.push(this.n[v * 3], this.n[v * 3 + 1], this.n[v * 3 + 2]);
+          g.uv.push(this.uv[v * 2], this.uv[v * 2 + 1]);
+          g.col.push(this.col[v * 4], this.col[v * 4 + 1], this.col[v * 4 + 2], this.col[v * 4 + 3]);
+        }
+        g.idx.push(n);
+      }
+    }
+    return [...cells.entries()].map(([key, c]) => ({ key, x: c.x, z: c.z, geo: c.geo }));
+  }
+
+  /** płaski kwadrat z pełnymi UV (plama światła, cień kontaktowy); v rośnie w kierunku +z */
+  decal(w: number, d: number, y = 0, cz = 0): this {
+    return this.poly(
+      [
+        [-w / 2, y, cz - d / 2],
+        [w / 2, y, cz - d / 2],
+        [w / 2, y, cz + d / 2],
+        [-w / 2, y, cz + d / 2],
+      ],
+      [1, 1, 1],
+      [0, y - 1, cz],
+      [0, 0, 1, 0, 1, 1, 0, 1],
+    );
   }
 
   /** pozioma płaska płytka (np. oznakowanie drogi) y=const, widziana od góry */

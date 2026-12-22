@@ -98,16 +98,71 @@ export async function run() {
 
   // --- druga karta z tym samym profilem nie nadpisuje nowszych danych
   await begin(page);
-  const page2 = await page.context().newPage();
-  await page2.goto(URL_BASE, { waitUntil: 'load' });
-  await page2.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'), null, { timeout: 120000 });
+  // karta 1 chwilowo nie autozapisuje (inaczej karta 2 byłaby nieaktualna, zanim cokolwiek zrobi)
+  await G(() => (window.__game.game.state = 'menu'));
+  const open = async () => {
+    const p = await page.context().newPage();
+    p.on('dialog', (d) => d.accept());
+    await p.goto(URL_BASE, { waitUntil: 'load' });
+    await p.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'), null, { timeout: 120000 });
+    return p;
+  };
+  const page2 = await open();
   await page2.evaluate(() => { window.__game.begin(); const s = window.__game.game.save; s.data.money = 999; s.save(); });
   await page.waitForTimeout(600);
-  const stale = await G(() => { const s = window.__game.game.save; s.data.money = 1; return { frozen: s.frozen, saved: s.save() }; });
+  const stale = await G(() => {
+    window.__game.game.state = 'play';
+    const s = window.__game.game.save;
+    s.data.money = 1;
+    return { frozen: s.frozen, saved: s.save(), warn: !document.getElementById('saveWarn').classList.contains('hidden') };
+  });
   await page.close({ runBeforeUnload: true });
   await page2.waitForTimeout(600);
-  const after = await page2.evaluate((k) => JSON.parse(localStorage.getItem(k)).money, KEY('kuba'));
-  t.ok(stale.frozen && stale.saved === false && after === 999, 'stara karta nie nadpisuje nowszego zapisu', { stale, after });
+  const moneyIn = (p) => p.evaluate((k) => JSON.parse(localStorage.getItem(k)).money, KEY('kuba'));
+  const after = await moneyIn(page2);
+  t.ok(stale.frozen && stale.warn && stale.saved === false && after === 999, 'stara karta nie nadpisuje nowszego zapisu i ostrzega', { stale, after });
+
+  // --- karta wczytana wcześniej (np. w tle): „Kontynuuj” ostrzega zamiast grać na starym stanie
+  const page3 = await open();
+  await page2.evaluate(() => { const s = window.__game.game.save; s.data.money = 1001; s.save(); });
+  await page3.waitForTimeout(500);
+  const bg = await page3.evaluate(() => {
+    window.__game.begin();
+    const g = window.__game.game;
+    g.save.data.money = 3;
+    return { state: g.state, saved: g.save.save(), warn: !document.getElementById('saveWarn').classList.contains('hidden') };
+  });
+  t.ok(bg.state === 'menu' && bg.warn && bg.saved === false && (await moneyIn(page3)) === 1001, 'karta z tła nie cofa postępów', bg);
+
+  // --- kilka „Nowych gier” z rzędu nie wypycha kopii z prawdziwymi postępami
+  await page2.close();
+  const reload3 = async (fn) => {
+    await Promise.all([page3.waitForEvent('load', { timeout: 60000 }), fn()]);
+    await page3.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'), null, { timeout: 120000 });
+  };
+  await reload3(() => page3.reload());
+  for (let i = 0; i < 4; i++) {
+    await reload3(() => page3.click('#btnNew'));
+    await page3.evaluate((i) => { window.__game.begin(); const s = window.__game.game.save; s.data.money = 5 + i; s.save(); }, i);
+    await reload3(() => page3.reload());
+  }
+  const copies = await page3.evaluate(() => window.__game.game.save.backups().map((b) => `${b.id}:${b.data.money}`));
+  t.ok(copies.some((c) => c.startsWith('nowa-gra') && c.endsWith(':1001')), 'po 4 „Nowych grach” kopia z postępami nadal jest', copies);
+
+  // --- brak miejsca na kopię: „Nowa gra” niczego nie kasuje
+  const full = await page3.evaluate(() => {
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k.includes('przed-nowa-gra')) throw new DOMException('full', 'QuotaExceededError');
+      return orig.call(this, k, v);
+    };
+    const s = window.__game.game.save;
+    const before = localStorage.getItem('kubacity3d.profile.kuba.v2');
+    const ok = s.reset();
+    Storage.prototype.setItem = orig;
+    return { ok, same: localStorage.getItem('kubacity3d.profile.kuba.v2') === before, frozen: s.frozen };
+  });
+  t.ok(full.ok === false && full.same && !full.frozen, 'brak miejsca: „Nowa gra” odmawia i nic nie zmienia', full);
 
   await browser.close();
   t.ok(errs.length === 0, 'brak błędów konsoli', errs.slice(0, 3));

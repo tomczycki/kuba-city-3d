@@ -1,11 +1,12 @@
 import { LEVELS, SUBJECTS } from '../config/difficulty';
 import type { AudioManager } from '../core/audio';
+import type { QualitySetting } from '../core/quality';
 import { SaveSystem, type BackupId } from '../core/save';
 import { describe } from './profiles';
 import { LANG_NAMES, type Speech, type SpeechLang } from '../core/speech';
 
 export interface SettingsHooks {
-  onGraphics: (q: 'low' | 'medium' | 'high') => void;
+  onGraphics: (q: QualitySetting) => void;
   onGps: () => void;
   onChange: () => void;
   /** eksport / import / kopia / PIN zapisu */
@@ -65,7 +66,8 @@ export class SettingsUI {
       <h3>🎮 Gra</h3>
       <div class="set-row">${tog('sound', '🔊 Dźwięk', s.sound)}${tog('music', '🎵 Muzyka', s.music)}</div>
       <div class="set-row">${tog('showFps', '📈 Pokaż licznik FPS', s.showFps)}</div>
-      <div class="set-row"><b>🖥️ Grafika</b><div class="seg">${(['low', 'medium', 'high'] as const).map((q) => `<button class="${s.graphics === q ? 'on' : ''}" data-gfx="${q}">${q === 'low' ? 'Niska' : q === 'medium' ? 'Średnia' : 'Wysoka'}</button>`).join('')}</div></div>
+      <div class="set-row"><b>🖥️ Grafika</b><div class="seg">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<button class="${s.graphics === q ? 'on' : ''}" data-gfx="${q}">${{ auto: '✨ Automatyczna', low: 'Niska', medium: 'Średnia', high: 'Wysoka' }[q]}</button>`).join('')}</div></div>
+      <div class="set-row"><b>🌗 Pora dnia</b><div class="seg">${(['auto', 'day'] as const).map((q) => `<button class="${s.dayCycle === q ? 'on' : ''}" data-cycle="${q}">${q === 'auto' ? '🌅 Zmienia się' : '☀️ Zawsze dzień'}</button>`).join('')}</div></div>
       <h3>📍 GPS</h3>
       <div class="set-row">${tog('gpsLights', '🟣 Linia GPS na jezdni', s.gpsLights)}${tog('gpsVoice', '🗣️ Głos nawigacji po polsku', s.gpsVoice)}</div>
       <h3>💾 Zapis gry – ${this.save.info.icon} ${this.save.info.name}</h3>
@@ -108,6 +110,11 @@ export class SettingsUI {
     this.body.querySelectorAll<HTMLButtonElement>('[data-gfx]').forEach((b) => (b.onclick = () => {
       s.graphics = b.dataset.gfx as never;
       this.hooks.onGraphics(s.graphics);
+      this.save.markDirty();
+      this.render();
+    }));
+    this.body.querySelectorAll<HTMLButtonElement>('[data-cycle]').forEach((b) => (b.onclick = () => {
+      s.dayCycle = b.dataset.cycle as 'auto' | 'day';
       this.save.markDirty();
       this.render();
     }));

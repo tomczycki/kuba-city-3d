@@ -1,4 +1,8 @@
-import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3, type Mesh } from '@babylonjs/core';
+import { DefaultRenderingPipeline, Engine, Scene, Color3, Vector3, type AbstractMesh, type Mesh } from '@babylonjs/core';
+import { CYCLE, DAY_START, FIXED_DAY } from '../config/time';
+import { Geo } from '../gfx/geo';
+import { dayLook, phaseOf } from '../world/daynight';
+import { AutoQuality, detectDevice, initialLevel, profileFor, type Quality, type QualitySetting } from './quality';
 import { CARS, getCar } from '../config/cars';
 import { defaultMods } from '../config/tuning';
 import type { ImpactResult } from '../entities/carDamage';
@@ -84,6 +88,19 @@ export class Game {
 
   state: State = 'loading';
   inCar: Car | null = null;
+  /** pora dnia w sekundach cyklu (30 min) */
+  dayTime = DAY_START;
+  /** aktualny poziom grafiki (po rozstrzygnięciu „automatycznej”) */
+  quality: Quality = 'high';
+  private autoQ: AutoQuality | null = null;
+  /** ruchome obiekty rzucające cień (auta, postać) */
+  private casters: AbstractMesh[] = [];
+  private casterAt = { x: Infinity, z: Infinity };
+  private playerBlob: Mesh | null = null;
+  private lodTimer = 0;
+  private phaseId = '';
+  private staleTab = false;
+  private writeWarned = false;
   private t = 0;
   private acc = 0;
   private mapOpen = false;
@@ -105,6 +122,7 @@ export class Game {
 
   // ------------------------------------------------------------------ INIT
   async init(canvas: HTMLCanvasElement): Promise<void> {
+    this.watchSave();
     const setLoad = async (p: number, text: string) => {
       $('loadBar').style.width = `${p}%`;
       $('loadText').textContent = text;
@@ -129,14 +147,12 @@ export class Game {
     await this.phys.init();
 
     await setLoad(30, 'Niebo i światło…');
-    this.sky = new Sky(this.scene, this.mats, this.save.data.settings.shadows);
+    this.sky = new Sky(this.scene, this.save.data.settings.shadows);
 
     await setLoad(45, 'Budujemy miasto…');
-    this.city = new City(this.scene, this.mats, this.phys, this.sky.shadows);
+    this.city = new City(this.scene, this.mats, this.phys);
     this.city.build();
-    this.sky.shadows.getShadowMap()!.renderList = this.city.meshes.filter((m) => m.name.startsWith('block_') || m.name === 'roads');
-    for (const m of this.city.meshes) m.receiveShadows = true;
-    this.sky.shadows.getShadowMap()!.refreshRate = 1;
+    this.dayTime = this.save.data.timeOfDay;
 
     await setLoad(70, 'Monety, samochody i ludzie…');
     this.fx = new Effects(this.scene);
@@ -145,7 +161,10 @@ export class Game {
     this.setupPlayer();
     this.rig = new CameraRig(this.scene, this.phys);
     this.npcs = new MissionNpcs(this.scene, this.mats, this.city);
-    this.sky.shadows.addShadowCaster(this.player.model.body.getChildMeshes()[0]);
+    for (const m of this.player.model.root.getChildMeshes()) this.registerCaster(m as Mesh);
+    this.playerBlob = new Geo().decal(1.0, 1.0).toMesh('player_blob', this.scene, this.mats.blobRound, { receive: false })!;
+    this.playerBlob.unfreezeWorldMatrix();
+    this.playerBlob.doNotSyncBoundingInfo = false;
 
     await setLoad(85, 'Interfejs…');
     this.setupPipeline();
@@ -216,49 +235,72 @@ export class Game {
     window.addEventListener('resize', () => this.engine.resize());
     window.addEventListener('beforeunload', () => this.persist(true));
     window.addEventListener('pagehide', () => this.persist(true));
-    // ta sama gra w drugiej karcie: nie nadpisujemy nowszego zapisu starszym
-    let staleTab = false;
-    window.addEventListener('storage', (e) => {
-      if (e.key !== profileKey(this.save.profile) || !e.newValue) return;
-      this.save.frozen = true;
-      staleTab = true;
-      this.hud.toast('Gra jest otwarta w innej karcie – tu nie zapisuję. Odśwież stronę.', 'bad');
-    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.persist(true);
-      else if (staleTab) location.reload();
+      else if (this.staleTab) location.reload();
     });
   }
 
+  /** zapisy z innej karty i błędy zapisu – od samego początku, także w czasie ładowania */
+  private watchSave(): void {
+    this.save.onConflict = () => this.showSaveWarning();
+    this.save.onWriteError = () => {
+      if (this.writeWarned) return;
+      this.writeWarned = true;
+      this.hud.toast('Nie udało się zapisać gry – w przeglądarce brakuje miejsca. Wyeksportuj zapis do pliku (Ustawienia).', 'bad');
+    };
+    $('saveReload').onclick = () => location.reload();
+    // ta sama gra w drugiej karcie: nie nadpisujemy nowszego zapisu starszym
+    window.addEventListener('storage', (e) => {
+      if (e.key === profileKey(this.save.profile) && e.newValue && this.save.isStale()) this.showSaveWarning();
+    });
+  }
+
+  private showSaveWarning(): void {
+    this.save.frozen = true;
+    this.staleTab = true;
+    $('saveWarn').classList.remove('hidden');
+  }
+
   /**
-   * Trzy poziomy grafiki (każdy świadomie tańszy od poprzedniego):
-   *  - Wysoka: rozdzielczość do 1,75× (ostre ekrany), bloom pół-rozdz., FXAA, cień 2048 co klatkę.
-   *  - Średnia: rozdzielczość do 1,25×, lekki bloom (ćwierć-rozdz., mały kernel), FXAA, cień 1024 co 2. klatkę.
-   *  - Niska: rozdzielczość 0,8× (renderujemy 80% pikseli), bez bloomu/FXAA/winiety/cieni, mniej świateł i cząsteczek.
+   * Cztery ustawienia grafiki: Automatyczna (dobiera poziom i rozdzielczość do urządzenia),
+   * Niska (bez cieni i efektów, mniej pikseli), Średnia, Wysoka.
    */
-  applyGraphics(q: 'low' | 'medium' | 'high'): void {
+  applyGraphics(q: QualitySetting): void {
     this.save.data.settings.graphics = q;
     const dpr = window.devicePixelRatio || 1;
-    const scale = q === 'high' ? Math.min(dpr, 1.75) : q === 'medium' ? Math.min(dpr, 1.25) : 0.8;
+    if (q === 'auto') {
+      this.autoQ ??= new AutoQuality(this.save.data.settings.autoGraphics || initialLevel(detectDevice()), dpr);
+      this.applyQuality(this.autoQ.level, this.autoQ.scale);
+    } else {
+      this.autoQ = null;
+      this.applyQuality(q, profileFor(q, dpr).maxScale);
+    }
+    this.save.markDirty();
+  }
+
+  private applyQuality(q: Quality, scale: number): void {
+    this.quality = q;
+    const cfg = profileFor(q, window.devicePixelRatio || 1);
     this.engine.setHardwareScalingLevel(1 / scale);
     const p = this.pipe;
     if (p) {
-      p.bloomEnabled = q !== 'low';
-      p.bloomScale = q === 'high' ? 0.5 : 0.25;
-      p.bloomKernel = q === 'high' ? 48 : 24;
-      p.fxaaEnabled = q !== 'low';
-      p.imageProcessing.vignetteEnabled = q !== 'low';
+      p.bloomEnabled = cfg.bloom;
+      p.bloomScale = cfg.bloomScale;
+      p.bloomKernel = cfg.bloomKernel;
+      p.fxaaEnabled = cfg.fxaa;
+      p.imageProcessing.vignetteEnabled = cfg.vignette;
     }
     const sm = this.sky.shadows.getShadowMap();
-    const shadowsOn = this.save.data.settings.shadows && q !== 'low';
+    const shadowsOn = this.save.data.settings.shadows && cfg.shadows;
     if (sm) {
-      sm.refreshRate = q === 'high' ? 1 : 2;
-      const size = q === 'high' ? 2048 : 1024;
-      if (shadowsOn && sm.getSize().width !== size) sm.resize(size);
+      sm.refreshRate = cfg.shadowEvery;
+      if (shadowsOn && sm.getSize().width !== cfg.shadowSize) sm.resize(cfg.shadowSize);
     }
     this.sky.sun.shadowEnabled = shadowsOn;
-    this.fx.quality = q === 'low' ? 0.4 : q === 'medium' ? 0.7 : 1;
-    this.save.markDirty();
+    this.fx.quality = cfg.fx;
+    this.refreshCasters(undefined, undefined, true);
+    this.lodTimer = 0;
   }
 
   pipe: DefaultRenderingPipeline | null = null;
@@ -268,24 +310,52 @@ export class Game {
     this.pipe = p;
     p.fxaaEnabled = true;
     p.bloomEnabled = true;
-    p.bloomThreshold = 0.88;
-    p.bloomWeight = 0.22;
+    p.bloomThreshold = 0.95;
+    p.bloomWeight = 0.16;
     p.bloomKernel = 48;
     p.bloomScale = 0.5;
     p.imageProcessingEnabled = true;
-    p.imageProcessing.contrast = 1.18;
+    p.imageProcessing.contrast = 1.16;
     p.imageProcessing.exposure = 1.05;
     p.imageProcessing.vignetteEnabled = true;
-    p.imageProcessing.vignetteWeight = 1.6;
+    p.imageProcessing.vignetteWeight = 1.5;
     p.imageProcessing.vignetteColor.set(0.1, 0.15, 0.3, 0);
-    void Color3;
   }
 
-  /** (ponownie) rejestruje siatkę nadwozia jako rzucającą cień; usuwa zniszczone */
-  private registerCaster(m: Mesh): void {
+  /** pora dnia → niebo, światła, okna, latarnie, reflektory */
+  private applyDaylight(t: number): void {
+    const look = dayLook(t, this.sky.look);
+    this.sky.apply(look);
+    const n = look.night;
+    const m = this.mats;
+    m.night = n;
+    m.windowLit.emissiveColor.set(1.05 * n, 0.82 * n, 0.44 * n);
+    m.lampBulb.emissiveColor.set(0.72 + 0.68 * n, 0.72 + 0.5 * n, 0.68 + 0.16 * n);
+    m.lampPool.alpha = 0.62 * n;
+    m.headBeam.alpha = 0.45 * n;
+    if (this.pipe) this.pipe.imageProcessing.exposure = look.exposure;
+  }
+
+  /** tylko pobliskie bryły rzucają cień (reszta i tak nie mieści się w mapie cieni) */
+  private refreshCasters(x = this.casterAt.x, z = this.casterAt.z, force = false): void {
     const sm = this.sky.shadows.getShadowMap();
-    if (sm?.renderList) sm.renderList = sm.renderList.filter((x) => !x.isDisposed());
-    this.sky.shadows.addShadowCaster(m);
+    if (!sm || !this.city) return;
+    if (!force && Math.hypot(x - this.casterAt.x, z - this.casterAt.z) < 12) return;
+    this.casterAt = { x, z };
+    const r = profileFor(this.quality, 1).shadowRadius;
+    const near = this.city.casterChunks
+      .filter((c) => Math.hypot(Math.max(0, Math.abs(x - c.x) - c.size / 2), Math.max(0, Math.abs(z - c.z) - c.size / 2)) < r)
+      .map((c) => c.mesh);
+    this.casters = this.casters.filter((m) => !m.isDisposed());
+    sm.renderList = [...near, ...this.casters];
+  }
+
+  /** (ponownie) rejestruje siatkę jako rzucającą cień; światła i szyby pomijamy */
+  private registerCaster(m: Mesh): void {
+    if (m.name.endsWith('_glow') || m.name.endsWith('_glass')) return;
+    if (!this.casters.includes(m)) this.casters.push(m);
+    const list = this.sky.shadows.getShadowMap()?.renderList;
+    if (list && !list.includes(m)) list.push(m);
   }
 
   private setupCars(): void {
@@ -316,6 +386,7 @@ export class Game {
     this.player = new Player(this.scene, this.mats, this.phys, x, z, yaw);
     this.player.carSurfaces = () => this.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, w: c.def.width, l: c.def.length }));
     this.player.postStep();
+    this.casterAt = { x, z };
     const inCarId = this.save.data.inCar;
     if (inCarId) {
       const car = this.cars.find((c) => c.def.id === inCarId);
@@ -354,7 +425,7 @@ export class Game {
 
   private newGame(): void {
     if (!confirm(`Na pewno zacząć od nowa jako ${this.save.info.name}? Obecny zapis zostanie w kopii (Ustawienia → Przywróć kopię).`)) return;
-    this.save.reset();
+    if (!this.save.reset()) return alert('W przeglądarce brakuje miejsca na kopię, więc nie zaczynam od nowa. Najpierw wyeksportuj zapis do pliku (Ustawienia).');
     location.reload();
   }
 
@@ -369,7 +440,10 @@ export class Game {
       if (await importSave(this.save, (m) => alert(m))) location.reload();
     } else if (typeof a === 'object') {
       const b = this.save.backups().find((x) => x.id === a.restore);
-      if (b && confirm(`Przywrócić kopię „${b.label}” (${describe(b.data)})? Obecny stan gry zostanie zastąpiony.`) && this.save.restore(b.id)) location.reload();
+      if (b && confirm(`Przywrócić kopię „${b.label}” (${describe(b.data)})? Obecny stan trafi do kopii „Sprzed przywrócenia”.`)) {
+        if (this.save.restore(b.id)) location.reload();
+        else alert('Nie udało się przywrócić kopii (brak miejsca w przeglądarce). Nic nie zmieniono.');
+      }
     } else {
       const msg = await managePin(this.save.profile);
       if (msg) alert(msg);
@@ -378,6 +452,8 @@ export class Game {
   }
 
   private begin(): void {
+    // karta wczytana wcześniej (np. otwarta w tle) ma stary stan – najpierw trzeba wczytać nowszy
+    if (this.save.conflict || this.save.isStale()) return this.showSaveWarning();
     this.audio.start();
     this.audio.apply();
     $('start').classList.add('hidden');
@@ -409,11 +485,11 @@ export class Game {
     $('bHelp').onclick = () => this.setPaused(true);
     $('pResume').onclick = () => this.setPaused(false);
     $('pSave').onclick = () => {
-      this.persist(true);
-      this.hud.toast('Gra zapisana! 💾', 'good');
+      if (this.persist(true)) this.hud.toast('Gra zapisana! 💾', 'good');
+      else this.hud.toast('Nie udało się zapisać gry.', 'bad');
     };
     $('pExit').onclick = () => {
-      this.persist(true);
+      if (!this.persist(true) && !this.save.conflict && !confirm('Nie udało się zapisać gry (brak miejsca w przeglądarce). Wyjść mimo to?')) return;
       this.save.frozen = true;
       SaveSystem.lockAll();
       location.reload();
@@ -776,7 +852,12 @@ export class Game {
     }
     else if (this.state === 'play') this.update(dt);
     this.updateSceneBits(dt);
+    this.applyDaylight(this.state === 'play' && this.save.data.settings.dayCycle === 'auto' ? this.dayTime : FIXED_DAY);
     this.scene.render();
+    if (this.autoQ && this.state === 'play' && !this.paused && !document.hidden && this.autoQ.sample(this.engine.getDeltaTime())) {
+      this.applyQuality(this.autoQ.level, this.autoQ.scale);
+      this.save.data.settings.autoGraphics = this.autoQ.level;
+    }
     this.input.endFrame();
     this.tickFps(dt);
     const hideTouch = this.state !== 'play' || this.dialog.open || this.mapOpen || this.paused || this.settings.open || this.ws.active || !$('levelUp').classList.contains('hidden') || !$('raceRes').classList.contains('hidden');
@@ -818,7 +899,7 @@ export class Game {
       cz = this.garagePos.z + 10;
     cam.position.set(cx + Math.cos(a) * 55, 24, cz + Math.sin(a) * 55);
     cam.setTarget(new Vector3(cx, 4, cz));
-    this.sky.follow(cx, cz, dt, this.t);
+    this.sky.follow(cx, cz, this.t);
   }
 
   private updateSceneBits(dt: number): void {
@@ -830,6 +911,13 @@ export class Game {
     this.mats.tlNS.emissiveColor = p < 8 ? g : p < 10 ? y : r;
     this.mats.tlEW.emissiveColor = p < 10 ? r : p < 18 ? g : y;
     this.fx.update(dt);
+    // dalekie drzewa w uproszczeniu
+    this.lodTimer -= dt;
+    if (this.lodTimer <= 0) {
+      this.lodTimer = 0.3;
+      const cam = this.rig.camera.position;
+      this.city.props.updateLod(cam.x, cam.z, profileFor(this.quality, 1).lodDistance);
+    }
   }
 
   private update(dt: number): void {
@@ -892,7 +980,11 @@ export class Game {
       this.rig.camera.position.copyFrom(this.freeCam.p);
       this.rig.camera.setTarget(this.freeCam.t);
     } else if (!ui || this.state === 'play') this.rig.update(dt, inp, { x: tx, z: tz, yaw: tyaw, speed: spd, maxSpeed: car ? car.def.maxSpeed : 8, y: car ? 0.12 : this.player.visY }, !!car);
-    this.sky.follow(tx, tz, dt, this.t);
+    this.sky.follow(tx, tz, this.t);
+    this.refreshCasters(tx, tz);
+    this.updatePhase();
+    this.updatePlayerBlob();
+    if (!this.paused && !this.settings.open && this.save.data.settings.dayCycle === 'auto') this.dayTime = (this.dayTime + dt) % CYCLE;
     this.updateGps(dt);
 
     // --- uszkodzenia
@@ -965,6 +1057,28 @@ export class Game {
     this.save.tick(dt);
   }
 
+  private updatePhase(): void {
+    const ph = this.save.data.settings.dayCycle === 'auto' ? phaseOf(this.dayTime) : phaseOf(FIXED_DAY);
+    if (ph.id === this.phaseId) return;
+    const first = !this.phaseId;
+    this.phaseId = ph.id;
+    this.hud.setPhase(ph.icon, ph.label);
+    if (!first && ph.id === 'wieczor') this.hud.toast('🌆 Zapada wieczór – zapalają się latarnie.', 'info');
+    if (!first && ph.id === 'poranek') this.hud.toast('🌅 Wstaje nowy dzień!', 'info');
+  }
+
+  private updatePlayerBlob(): void {
+    const b = this.playerBlob;
+    if (!b) return;
+    const on = !this.inCar && this.player.model.root.isEnabled();
+    if (b.isEnabled() !== on) b.setEnabled(on);
+    if (!on) return;
+    const p = this.player.model.root.position;
+    const ground = this.phys.groundAt(p.x, p.z, this.player.visY + 0.05);
+    b.position.set(p.x, ground + 0.016, p.z);
+    b.scaling.setAll(Math.max(0.45, 1 - Math.max(0, this.player.visY - ground) * 0.3));
+  }
+
   private onCarHit(car: Car, h: ImpactResult): void {
     const power = Math.min(1, h.dv / 14);
     // punkt uderzenia: przed/za/obok auta
@@ -1018,16 +1132,18 @@ export class Game {
     }).join('');
   }
 
-  private persist(force: boolean): void {
-    if (this.state !== 'play') return;
+  /** false = nie ma czego zapisać albo zapis się nie udał */
+  private persist(force: boolean): boolean {
+    if (this.state !== 'play') return false;
     const d = this.save.data;
     const car = this.inCar;
     d.player = { x: car ? car.x : this.player.x, z: car ? car.z : this.player.z, yaw: car ? car.yaw : this.player.yaw };
     d.inCar = car ? car.def.id : null;
     for (const c of this.cars) d.carPos[c.def.id] = { x: c.x, z: c.z, yaw: c.yaw };
     d.activeNav = this.nav.target ? { ...this.nav.target } : null;
+    d.timeOfDay = Math.round(this.dayTime);
     this.save.markDirty();
-    if (force) this.save.save();
+    return force ? this.save.save() : true;
   }
 
   private updateHud(dt: number, car: Car | null, x: number, z: number, spd: number): void {

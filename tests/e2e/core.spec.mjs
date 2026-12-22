@@ -24,7 +24,7 @@ export async function run() {
   await page.reload({ waitUntil: 'load' });
   await ready();
   const old = await G(() => { const s = window.__game.game.save.data; return { money: s.money, fps: s.settings.showFps, gfx: s.settings.graphics, races: typeof s.races, legacy: !!localStorage.getItem('kubacity3d.save.v1') }; });
-  t.ok(old.money === 55 && old.fps === false && old.gfx === 'high' && old.races === 'object' && old.legacy, 'stary zapis: zmigrowany, brakujące pola domyślne, oryginał zostaje', old);
+  t.ok(old.money === 55 && old.fps === false && old.gfx === 'auto' && old.races === 'object' && old.legacy, 'stary zapis: zmigrowany, brakujące pola domyślne, oryginał zostaje', old);
 
   await begin(page);
   // --- wsiadanie do auta + GPS

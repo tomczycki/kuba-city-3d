@@ -53,11 +53,16 @@ export class Car {
   private cz = 0;
   private cy = 0;
   private lockTag: Mesh | null = null;
+  private groundY = 0.05;
+  private groundAtX = Infinity;
+  private groundAtZ = Infinity;
+  private mats: Mats;
   /** zgłasza nowe nadwozie (rejestracja cienia) */
   onBody: ((m: Mesh) => void) | null = null;
 
   constructor(public def: CarDef, private scene: Scene, mats: Mats, private phys: Physics, x: number, z: number, yaw: number, state: CarSave) {
     this.state = state;
+    this.mats = mats;
     this.body = phys.createCarBody(x, z, yaw, def.width / 2, def.length / 2);
     this.model = buildCarModel(scene, mats, { ...def, body: paintColor(state.mods.paint) }, def.id, state.mods.plate);
     this.model.onRebuild = (body) => this.onBody?.(body);
@@ -310,6 +315,16 @@ export class Car {
     const r = this.model.root;
     r.position.set(x, 0.1, z);
     r.rotation.y = yaw;
+    // cień i snop świateł leżą na nawierzchni pod autem
+    if (Math.abs(x - this.groundAtX) + Math.abs(z - this.groundAtZ) > 0.4) {
+      this.groundAtX = x;
+      this.groundAtZ = z;
+      this.groundY = this.phys.groundAt(x, z, 0.3, true);
+    }
+    this.model.blob.position.y = this.groundY - 0.1 + 0.012;
+    this.model.beam.position.y = this.groundY - 0.1 + 0.035;
+    const beamOn = this.occupied && this.mats.night > 0.05;
+    if (this.model.beam.isEnabled() !== beamOn) this.model.beam.setEnabled(beamOn);
     this.model.tilt.rotation.x = this.tiltPitch;
     this.model.tilt.rotation.z = this.tiltRoll;
     const spin = (this.speed * dt) / WHEEL_R;

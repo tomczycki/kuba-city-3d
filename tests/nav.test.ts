@@ -44,6 +44,17 @@ ok(snapToRoad(3, 40).p.x === 0, 'snap do ulicy x=0');
   ok(right.pts.every((p) => p.x > -0.1 && p.z < 0.1), 'skręt w prawo nie zjeżdża na lewy pas');
 }
 
+// --- skręt ok. 50 m przed autem też musi być zapowiedziany (dawniej bywał gubiony)
+{
+  const grid = new NavGrid([]);
+  const missing: number[] = [];
+  for (let z = -64; z <= -36; z += 0.5) {
+    const r = planRoute(grid, { x: -2.5, z, yaw: Math.PI }, { x: 60, z: -100 }, 'car');
+    if (r.turns[0]?.dir !== 'left') missing.push(z);
+  }
+  ok(missing.length === 0, `pierwszy skręt wykryty z każdej odległości (brak dla z=${missing.join(', ')})`);
+}
+
 // --- siatka: obejście budynku
 {
   const obs = [box(40, 40, 20, 30)];

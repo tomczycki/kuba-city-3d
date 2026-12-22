@@ -53,13 +53,31 @@ export class Route {
     // skręty z rogów trasy drogowej (rzut na gotową linię, kolejno)
     let hint = 0;
     for (const c of opts.corners ?? []) {
-      const pr = this.project(c.x, c.z, hint);
-      if (pr.dist > 4) continue;
-      hint = pr.s;
-      this.turns.push(this.turnAt(pr.s, c.dir));
+      const at = this.passS(c.x, c.z, hint, 4);
+      if (at === null) continue;
+      hint = at;
+      this.turns.push(this.turnAt(at, c.dir));
     }
     for (const [a, b] of opts.detect ?? []) this.detectTurns(a, b);
     this.turns.sort((a, b) => a.s - b.s);
+  }
+
+  /** pierwsze (od `from` metrów) przejście trasy obok punktu; null, gdy trasa go nie mija w odległości `max` */
+  private passS(x: number, z: number, from: number, max: number): number | null {
+    let best: { s: number; d: number } | null = null;
+    for (let i = 0; i < this.pts.length - 1; i++) {
+      if (this.cum[i + 1] <= from) continue;
+      const a = this.pts[i],
+        dx = this.pts[i + 1].x - a.x,
+        dz = this.pts[i + 1].z - a.z;
+      const len = this.cum[i + 1] - this.cum[i] || 1e-6;
+      const t = Math.max(0, (from - this.cum[i]) / len, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (len * len)));
+      const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      if (d <= max) {
+        if (!best || d < best.d) best = { s: this.cum[i] + len * t, d };
+      } else if (best) break;
+    }
+    return best?.s ?? null;
   }
 
   private turnAt(s: number, dir: TurnDir): Turn {

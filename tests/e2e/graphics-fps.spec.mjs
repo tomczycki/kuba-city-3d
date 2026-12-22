@@ -3,7 +3,7 @@
 // NIE oddają wydajności na prawdziwej karcie graficznej / telefonie.
 import { T, begin, launch, until } from './lib.mjs';
 
-export const name = 'grafika: licznik FPS i poziomy low / medium / high';
+export const name = 'grafika: licznik FPS, poziomy jakości, pora dnia';
 
 export async function run() {
   const t = new T(name);
@@ -44,6 +44,31 @@ export async function run() {
   t.ok(out.low.shadows === false && out.low.bloom === false && out.low.fxaa === false, 'niska: bez cieni, bloomu i FXAA', out.low);
   t.ok(out.high.bloom && out.high.shadows && out.high.shadowSize === 2048, 'wysoka: bloom + cienie 2048', out.high);
   t.ok(out.medium.shadowSize === 1024, 'średnia: cienie 1024', out.medium);
+  // cztery ustawienia grafiki i przełącznik pory dnia w ustawieniach
+  await G(() => window.__game.game.settings.toggle(true));
+  const ui = await G(() => ({ gfx: document.querySelectorAll('[data-gfx]').length, cycle: document.querySelectorAll('[data-cycle]').length }));
+  t.ok(ui.gfx === 4 && ui.cycle === 2, 'ustawienia: 4 poziomy grafiki i przełącznik pory dnia', ui);
+  await page.click('[data-gfx="auto"]');
+  t.ok(await G(() => window.__game.game.save.data.settings.graphics === 'auto' && ['low', 'medium', 'high'].includes(window.__game.game.quality)), 'tryb automatyczny wybiera konkretny poziom');
+  await G(() => window.__game.game.settings.toggle(false));
+  // noc: świecą okna i latarnie; „zawsze dzień” je wyłącza
+  const light = () => G(async () => {
+    await new Promise((r) => setTimeout(r, 500));
+    const m = window.__game.game.mats;
+    return { night: +m.night.toFixed(2), window: +m.windowLit.emissiveColor.r.toFixed(2), pool: +m.lampPool.alpha.toFixed(2) };
+  });
+  await G(() => { const g = window.__game.game; g.save.data.settings.dayCycle = 'auto'; g.dayTime = 1500; });
+  const night = await light();
+  t.ok(night.night > 0.9 && night.window > 0.9 && night.pool > 0.4, 'noc: okna i latarnie świecą', night);
+  await G(() => (window.__game.game.save.data.settings.dayCycle = 'day'));
+  const day = await light();
+  t.ok(day.night === 0 && day.pool === 0, '„zawsze dzień”: bez nocnych świateł', day);
+  // pora dnia płynie i jest zapisywana
+  await G(() => { const g = window.__game.game; g.save.data.settings.dayCycle = 'auto'; g.dayTime = 700; });
+  await page.waitForTimeout(1500);
+  const saved = await G(() => { const g = window.__game.game; g.persist(true); return { now: g.dayTime, saved: g.save.data.timeOfDay }; });
+  t.ok(saved.now > 700 && Math.abs(saved.saved - saved.now) <= 1, 'pora dnia płynie i trafia do zapisu', saved);
+
   await browser.close();
   t.ok(errs.length === 0, 'brak błędów konsoli', errs.slice(0, 3));
   return t;

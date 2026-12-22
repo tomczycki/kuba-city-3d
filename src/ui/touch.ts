@@ -223,6 +223,11 @@ export class TouchControls {
     canvas.addEventListener('lostpointercapture', up);
   }
 
+  /** po input.clear() w trakcie gry: trzymane przyciski działają dalej (np. gaz przy starcie wyścigu) */
+  reapply(): void {
+    for (const b of BUTTONS) if (b.type === 'hold' && this.held.has(b.id)) this.input.hold(b.key, true);
+  }
+
   /** puszcza wszystko (np. gdy otwiera się okno) */
   private releaseAll(): void {
     for (const b of BUTTONS) if (b.type === 'hold') this.input.hold(b.key, false);

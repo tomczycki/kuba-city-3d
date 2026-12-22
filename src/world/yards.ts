@@ -1,14 +1,13 @@
 import type { Yard } from '../config/districts';
 import { pick, range } from '../core/rng';
-import { shade } from '../gfx/geo';
 import type { Ctx } from './ctx';
 import { Y_WALK } from './ctx';
-import { bench, bin, bush, flowers, fountain, floodlight, goalPost, lamp, parkedCar, sandbox, slide, stall, swings, tree } from './props';
+import { bench, bin, bush, flowers, fountain, floodlight, goalPost, lamp, parkedCar, roadSign, sandbox, slide, stall, swings, tree, hydrant } from './props';
 
 const Y1 = Y_WALK + 0.02;
 
 function lawn(c: Ctx, x0: number, z0: number, x1: number, z1: number, col = '#86cf4a'): void {
-  c.g.flat(x0, z0, x1, z1, Y1, col);
+  c.grass.flat(x0, z0, x1, z1, Y1, col);
   c.map.ground.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, rot: 0, color: col });
 }
 
@@ -19,7 +18,7 @@ function coinRing(c: Ctx, cx: number, cz: number, r: number, n: number, v = 1): 
   }
 }
 
-function paved(c: Ctx, x0: number, z0: number, x1: number, z1: number, a = '#ddd7ca', b = '#cfc8b8'): void {
+function paved(c: Ctx, x0: number, z0: number, x1: number, z1: number, a = '#dad4c7', b = '#d4cebf'): void {
   const S = 6;
   const nx = Math.ceil((x1 - x0) / S),
     nz = Math.ceil((z1 - z0) / S);
@@ -27,7 +26,7 @@ function paved(c: Ctx, x0: number, z0: number, x1: number, z1: number, a = '#ddd
     for (let j = 0; j < nz; j++) {
       const xa = x0 + i * S,
         za = z0 + j * S;
-      c.g.flat(xa, za, Math.min(x1, xa + S), Math.min(z1, za + S), Y1, (i + j) % 2 ? a : b);
+      c.paving.flat(xa, za, Math.min(x1, xa + S), Math.min(z1, za + S), Y1, (i + j) % 2 ? a : b);
     }
   c.map.ground.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, rot: 0, color: '#d9d3c4' });
 }
@@ -43,9 +42,9 @@ export function buildYard(c: Ctx, type: Yard, x0: number, z0: number, x1: number
     case 'park': {
       lawn(c, x0, z0, x1, z1, '#7ccf52');
       // ścieżki
-      c.g.flat(x0, cz - 1.6, x1, cz + 1.6, Y1 + 0.01, '#ecd9a8');
-      c.g.flat(cx - 1.6, z0, cx + 1.6, z1, Y1 + 0.01, '#ecd9a8');
-      c.g.cyl(cx, Y1, cz, 8.5, 8.5, 0.02, 18, '#e6cf96');
+      c.paving.flat(x0, cz - 1.6, x1, cz + 1.6, Y1 + 0.01, '#ecd9a8');
+      c.paving.flat(cx - 1.6, z0, cx + 1.6, z1, Y1 + 0.01, '#ecd9a8');
+      c.paving.cyl(cx, Y1, cz, 8.5, 8.5, 0.02, 18, '#e6cf96');
       fountain(c, cx, cz, 4.4);
       // staw
       const px = cx + (variant % 2 ? -1 : 1) * W * 0.24,
@@ -101,7 +100,7 @@ export function buildYard(c: Ctx, type: Yard, x0: number, z0: number, x1: number
     }
     case 'plaza':
     case 'fountain': {
-      paved(c, x0, z0, x1, z1, type === 'fountain' ? '#e3ddd0' : '#dcd6c8', type === 'fountain' ? '#d3ccbb' : '#cdc6b6');
+      paved(c, x0, z0, x1, z1, type === 'fountain' ? '#dfd9cc' : '#d9d3c6', type === 'fountain' ? '#d9d2c2' : '#d2ccbd');
       if (type === 'fountain') {
         fountain(c, cx, cz, 6.2);
         for (let i = 0; i < 8; i++) {
@@ -122,13 +121,15 @@ export function buildYard(c: Ctx, type: Yard, x0: number, z0: number, x1: number
         bin(c, cx - 4, cz + 3);
         lamp(c, cx + 8, cz + 2);
         lamp(c, cx - 8, cz - 2);
+        for (const [fx, fz] of [[x0 + 5, cz - 5], [x1 - 5, cz + 5], [cx - 9, z1 - 9], [cx + 9, z0 + 9]]) flowers(c, fx, fz);
+        hydrant(c, x0 + 2.4, cz);
         coinRing(c, cx, cz, 5, 8);
       }
       for (const [lx, lz] of [[x0 + 2.5, z0 + 2.5], [x1 - 2.5, z0 + 2.5], [x0 + 2.5, z1 - 2.5], [x1 - 2.5, z1 - 2.5]]) lamp(c, lx, lz);
       break;
     }
     case 'market': {
-      paved(c, x0, z0, x1, z1, '#e7dcc6', '#d9ccb2');
+      paved(c, x0, z0, x1, z1, '#e3d8c2', '#dccfb6');
       const cols = ['#e63946', '#2a9d8f', '#ffb703', '#118ab2', '#9b5de5', '#f77f00'];
       const n = Math.max(2, Math.floor((W - 8) / 9));
       for (let i = 0; i < n; i++) {
@@ -166,7 +167,7 @@ export function buildYard(c: Ctx, type: Yard, x0: number, z0: number, x1: number
         pd = Math.min(40, D - 10);
       const pz = cz + 2;
       const stripes = 8;
-      for (let i = 0; i < stripes; i++) c.g.flat(cx - pw / 2 + (i * pw) / stripes, pz - pd / 2, cx - pw / 2 + ((i + 1) * pw) / stripes, pz + pd / 2, Y1 + 0.01, i % 2 ? '#4fb34a' : '#5cc255');
+      for (let i = 0; i < stripes; i++) c.grass.flat(cx - pw / 2 + (i * pw) / stripes, pz - pd / 2, cx - pw / 2 + ((i + 1) * pw) / stripes, pz + pd / 2, Y1 + 0.01, i % 2 ? '#4fb34a' : '#5cc255');
       c.map.ground.push({ x: cx, z: pz, w: pw, d: pd, rot: 0, color: '#4fb34a' });
       const L = '#ffffff';
       const yy = Y1 + 0.02,
@@ -191,21 +192,23 @@ export function buildYard(c: Ctx, type: Yard, x0: number, z0: number, x1: number
       break;
     }
     case 'parking': {
-      c.g.flat(x0, z0, x1, z1, Y1, '#5d636c');
+      c.asphalt.flat(x0, z0, x1, z1, Y1, '#5d636c');
       c.map.ground.push({ x: cx, z: cz, w: W, d: D, rot: 0, color: '#8d939c' });
+      // znaki „Parking” w narożnikach placu
+      roadSign(c, 'parking', x0 + 1.3, z1 - 1.3, 0, 1, Y_WALK);
+      roadSign(c, 'parking', x1 - 1.3, z0 + 1.3, 0, -1, Y_WALK);
       const rows = Math.max(1, Math.floor(D / 12));
       for (let r = 0; r < rows; r++) {
         const zz = z0 + 6 + r * ((D - 12) / Math.max(1, rows - 1 || 1));
         for (let x = x0 + 4; x < x1 - 3; x += 3.4) {
           c.g.flat(x - 0.06, zz - 3.3, x + 0.06, zz + 3.3, Y1 + 0.01, '#f1f3f5');
-          if (rng() < 0.38 && x < x1 - 6) parkedCar(c, x + 1.7, zz, Math.PI / 2 * (rng() < 0.5 ? 0 : 0) + Math.PI / 2 - Math.PI / 2 + (rng() < 0.5 ? 0 : 0));
+          if (rng() < 0.38 && x < x1 - 6) parkedCar(c, x + 1.7, zz, rng() < 0.5 ? 0 : Math.PI);
         }
       }
       for (const [lx, lz] of [[x0 + 2, cz], [x1 - 2, cz]]) lamp(c, lx, lz);
       break;
     }
   }
-  void shade;
 }
 
 function windmill(c: Ctx, x: number, z: number): void {

@@ -20,7 +20,7 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
 |---|---|---|
 | 0 | Analiza kodu, pomiary i zrzuty „przed” (`tools/bench.mjs`) | ✅ |
 | 1 | GPS, sterowanie mobilne, profile i zapisy | ✅ (testy e2e: gps, touch, profiles, core) |
-| 2 | Grafika, oświetlenie, dzień i noc, wydajność, 4 poziomy jakości | ⬜ |
+| 2 | Grafika, oświetlenie, dzień i noc, wydajność, 4 poziomy jakości | ✅ (testy: graphics, quality; zrzuty) |
 | 3 | Fizyka aut, kolizje i niszczone obiekty, animacje, kamera, wygląd postaci | ⬜ |
 | 4 | Ruch uliczny i piesi | ⬜ |
 | 5 | Nowe misje, wyzwania dzienne, sklep i personalizacja | ⬜ |
@@ -49,16 +49,27 @@ Gałąź robocza: `claude/happy-hopper-xkjsxc`. **Nie łączyć z `main`, nie pu
   PIN-y jako sól + skrót).
 - Migracja `kubacity3d.save.v1` → profil Kuby (tylko gdy Kuba nie ma zapisu); stary klucz zostaje
   nienaruszony. „Nowa gra” zapisuje pusty stan (nie usuwa klucza, żeby migracja nie wróciła).
-- Zmiana profilu i „Zapisz i wyjdź” przez przeładowanie strony. Druga karta z tym samym profilem blokuje
-  zapis w starej karcie (zdarzenie `storage`).
+- Zmiana profilu i „Zapisz i wyjdź” przez przeładowanie strony. Starsza karta (także wczytana w tle) nie
+  nadpisze nowszego zapisu: `save()` porównuje `savedAt` i pokazuje ostrzeżenie `#saveWarn`.
+- Kopie „Sprzed Nowej gry / importu / przywrócenia” trzymają po 3 wersje; przy rotacji nigdy nie wypada
+  zapis o największym postępie. Brak miejsca na kopię = operacja odmówiona.
 - Ustawienia → Zapis gry: eksport/import JSON, przywracanie kopii, PIN; `src/ui/profiles.ts`.
 - Dla nowych pól w `SaveData` wystarczy dopisać je do `defaultSave()` (scalanie zachowuje nieznane pola).
   Zmiana znaczenia istniejącego pola → nowa wersja `v` i migracja w `upgrade()`.
 
-### Etapy 2–5 (skrót)
-- Instancing drzew/latarni (potrzebny też do przewracania), proceduralne tekstury, cienie kontaktowe,
-  mapa otoczenia dla lakieru, cykl 30 min (lub stały dzień), ustawienia: auto/niska/średnia/wysoka
-  z histerezą i dynamiczną rozdzielczością.
+### Grafika i oświetlenie (Etap 2)
+- Powtarzalne obiekty (drzewa 6 gatunków z LOD, latarnie, ławki, kosze, hydranty, znaki) to thin instances
+  w `src/world/propField.ts`; każdy egzemplarz ma referencję (`PropRef`) – można go przewrócić (`setMatrix`)
+  i przywrócić (`rest`). Lista rzeczy do przewrócenia: `city.breakables`.
+- Proceduralne tekstury (asfalt, płyty, trawa), cienie kontaktowe (auta, postać, NPC), odbicie nieba w lakierze
+  i szybach, napisy szyldów w jednym atlasie.
+- Cień rzucają tylko bryły w pobliżu gracza (`game.refreshCasters`).
+- Cykl doby 30 min (`src/world/daynight.ts`): niebo, słońce/księżyc, okna, latarnie, reflektory; ustawienie
+  „Zawsze dzień”; pora dnia w zapisie (`timeOfDay`).
+- Grafika: auto (domyślnie) / niska / średnia / wysoka (`src/core/quality.ts`); tryb auto najpierw obniża
+  rozdzielczość, potem poziom; po obniżeniu nie wraca do wyższego w tej sesji (bez skakania).
+
+### Etapy 3–5 (skrót)
 - Obiekty niszczone (latarnie, znaki, kosze) z przywracaniem „Napraw miasto”.
 - Ruch: auta AI na grafie pasów (światła, omijanie gracza), piesi na chodnikach; natężenie 0/mało/średnio/dużo.
 - Misje: paczki, taxi, skarby, parkowanie, szkoła jazdy, znaki drogowe, zbieranie EN/ES, sklep; wyzwania
@@ -90,3 +101,13 @@ npm run build
 npm run test:e2e    # Playwright (najpierw build); E2E_SLOW=1 uruchamia też wyścigi
 node tools/bench.mjs
 ```
+
+## Przegląd kodu etapu 1 (commit 620216c) – poprawione razem z etapem 2
+- [x] 1. Starsza karta nie nadpisuje nowszego zapisu (test e2e „karta z tła”).
+- [x] 2. Rotacja kopii chroni zapis z postępami (test „4 nowe gry”).
+- [x] 3. „Przywróć kopię” najpierw zachowuje bieżący stan.
+- [x] 4. Komunikat o zapisie zależy od wyniku; widoczne ostrzeżenie o drugiej karcie.
+- [x] 5. Brak miejsca: nowa gra / import / przywrócenie odmawiają; nieudana migracja v1 nie gubi postępów.
+- [x] 6. GPS nie gubi pierwszego skrętu (test w `tests/nav.test.ts`).
+- [x] 7. HUD nad strefami dotyku (test `elementFromPoint`).
+- [x] 8. Trzymany gaz działa po starcie wyścigu (test dotyku).

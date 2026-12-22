@@ -105,8 +105,8 @@ function damageGeo(g: Geo, glow: Geo, s: CarSpec, paint: string, hp: number): vo
   void glow;
 }
 
-/** Nadwozie (bez kół). Początek układu: środek auta na poziomie podłoża, przód = +Z. */
-export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}): void {
+/** Nadwozie (bez kół). Początek układu: środek auta na poziomie podłoża, przód = +Z. Szyby trafiają do `glass`. */
+export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}, glass: Geo = g): void {
   const m = look.mods;
   const hp = look.hp ?? 100;
   const paint = paintColor(m?.paint ?? s.body);
@@ -117,7 +117,7 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}): v
   const customSpoiler = (m?.spoiler ?? 0) > 0;
   if (s.style === 'hatch') {
     g.box(0, 0.3, 0, W, 0.55, L, paint, { top: paint });
-    g.frustum(0, 0.85, -0.15, 1.62, 2.2, 1.42, 1.65, 0.6, GLASS, { toz: -0.1 });
+    glass.frustum(0, 0.85, -0.15, 1.62, 2.2, 1.42, 1.65, 0.6, GLASS, { toz: -0.1 });
     g.box(0, 1.43, -0.22, 1.46, 0.08, 1.7, s.accent);
     for (const sx of [-0.78, 0.78]) {
       g.box(sx, 0.85, 0.82, 0.07, 0.58, 0.1, paint);
@@ -126,7 +126,7 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}): v
     g.box(0, 0.86, L * 0.3, 0.5, 0.02, L * 0.38, s.accent);
   } else if (s.style === 'sedan') {
     g.box(0, 0.3, 0, W, 0.58, L, paint);
-    g.frustum(0, 0.88, -0.2, 1.7, 2.35, 1.5, 1.75, 0.56, GLASS, { toz: -0.12 });
+    glass.frustum(0, 0.88, -0.2, 1.7, 2.35, 1.5, 1.75, 0.56, GLASS, { toz: -0.12 });
     g.box(0, 1.42, -0.3, 1.52, 0.08, 1.8, s.accent);
     for (const sx of [-0.83, 0.83]) {
       g.box(sx, 0.88, 0.88, 0.07, 0.54, 0.1, paint);
@@ -136,7 +136,7 @@ export function carBodyGeo(g: Geo, glow: Geo, s: CarSpec, look: CarLook = {}): v
     g.box(0, 0.89, -L * 0.36, 0.9, 0.02, L * 0.2, s.accent);
   } else {
     g.box(0, 0.28, 0, W, 0.5, L, paint);
-    g.frustum(0, 0.78, -0.25, 1.7, 2.1, 1.25, 1.05, 0.46, GLASS, { toz: -0.35 });
+    glass.frustum(0, 0.78, -0.25, 1.7, 2.1, 1.25, 1.05, 0.46, GLASS, { toz: -0.35 });
     g.box(0, 1.24, -0.6, 1.2, 0.07, 1.0, s.accent);
     g.frustum(0, 0.78, L * 0.32, W, L * 0.36, W * 0.9, L * 0.34, 0.06, paint, { toz: 0.02 });
     if (!customSpoiler) {
@@ -231,16 +231,18 @@ export function wheelGeo(g: Geo, style = 0): void {
 }
 
 /** Pełny, statyczny samochód (zaparkowany) wkomponowany w Geo bloku. */
-export function addParkedCar(g: Geo, glow: Geo, s: CarSpec, x: number, z: number, rot: number, y = 0.12): void {
+export function addParkedCar(g: Geo, glow: Geo, s: CarSpec, x: number, z: number, rot: number, y = 0.12, glass: Geo = g): void {
   g.pushT(x, y, z, rot);
-  glow.pushT(x, y, z, rot);
-  carBodyGeo(g, glow, s);
+  if (glow !== g) glow.pushT(x, y, z, rot);
+  if (glass !== g) glass.pushT(x, y, z, rot);
+  carBodyGeo(g, glow, s, {}, glass);
   for (const wp of wheelPositions(s)) {
     g.pushT(wp.x, WHEEL_R, wp.z, 0);
     wheelGeo(g);
     g.popT();
   }
-  glow.popT();
+  if (glass !== g) glass.popT();
+  if (glow !== g) glow.popT();
   g.popT();
 }
 
@@ -250,6 +252,10 @@ export interface CarModel {
   wheels: { pivot: TransformNode; spin: TransformNode; front: boolean }[];
   /** punkt, z którego wychodzi dym spod maski */
   smokeAnchor: Mesh;
+  /** miękki cień kontaktowy pod autem */
+  blob: Mesh;
+  /** snop reflektorów na jezdni (widoczny po zmroku) */
+  beam: Mesh;
   /** przebuduj siatki po zmianie tuningu / uszkodzeń */
   apply(look: CarLook): void;
   meshes(): Mesh[];
@@ -324,7 +330,22 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
   smokeAnchor.position.set(0, TOP[s.style].body + 0.1, s.length * 0.28);
   smokeAnchor.isPickable = false;
 
+  const flatDecal = (suffix: string, geo: Geo, mat: StandardMaterial, y: number): Mesh => {
+    const m = geo.toMesh(name + suffix, scene, mat, { receive: false })!;
+    m.unfreezeWorldMatrix();
+    m.doNotSyncBoundingInfo = false;
+    m.parent = root;
+    m.position.y = y;
+    return m;
+  };
+  const blob = flatDecal('_blob', new Geo().decal(s.width + 0.75, s.length + 0.75), mats.blobCar, -0.04);
+  blob.alphaIndex = 0;
+  const beam = flatDecal('_beam', new Geo().decal(5.2, 10, 0, s.length / 2 + 4.9), mats.headBeam, -0.02);
+  beam.alphaIndex = 1;
+  beam.setEnabled(false);
+
   let bodyMesh: Mesh | null = null;
+  let glassMesh: Mesh | null = null;
   let glowMesh: Mesh | null = null;
   const wheelMeshes: Mesh[] = [];
   let plateMat: StandardMaterial | null = null;
@@ -339,8 +360,10 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
     tilt,
     wheels,
     smokeAnchor,
+    blob,
+    beam,
     onRebuild: null,
-    meshes: () => [bodyMesh, glowMesh, ...wheelMeshes].filter((m): m is Mesh => !!m),
+    meshes: () => [bodyMesh, glassMesh, glowMesh, ...wheelMeshes].filter((m): m is Mesh => !!m),
     apply(look: CarLook) {
       const mods = look.mods;
       const hp = look.hp ?? 100;
@@ -350,15 +373,18 @@ export function buildCarModel(scene: Scene, mats: Mats, s: CarSpec, name: string
       if (key !== lastKey) {
         lastKey = key;
         bodyMesh?.dispose();
+        glassMesh?.dispose();
         glowMesh?.dispose();
         const g = new Geo(),
-          gl = new Geo();
-        carBodyGeo(g, gl, spec, { mods, hp });
+          gl = new Geo(),
+          glass = new Geo();
+        carBodyGeo(g, gl, spec, { mods, hp }, glass);
         const finish = mods?.finish ?? 'gloss';
         const mat = finish === 'metal' ? mats.carMetal : finish === 'matte' ? mats.carMatte : mats.carGloss;
         bodyMesh = g.toMesh(name + '_body', scene, mat, { receive: true });
+        glassMesh = glass.toMesh(name + '_glass', scene, mats.carGlass, { receive: true });
         glowMesh = gl.toMesh(name + '_glow', scene, mats.glow, { receive: false });
-        for (const mm of [bodyMesh, glowMesh]) {
+        for (const mm of [bodyMesh, glassMesh, glowMesh]) {
           if (!mm) continue;
           mm.unfreezeWorldMatrix();
           mm.parent = tilt;

@@ -95,6 +95,7 @@ export class RaceFlow {
     $('raceHud').classList.remove('hidden');
     this.place();
     g.input.clear();
+    g.touch.reapply();
   }
 
   private target(): [number, number] {

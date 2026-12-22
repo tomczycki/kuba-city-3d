@@ -157,7 +157,9 @@ export function importSave(save: SaveSystem, onError: (msg: string) => void): Pr
       const me = save.info;
       const from = r.profile ? ` gracza ${info(r.profile).name}` : '';
       if (!confirm(`Wczytać zapis${from} (${describe(r.data)}) do profilu ${me.name}?\nObecny zapis zostanie jako kopia.`)) return resolve(false);
-      resolve(save.importData(r.data as SaveData));
+      const ok = save.importData(r.data as SaveData);
+      if (!ok) onError('Nie udało się wczytać zapisu (brak miejsca w przeglądarce). Nic nie zmieniono.');
+      resolve(ok);
     };
     input.click();
   });

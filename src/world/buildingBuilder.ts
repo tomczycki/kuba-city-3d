@@ -1,6 +1,7 @@
 import { BUILDINGS, type BuildingDef } from '../config/buildings';
 import { pick, randInt } from '../core/rng';
-import { shade, type Geo, type V3 } from '../gfx/geo';
+import { hex, shade, type Geo, type V3 } from '../gfx/geo';
+import { WINDOW_LIT_DIFFUSE } from '../gfx/materials';
 import type { Ctx } from './ctx';
 
 export interface Placed {
@@ -41,6 +42,8 @@ export function buildBuilding(c: Ctx, defId: string, x: number, z: number, rot: 
   c.routeFloor = (lx, lz, bw, bd, top) => c.phys.addSurface(wx(lx, lz), wz(lx, lz), bw, bd, rot, Y0 + top, false, true);
   g.pushT(x, Y0, z, rot);
   glow.pushT(x, Y0, z, rot);
+  c.lit.pushT(x, Y0, z, rot);
+  c.glass.pushT(x, Y0, z, rot);
 
   const slots: Placed['slots'] = [];
   let H = 0;
@@ -66,6 +69,8 @@ export function buildBuilding(c: Ctx, defId: string, x: number, z: number, rot: 
     roofH = r.roofH;
   }
 
+  c.glass.popT();
+  c.lit.popT();
   glow.popT();
   g.popT();
 
@@ -94,11 +99,25 @@ function faces(w: number, d: number): Face[] {
   ];
 }
 
+/** kolor okna podzielony przez barwę materiału: w dzień wygląda jak zwykłe, wieczorem świeci ciepło */
+function litColor(c: string): [number, number, number] {
+  const [r, g, b] = hex(c);
+  return [Math.min(2, r / WINDOW_LIT_DIFFUSE[0]), Math.min(2, g / WINDOW_LIT_DIFFUSE[1]), Math.min(2, b / WINDOW_LIT_DIFFUSE[2])];
+}
+
+/** szyba: zapalana wieczorem (z prawdopodobieństwem `p`) albo zwykła */
+function pane(c: Ctx, p: number, at: V3, u: [number, number], n: [number, number], w: number, h: number, color: string, off: number): void {
+  if (c.rng() < p) c.lit.panel(at, u, n, w, h, litColor(color), off);
+  else c.g.panel(at, u, n, w, h, color, off);
+}
+
 type Collide = (lx: number, lz: number, bw: number, bd: number, h: number) => unknown;
 type SignFn = (text: string, bg: string, fg: string, sw: number, sh: number, lx: number, ly: number, lz: number, nx: number, nz: number) => void;
 
-function windowsOnFace(g: Geo, def: BuildingDef, f: Face, floors: number, gh: number, fh: number, wallCol: string, skipGroundFront: boolean, rngv: () => number): void {
+function windowsOnFace(c: Ctx, def: BuildingDef, f: Face, floors: number, gh: number, fh: number, wallCol: string, skipGroundFront: boolean, rngv: () => number): void {
+  const g = c.g;
   const win = def.windows;
+  const homey = !!win.shutter || def.ground === 'door';
   if (win.style === 'none') return;
   const cx = f.n[0] * f.off,
     cz = f.n[1] * f.off;
@@ -111,9 +130,16 @@ function windowsOnFace(g: Geo, def: BuildingDef, f: Face, floors: number, gh: nu
       g.panel([cx, y0 + hk / 2, cz], f.u, f.n, f.len - 0.6, hk - 0.5, col, 0.04);
       // słupki
       const cols = Math.floor(f.len / 3);
+      const step = f.len / cols;
       for (let i = 0; i <= cols; i++) {
-        const s = (i - cols / 2) * (f.len / cols);
+        const s = (i - cols / 2) * step;
         g.panel([cx + f.u[0] * s, y0 + hk / 2, cz + f.u[1] * s], f.u, f.n, 0.12, hk, win.frame, 0.06);
+      }
+      // niektóre pokoje biurowe zostają zapalone na noc
+      for (let i = 0; i < cols; i++) {
+        if (rngv() > 0.2) continue;
+        const s = (i - (cols - 1) / 2) * step;
+        c.lit.panel([cx + f.u[0] * s, y0 + hk / 2, cz + f.u[1] * s], f.u, f.n, step - 0.16, hk - 0.7, litColor(col), 0.05);
       }
       g.panel([cx, y0 + hk - 0.12, cz], f.u, f.n, f.len, 0.2, win.frame, 0.06);
       continue;
@@ -126,13 +152,22 @@ function windowsOnFace(g: Geo, def: BuildingDef, f: Face, floors: number, gh: nu
       const p: V3 = [cx + f.u[0] * s, cy, cz + f.u[1] * s];
       if (win.style === 'band') {
         g.panel(p, f.u, f.n, win.w + 0.6, win.h + 0.2, win.frame, 0.03);
-        g.panel(p, f.u, f.n, win.w + 0.3, win.h, win.color, 0.06);
+        pane(c, 0.28, p, f.u, f.n, win.w + 0.3, win.h, win.color, 0.06);
       } else {
         g.panel(p, f.u, f.n, win.w + 0.34, win.h + 0.34, win.frame, 0.03);
-        g.panel(p, f.u, f.n, win.w, win.h, win.color, 0.06);
+        pane(c, 0.32, p, f.u, f.n, win.w, win.h, win.color, 0.06);
         g.panel(p, f.u, f.n, 0.07, win.h, win.frame, 0.08);
         if (win.shutter) {
           for (const sg of [-1, 1]) g.panel([p[0] + f.u[0] * sg * (win.w / 2 + 0.42), p[1], p[2] + f.u[1] * sg * (win.w / 2 + 0.42)], f.u, f.n, 0.55, win.h + 0.3, win.shutter, 0.05);
+        }
+        // parapet (bryła daje cień i głębię) i czasem skrzynka z kwiatami
+        const along = Math.abs(f.u[0]) > 0.5;
+        const sill = (y: number, depth: number, h: number, len: number, col: string) => g.box(p[0] + f.n[0] * depth / 2, y, p[2] + f.n[1] * depth / 2, along ? len : depth, h, along ? depth : len, col);
+        sill(cy - win.h / 2 - 0.17, 0.2, 0.09, win.w + 0.44, win.frame);
+        if (homey && k > 0 && rngv() < 0.13) {
+          sill(cy - win.h / 2 - 0.42, 0.34, 0.24, win.w + 0.1, '#8d5524');
+          const bloom = pick(c.rng, ['#ff595e', '#ffca3a', '#ff8fab', '#ffffff', '#b388ff']);
+          for (let q = -1; q <= 1; q++) g.blob(p[0] + f.n[0] * 0.2 + f.u[0] * q * win.w * 0.3, cy - win.h / 2 - 0.12, p[2] + f.n[1] * 0.2 + f.u[1] * q * win.w * 0.3, 0.17, 0.13, 0.17, q ? bloom : '#3f9b4f', c.rng, { sides: 4, rings: 2 });
         }
       }
     }
@@ -191,22 +226,25 @@ function buildStandard(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn)
   const H = gh + (floors - 1) * fh;
   const wall = pick(rng, def.walls);
 
-  // korpus
+  // korpus (ściany lekko ciemniejsze u dołu – udawane cieniowanie przy ziemi)
+  const body = g.vertexCount;
   if (def.rainbow) {
     const n = def.rainbow.length;
     for (let i = 0; i < n; i++) g.box(-w / 2 + (i + 0.5) * (w / n), 0, 0, w / n + 0.02, H, d, def.rainbow[i]);
-  } else if (def.windows.style === 'glass') {
-    g.box(0, 0, 0, w, H, d, wall);
   } else {
     g.box(0, 0, 0, w, H, d, wall);
   }
+  g.gradeHeight(body, 0.12, 0.12 + H, 0.86);
   g.box(0, 0, 0, w + 0.3, 0.9, d + 0.3, def.plinth ?? shade(wall, 0.78));
   g.box(0, H - 0.05, 0, w + 0.6, 0.45, d + 0.6, def.trim);
+  // gzyms nad parterem i rynny w narożnikach
+  if (floors >= 3 && def.windows.style !== 'glass') g.box(0, gh - 0.12, 0, w + 0.22, 0.22, d + 0.22, def.trim);
+  if (floors <= 4 && def.windows.style === 'grid') for (const sx of [-1, 1]) g.box(sx * (w / 2 + 0.07), 0.9, d / 2 + 0.07, 0.12, H - 0.9, 0.12, '#8d99ae');
 
   const gMode = def.ground ?? 'none';
   const skip = gMode !== 'none';
   const rv = () => rng();
-  for (const f of faces(w, d)) windowsOnFace(g, def, f, floors, gh, fh, def.windows.style === 'glass' ? wall : wall, skip, rv);
+  for (const f of faces(w, d)) windowsOnFace(c, def, f, floors, gh, fh, wall, skip, rv);
   if (gMode !== 'none') groundFront(g, def, faces(w, d)[0], gh, rv);
 
   collide(0, 0, w, d, H);
@@ -249,6 +287,8 @@ function buildStandard(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn)
     roofH = rh;
   }
 
+  roofDetails(c, def, H, roofH);
+
   // elementy dodatkowe
   const ctx: FeatureCtx = { c, def, collide, sign, H, roofH, floors, gh, fh, w, d, portico: null };
   for (const f of def.features ?? []) feature(ctx, f);
@@ -257,6 +297,38 @@ function buildStandard(c: Ctx, def: BuildingDef, collide: Collide, sign: SignFn)
 }
 
 const wallEnd = (def: BuildingDef) => shade(def.walls[0], 0.95);
+
+const BUSY_ROOF = ['helipad', 'dome', 'clocktower', 'balloons', 'icecone', 'smokestack', 'watertank', 'ac', 'solar', 'sign'];
+
+/** kalenica na dachach skośnych; na płaskich – klimatyzatory, wywietrzniki, świetliki */
+function roofDetails(c: Ctx, def: BuildingDef, H: number, roofH: number): void {
+  const { g, rng } = c;
+  const { w, d } = def;
+  const r = def.roof;
+  if (r.type === 'gable') {
+    const cap = shade(r.color, 0.72);
+    if (r.ridge === 'z') g.box(0, H + 0.2 + roofH - 0.06, 0, 0.3, 0.18, d + 1.1, cap);
+    else g.box(0, H + 0.2 + roofH - 0.06, 0, w + 1.1, 0.18, 0.3, cap);
+    return;
+  }
+  if (r.type !== 'flat' || (def.features ?? []).some((f) => BUSY_ROOF.includes(f.t))) return;
+  const y = H + 0.6;
+  const n = 1 + Math.floor(rng() * 3);
+  for (let i = 0; i < n; i++) {
+    const px = (rng() - 0.5) * (w - 4),
+      pz = (rng() - 0.5) * (d - 4);
+    const kind = rng();
+    if (kind < 0.45) {
+      g.box(px, y, pz, 1.6, 0.8, 1.2, '#cfd4da');
+      g.box(px, y + 0.8, pz, 1.0, 0.08, 0.7, '#6c757d');
+    } else if (kind < 0.75) {
+      g.cyl(px, y, pz, 0.3, 0.3, 0.9, 6, '#adb5bd');
+      g.cyl(px, y + 0.9, pz, 0.45, 0.45, 0.1, 6, '#868e96');
+    } else {
+      g.frustum(px, y, pz, 2.2, 1.6, 1.8, 1.2, 0.35, '#8ecae6');
+    }
+  }
+}
 
 interface FeatureCtx {
   c: Ctx;
@@ -504,7 +576,7 @@ function buildStepped(c: Ctx, def: BuildingDef, collide: Collide): number {
           const s = (i - (cols - 1) / 2) * (f.len / cols);
           const p: V3 = [f.n[0] * f.off + f.u[0] * s, yy + fh / 2, f.n[1] * f.off + f.u[1] * s];
           g.panel(p, f.u, f.n, 1.1, fh - 1.4, def.trim, 0.04);
-          g.panel(p, f.u, f.n, 0.9, fh - 1.6, '#3b6a8f', 0.07);
+          pane(c, 0.3, p, f.u, f.n, 0.9, fh - 1.6, '#3b6a8f', 0.07);
         }
       }
     }
@@ -537,7 +609,7 @@ function buildRound(c: Ctx, def: BuildingDef, rng: () => number, collideCyl: (r:
       const nx = Math.cos(a),
         nz = Math.sin(a);
       const rr = R * Math.cos(Math.PI / sides);
-      g.panel([nx * rr, y, nz * rr], [-nz, nx], [nx, nz], 2.7, def.fh - 1.2, def.windows.color, 0.05);
+      pane(c, 0.3, [nx * rr, y, nz * rr], [-nz, nx], [nx, nz], 2.7, def.fh - 1.2, def.windows.color, 0.05);
     }
   }
   g.cyl(0, H + 0.5, 0, R * 0.55, R * 0.55, 2.6, 10, '#ced4da');

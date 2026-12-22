@@ -61,6 +61,29 @@ export async function run() {
   await page.waitForTimeout(300);
   t.ok(await G(() => !window.__game.game.input.isDown('w') && !window.__game.game.input.isDown('d')), 'po puszczeniu przyciski zwolnione');
 
+  // trzymany gaz nie „martwieje”, gdy startuje wyścig
+  await touch('touchStart', [{ ...gas, id: 6 }]);
+  await page.waitForTimeout(200);
+  const kept = await G(() => { const g = window.__game.game; g.race.begin(window.__game.races[0]); const down = g.input.isDown('w'); g.race.cancel(); return down; });
+  await touch('touchEnd');
+  t.ok(kept, 'trzymany gaz działa po starcie wyścigu');
+
+  // pieszo: lewa część podpowiedzi nie może być zasłonięta przez joystick
+  await G(() => window.__game.game.exitCar());
+  await page.waitForTimeout(1500);
+  const promptHit = await G(() => {
+    const el = document.getElementById('prompt');
+    el.textContent = 'porozmawiaj z Panią Liczbą';
+    el.classList.remove('hidden');
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + 8, r.top + r.height / 2);
+    return { left: Math.round(r.left), id: hit?.id || hit?.parentElement?.id || hit?.className };
+  });
+  t.ok(promptHit.id === 'prompt', 'dotknięcie lewej części podpowiedzi trafia w podpowiedź', promptHit);
+
+  await G(() => window.__game.game.debug.enter(0));
+  await page.waitForTimeout(800);
+
   // mapa i misja dotykiem
   await G(() => { const c = window.__game.game.inCar; c.teleport(2.5, -60, 0); });
   await page.tap('#bMap');
