@@ -256,13 +256,13 @@ export class Game {
     this.map = new MapRenderer(this.city.map);
     this.routeView = new RouteView(this.scene, (x, z) => this.phys.groundAt(x, z, 0.6, true));
     this.nav = new Navigation(new NavGrid(this.phys.obstacles), this.routeView);
-    // GPS ma najniższy priorytet: czeka, aż lektor skończy (albo odpuszcza)
-    this.nav.onSay = (t) => void this.speech.speak(t, 'pl', { priority: 'gps', owner: 'gps' });
+    // GPS ma najniższy priorytet: czeka, aż lektor skończy (albo odpuszcza), i nie urywa własnego zdania
+    this.nav.onSay = (t) => void this.speech.speak(t, 'pl', { priority: 'gps', owner: 'gps', queue: true });
     this.nav.canSpeak = () => !this.dialog.open && !this.ws.active;
     this.nav.onArrive = (t) => this.onArrive(t);
     this.gpsPanel = new GpsPanel(
       () => {
-        this.nav.cancel();
+        this.cancelNav();
         ($('game') as HTMLCanvasElement).focus();
       },
       () => {
@@ -760,7 +760,14 @@ export class Game {
     return c ? { x: c.x, z: c.z, yaw: c.yaw, speed: c.speed, inCar: true } : { x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed, inCar: false };
   }
 
+  /** wyłączenie GPS przez gracza (lub wyścig): bez spóźnionych komunikatów o starej trasie */
+  cancelNav(): void {
+    this.nav.cancel();
+    this.speech.stop('gps');
+  }
+
   startNav(t: NavTarget): void {
+    this.speech.stop('gps'); // nowa trasa: stare komunikaty są już nieaktualne
     this.nav.setTarget(t, this.navPos());
     this.audio.click();
   }
@@ -819,7 +826,7 @@ export class Game {
     if (go && t) go.onclick = () => this.navigateFromMap(t);
     const cn = document.getElementById('miCancel');
     if (cn) cn.onclick = () => {
-      this.nav.cancel();
+      this.cancelNav();
       this.mapSel = null;
       this.map.customPin = null;
       this.showMapInfo();
@@ -1200,7 +1207,7 @@ export class Game {
 
   private toggleNavKey(): void {
     if (this.nav.active) {
-      this.nav.cancel();
+      this.cancelNav();
       this.hud.toast('GPS wyłączony', 'info');
       return;
     }

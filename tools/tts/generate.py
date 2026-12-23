@@ -12,6 +12,7 @@ Generowanie:
 
 Istniejące pliki są pomijane (usuń plik, żeby nagrać go od nowa, albo użyj --force).
 `--repair RAPORT.jsonl` nagrywa od nowa pliki słabo rozpoznane (więcej prób, także inne głosy tej samej płci).
+Wolne wersje zbyt podobne do zwykłych (krótkie słowa) powstają z rozciągnięcia zwykłych (ffmpeg atempo).
 Głosy: Supertonic 3 (model na licencji OpenRAIL-M). ffmpeg musi być w PATH.
 """
 import argparse
@@ -35,6 +36,8 @@ SPARE = {'en': [5, 7], 'es': [3, 0], 'pl': [3]}
 # słowa brzmiące tak samo – rozpoznawanie mowy może wybrać inną pisownię
 HOMOPHONES = {'en': {'be': 'bee', 'see': 'sea', 'i': 'eye', 'aye': 'eye', 'ai': 'eye', 'ate': 'eight', 'to': 'two', 'too': 'two', 'for': 'four', 'won': 'one', 'bawl': 'ball', 'son': 'sun', 'hi': 'high', 'wich': 'which', 'mom': 'mum', 'flour': 'flower', 'pair': 'pear', 'hear': 'here', 'deer': 'dear', 'knew': 'new', 'right': 'write', 'b': 'bee'}}
 SLOW = 0.75
+# syntezator ledwo zwalnia krótkie słowa – wtedy wolną wersję robimy przez rozciągnięcie zwykłego nagrania
+SLOW_MIN, SLOW_STRETCH = 1.2, 0.75
 OUT = Path('public/audio')
 NUMBERS = {
     'en': 'zero one two three four five six seven eight nine ten eleven twelve'.split(),
@@ -173,6 +176,25 @@ def make(job: dict) -> dict:
             'seconds': round(len(x) / sr, 2), 'try': tried}
 
 
+def slow_down(entries: list[dict]) -> int:
+    """wolne nagranie krótsze niż 1,2× zwykłego → rozciągnięte zwykłe (ta sama wymowa, wyższy komfort słuchania)"""
+    import soundfile as sf
+    n = 0
+    for e in entries:
+        normal = OUT / e['lang'] / f"{e['file']}.mp3"
+        slow = OUT / e['lang'] / 'slow' / f"{e['file']}.mp3"
+        if not (e['slow'] and normal.exists() and slow.exists()):
+            continue
+        if sf.info(slow).duration >= SLOW_MIN * sf.info(normal).duration:
+            continue
+        tmp = slow.with_suffix('.tmp.mp3')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(normal), '-af', f'atempo={SLOW_STRETCH}',
+                        '-ar', '24000', '-b:a', '40k', '-map_metadata', '-1', str(tmp)], check=True)
+        os.replace(tmp, slow)
+        n += 1
+    return n
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument('phrases')
@@ -208,15 +230,20 @@ def main() -> None:
                 jobs.append({**e, 'speed': speed, 'path': str(path)})
     print(f'{len(jobs)} nagrań do wygenerowania', flush=True)
     done = weak = 0
-    with Pool(args.jobs, initializer=init, initargs=(args.model, args.asr)) as pool, open(args.report, 'a', encoding='utf-8') as rep:
-        for r in pool.imap_unordered(make, jobs, chunksize=1):
-            done += 1
-            if r['score'] < 0.75:
-                weak += 1
-            rep.write(json.dumps(r, ensure_ascii=False) + '\n')
-            rep.flush()
-            if done % 100 == 0 or done == len(jobs):
-                print(f'{done}/{len(jobs)} (słabo rozpoznane: {weak})', flush=True)
+    if jobs:
+        with Pool(args.jobs, initializer=init, initargs=(args.model, args.asr)) as pool, open(args.report, 'a', encoding='utf-8') as rep:
+            for r in pool.imap_unordered(make, jobs, chunksize=1):
+                done += 1
+                if r['score'] < 0.75:
+                    weak += 1
+                rep.write(json.dumps(r, ensure_ascii=False) + '\n')
+                rep.flush()
+                if done % 100 == 0 or done == len(jobs):
+                    print(f'{done}/{len(jobs)} (słabo rozpoznane: {weak})', flush=True)
+    # tylko świeżo nagrane – wcześniej sprawdzonych plików nie ruszamy
+    fresh = {j['path'] for j in jobs}
+    made = [e for e in entries if str(OUT / e['lang'] / 'slow' / f"{e['file']}.mp3") in fresh]
+    print(f'wolne nagrania rozciągnięte ze zwykłych: {slow_down(made)}', flush=True)
 
 
 if __name__ == '__main__':

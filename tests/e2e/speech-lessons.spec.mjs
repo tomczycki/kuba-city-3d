@@ -140,6 +140,16 @@ export async function run() {
   await G(() => window.__game.game.dialog.close());
   await events();
 
+  // --- kolejny komunikat GPS czeka na koniec poprzedniego (nie urywa go w pół słowa)
+  await G(async () => {
+    const g = window.__game.game;
+    g.nav.onSay('Prowadzę do celu: szkoła hiszpańskiego.');
+    await new Promise((r) => setTimeout(r, 700));
+    g.nav.onSay('Skręć w prawo.');
+  });
+  const two = (await finished()).filter((e) => e.ev === 'ended');
+  t.ok(two.length === 2 && two[0].src.includes('prowadze_do_celu_szkola_hiszpanskiego') && two[0].at >= two[0].dur - 0.1 && two[1].src.includes('skrec_w_prawo'), 'kolejny komunikat GPS nie urywa poprzedniego', two.map((e) => `${e.src.split('/').pop()} ${e.at.toFixed(1)}/${e.dur.toFixed(1)}`));
+
   // --- zadania w mieście: polecenie czytane samo i na przycisk
   const tasks = [];
   /** okno z pytaniem w zadaniu (kurier, taxi): odpowiadamy poprawnie */

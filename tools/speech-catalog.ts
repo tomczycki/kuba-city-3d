@@ -16,6 +16,9 @@ const numberPl = (n: number): string =>
 /** obce nazwy aut i warsztatu po polsku (nie „Siti” – to „ś”) */
 const NAMES_PL: [string, string][] = [['City Cruiser', 'Syty Kruzer'], ['Speedy Racer', 'Spidi Rejser'], ['Kuba Garage', 'Kuba Garaż']];
 
+/** samo „lluvia” syntezator czyta jak „luvia” – dostaje zapis wg wymowy (w zdaniach i na ekranie bez zmian) */
+const SAY_ES: Record<string, string> = { lluvia: 'yuvia' };
+
 /** polski syntezator myli liczby zapisane cyframi („90” brzmiało jak „10”) – podajemy je słownie */
 const numbersPl = (text: string): string => text.replace(/zamiast 30\b/g, 'zamiast trzydziestu').replace(/\d+/g, (d) => (Number(d) < 200 ? numberPl(Number(d)) : d));
 
@@ -36,7 +39,7 @@ export const entries = speechCatalog().map((e) => ({
   key: speechKey(e.text),
   file: clipFile(e.text),
   text: e.text,
-  say: ttsText(e.text, e.lang),
+  say: ttsText((e.lang === 'es' && SAY_ES[e.text]) || e.text, e.lang),
   speed: e.group === 'gps' ? 1 : 0.95,
   slow: e.slow,
   group: e.group,

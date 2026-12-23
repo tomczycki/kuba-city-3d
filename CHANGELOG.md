@@ -10,8 +10,9 @@
 - Ustawienia: wybór źródła (automatycznie / nagrania / głos urządzenia) i test dźwięku każdego języka w obu tempach.
 - Jeden głos naraz: przyciski > lekcja i polecenia > GPS; muzyka cichnie na czas mówienia; powiadomienia widoczne nad oknami.
 - GPS nie czyta angielskich i hiszpańskich adresów polskim głosem (mówi „paczka”). Dialogi nie czytają imion rozmówców.
+- GPS nie urywa własnego komunikatu w pół słowa (następny czeka), a po wyłączeniu trasy nie czyta starych poleceń.
 
-## 0.4.0 (niewdrożone – bez publikacji na Hostingerze)
+## 0.4.0 (opublikowane na kubacity.ptstudio.pl)
 
 ### Nawigacja GPS
 - Dotknięcie misji lub zadania (na mapie lub liście) od razu włącza GPS i zamyka mapę.

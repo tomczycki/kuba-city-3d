@@ -88,7 +88,7 @@ export class RaceFlow {
     const yaw = Math.atan2(nx - sx, nz - sz);
     car.teleport(sx - Math.sin(yaw) * 4, sz - Math.cos(yaw) * 4, yaw);
     g.rig.snap(car.x, car.z, yaw);
-    g.nav.cancel();
+    g.cancelNav();
     this.race = r;
     this.cp = 1;
     this.t = 0;

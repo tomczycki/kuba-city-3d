@@ -50,5 +50,9 @@ npm run audio:manifest
 Generator nagrywa tylko brakujące pliki (`--force` – wszystkie). Weryfikacja rozpoznawaniem mowy jest opcjonalna:
 `--asr KATALOG` z modelem Whisper „small” w formacie CTranslate2. Potrzebny `ffmpeg`.
 
+Wolne wersje to synteza w tempie 0,75. Krótkie słowa model prawie wtedy nie zwalnia, więc gdy wolne nagranie
+jest krótsze niż 1,2× zwykłego, generator zastępuje je zwykłym rozciągniętym bez zmiany wysokości głosu
+(`atempo`). Przy kilku słowach, które po rozciągnięciu brzmiały niewyraźnie, została wersja z syntezy.
+
 Własne nagrania (np. prawdziwego lektora) można podmienić plik w plik – nazwy są w `manifest.json`.
 Nie zapisuj w nagraniach danych osobowych.
