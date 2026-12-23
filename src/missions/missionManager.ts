@@ -6,7 +6,7 @@ import type { SaveSystem } from '../core/save';
 import { GENERATORS, type Question } from './generators';
 import { itemById, itemIds, learningCards, reviewQuestion, type Lang2, type LearnItem } from './language';
 import { learnSummary, noteAnswer, noteLearned, reviewQueue } from './learning';
-import { effectiveLevel, isPass, LEARN_BONUS, learnPassed, lessonCoins, lessonXp, paidKey, PASS_PERCENT, passKey, PASSES_NEEDED, unlockedIndex } from './rules';
+import { effectiveLevel, isMastered, isPass, LEARN_BONUS, learnPassed, lessonCoins, lessonXp, materialKey, materialShare, noteMastery, paidKey, PASS_PERCENT, passKey, PASSES_NEEDED, tierOf, unlockedIndex } from './rules';
 
 export interface Session {
   def: MissionDef;
@@ -23,6 +23,8 @@ export interface Session {
   missed: string[];
   /** rzeczy z odpowiedzią dobrą od razu */
   clean: string[];
+  /** materiał lekcji (rules.materialKey) → czy wszystkie pytania z niego poszły od razu dobrze */
+  material: Map<string, boolean>;
 }
 
 export interface FinishResult {
@@ -43,6 +45,9 @@ export interface FinishResult {
   unlocked: LevelId | null;
   /** sprawdzian po nauce: za ile rzeczy premia, ile już ją miało */
   learn: { passed: boolean; paid: number; already: number } | null;
+  /** ile pytań było z opanowanego materiału i jaka część nagrody się za to należy (1 = całość) */
+  mastered: number;
+  share: number;
 }
 
 /** język lekcji (null: matematyka, zakupy, znaki) */
@@ -103,9 +108,15 @@ export class MissionManager {
     return this.coinsFor(def, def.rounds);
   }
 
+  /** czy część materiału na bieżącym poziomie jest już opanowana (za nią połowa monet) */
+  hasMastered(def: MissionDef): boolean {
+    const prefix = `${getLevel(this.level(def)).index}:${lessonLang(def) ?? def.generator}:`;
+    return Object.keys(this.save.data.mastery).some((k) => k.startsWith(prefix) && isMastered(this.save.data.mastery, k));
+  }
+
   private newSession(def: MissionDef, kind: Session['kind'], questions: Question[]): Session {
     const level = this.level(def);
-    return (this.session = { def, kind, questions, index: 0, firstTry: 0, wrongOnThis: 0, mistakes: 0, level, levelIndex: getLevel(level).index, missed: [], clean: [] });
+    return (this.session = { def, kind, questions, index: 0, firstTry: 0, wrongOnThis: 0, mistakes: 0, level, levelIndex: getLevel(level).index, missed: [], clean: [], material: new Map() });
   }
 
   /** nowa lekcja; w językowych do połowy pytań to powtórki tego, co sprawiało kłopot na tym poziomie */
@@ -197,13 +208,16 @@ export class MissionManager {
     d.stats.answers++;
     const st = this.stat();
     st.answers++;
-    const item = s.questions[s.index]?.item;
+    const q = s.questions[s.index];
+    const item = q?.item;
+    const mat = q ? materialKey(s.levelIndex, s.def.generator, q) : '';
     if (correct) {
       const wrongs = s.wrongOnThis;
       if (item) noteAnswer(d.learn, item, true, wrongs);
       if (wrongs === 0) {
         s.firstTry++;
         if (item) s.clean.push(item);
+        if (!s.material.has(mat)) s.material.set(mat, true);
         d.stats.correct++;
         st.correct++;
       }
@@ -214,6 +228,7 @@ export class MissionManager {
     }
     s.wrongOnThis++;
     s.mistakes++;
+    s.material.set(mat, false);
     if (item) {
       noteAnswer(d.learn, item, false, s.wrongOnThis);
       if (s.wrongOnThis === 1) s.missed.push(item);
@@ -235,7 +250,7 @@ export class MissionManager {
     const stars = ratio >= 1 ? 3 : ratio >= 0.7 ? 2 : 1;
     const lang = lessonLang(s.def);
     const missed = lang ? s.missed.map((id) => itemById(lang, id)).filter((x): x is LearnItem => !!x) : [];
-    const res: FinishResult = { kind: s.kind, stars, reward: 0, xp: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level, missed, pass: null, unlocked: null, learn: null };
+    const res: FinishResult = { kind: s.kind, stars, reward: 0, xp: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level, missed, pass: null, unlocked: null, learn: null, mastered: 0, share: 1 };
     const d = this.save.data;
     if (s.def.workshop) this.stat().missions++;
     else if (s.kind === 'learn') this.finishLearn(s, res);
@@ -254,6 +269,8 @@ export class MissionManager {
     const fresh = [...new Set(s.clean)].filter((id) => !d.learnPaid.includes(paidKey(s.levelIndex, id)));
     const passed = learnPassed(s.firstTry, res.total);
     if (passed) {
+      // błąd = z tym materiałem jest jeszcze kłopot, więc w lekcjach znów płaci w całości
+      for (const [k, clean] of s.material) if (!clean) delete d.mastery[k];
       d.learnPaid.push(...fresh.map((id) => paidKey(s.levelIndex, id)));
       res.reward = fresh.length * LEARN_BONUS[s.levelIndex];
       res.xp = 5;
@@ -264,7 +281,12 @@ export class MissionManager {
 
   private finishLesson(s: Session, res: FinishResult): void {
     const d = this.save.data;
-    res.reward = lessonCoins(getLevel(s.level).base, s.firstTry, res.total);
+    // opanowany materiał (stan sprzed tej lekcji) liczy się za połowę
+    const keys = s.questions.map((q) => materialKey(s.levelIndex, s.def.generator, q));
+    res.mastered = keys.filter((k) => isMastered(d.mastery, k)).length;
+    res.share = materialShare(d.mastery, keys);
+    res.reward = lessonCoins(getLevel(s.level).base, s.firstTry, res.total, res.share);
+    noteMastery(d.mastery, s.material, tierOf(s.firstTry, res.total) > 0);
     res.xp = lessonXp(s.levelIndex, s.firstTry, res.total);
     const p = this.progress(s.def.id);
     d.missions[s.def.id] = { done: p.done + 1, bestStars: Math.max(p.bestStars, res.stars), correct: p.correct + s.firstTry };

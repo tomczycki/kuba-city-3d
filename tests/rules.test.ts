@@ -14,10 +14,14 @@ import {
   countsFor,
   effectiveLevel,
   grandfather,
+  isMastered,
   isPass,
   knowledgeFactor,
   learnPassed,
   lessonCoins,
+  materialKey,
+  materialShare,
+  noteMastery,
   STREET_CAP,
   streetGain,
   unlockedIndex,
@@ -43,7 +47,15 @@ eq([lessonCoins(100, 2, 4), lessonCoins(100, 0, 0)], [20, 0], 'inna liczba pyta�
 ok(isPass(0, 7, 10) && !isPass(0, 6, 10), 'łatwy → średni: 7 z 10');
 ok(isPass(1, 7, 10) && !isPass(1, 6, 10), 'średni → trudny: 7 z 10');
 ok(isPass(2, 8, 10) && !isPass(2, 7, 10), 'trudny → mistrz: 8 z 10');
-ok(!isPass(3, 10, 10) && !isPass(0, 3, 3), 'mistrz i krótkie zadanie nie otwierają poziomów');
+ok(!isPass(3, 10, 10), 'mistrz nie ma czego otwierać');
+// progi są procentowe – niezależnie od liczby pytań w lekcji
+ok(isPass(0, 5, 7) && !isPass(0, 4, 6), '70% także przy 6–7 pytaniach');
+ok(isPass(2, 4, 5) && !isPass(2, 7, 9) && isPass(2, 16, 20) && !isPass(2, 15, 20), '80% przy 5, 9 i 20 pytaniach');
+ok(isPass(1, 3, 3) && isPass(1, 14, 20) && !isPass(1, 13, 20) && !isPass(0, 0, 0), 'krótka i długa lekcja, brak pytań');
+for (let n = 1; n <= 30; n++)
+  for (let k = 0; k <= n; k++) {
+    ok(isPass(0, k, n) === k / n >= 0.7 - 1e-9 && isPass(2, k, n) === k / n >= 0.8 - 1e-9, `próg procentowy ${k}/${n}`);
+  }
 eq(unlockedIndex({}, 'math'), 0, 'na początku tylko łatwy');
 eq(unlockedIndex({ 'math:easy': 1 }, 'math'), 0, 'jedna lekcja to za mało');
 eq(unlockedIndex({ 'math:easy': 2 }, 'math'), 1, 'dwie lekcje otwierają średni');
@@ -72,6 +84,41 @@ eq(grandfather({ 'english:hard': { answers: 30, correct: 24 } }), { 'english:eas
   // zapis po ręcznej zmianie poziomu w pliku nie omija blokady
   again.levels.math = 'master';
   eq(upgrade(JSON.parse(JSON.stringify(again)))!.levels.math, 'easy', 'blokada działa także po zmianie zapisu');
+}
+
+// ---------- opanowany materiał: połowa nagrody, nowe i trudne w całości
+{
+  eq([lessonCoins(100, 10, 10, 0.5), lessonCoins(100, 7, 10, 0.75), lessonCoins(100, 4, 10, 0.5)], [60, 38, 0], 'udział materiału w nagrodzie');
+  eq(
+    [materialKey(0, 'math', { key: 'add:2 + 3 = ?', big: '' }), materialKey(2, 'shop', { key: 'half:600:3:x', big: '' }), materialKey(1, 'signs', { key: 'name:stop', big: '' }), materialKey(3, 'vocab_es', { item: 'es:w:tres', key: 'spell:3:tres', big: '' })],
+    ['0:math:add', '2:shop:half', '1:signs:name:stop', '3:es:w:tres'],
+    'typ zadania, konkretny znak albo słówko – osobno na każdym poziomie',
+  );
+  const m: Record<string, number> = {};
+  const lesson = (clean: boolean, passed = true) => noteMastery(m, new Map([['a', clean]]), passed);
+  eq([materialShare(m, ['a', 'b']), isMastered(m, 'a')], [1, false], 'nowy materiał płaci w całości');
+  lesson(true);
+  eq(isMastered(m, 'a'), false, 'jedna udana lekcja to jeszcze nie opanowanie');
+  lesson(true);
+  lesson(true);
+  eq([isMastered(m, 'a'), m.a, materialShare(m, ['a']), materialShare(m, ['a', 'b'])], [true, 2, 0.5, 0.75], 'po dwóch udanych – połowa za to, co opanowane');
+  lesson(false, false);
+  eq([isMastered(m, 'a'), materialShare(m, ['a'])], [false, 1], 'kłopot w nieudanej lekcji – następna powtórka w całości');
+  lesson(true);
+  eq(isMastered(m, 'a'), true, 'po nieudanej lekcji wystarczy jedna udana powtórka (nie opłaca się psuć specjalnie)');
+  lesson(false);
+  eq([m.a, materialShare(m, ['a'])], [undefined, 1], 'kłopot w udanej lekcji – znów cała stawka');
+  noteMastery(m, new Map([['z', false]]), false);
+  eq('z' in m, false, 'błąd w nowym materiale nic nie zapisuje');
+  lesson(true);
+  eq(materialShare(m, ['a']), 1, 'powtórka po błędzie płaci w całości');
+  lesson(true);
+  eq(materialShare(m, ['a']), 0.5, 'i dopiero po dwóch udanych znów połowa');
+  const s = upgrade({ ...JSON.parse(JSON.stringify(defaultSave())), mastery: { a: 2, b: 7, c: 1, d: -1, e: 'x', f: 0.5 } })!;
+  eq(s.mastery, { a: 2, b: 2, c: 1 }, 'zapis opanowania jest porządkowany');
+  const old = defaultSave() as unknown as Record<string, unknown>;
+  delete old.mastery;
+  eq(upgrade(old)!.mastery, {}, 'zapis bez opanowania (0.4.2) – zaczyna od zera, nic nie ginie');
 }
 
 // ---------- układanie i klawiatura liczbowa
@@ -158,6 +205,56 @@ for (const def of subjects) {
   console.log(`poprawnie · ${def.id}: nagrody za 8 lekcji ${got.join(', ')} → razem ${got.reduce((a, b) => a + b, 0)} 🪙`);
 }
 
+// powtarzanie opanowanego materiału płaci połowę; błąd (przy wyniku od 50%) przywraca całą stawkę dla tego materiału
+for (const def of MISSIONS.filter((d) => d.subject !== 'road' || d.generator === 'signs')) {
+  const save = fakeSave();
+  const m = new MissionManager(save, events);
+  const got: number[] = [];
+  const perfect = () => {
+    m.start(def);
+    while (m.current()) m.submit(true);
+    return m.finish();
+  };
+  for (let n = 0; n < 60; n++) got.push(perfect().reward);
+  const full = Math.round(getLevel('easy').base * 1.2);
+  ok(got[0] === full && got[1] === full, `${def.id}: pierwsze lekcje w całości (${got[0]}, ${got[1]})`);
+  ok(got.every((c) => c >= full / 2 && c <= full), `${def.id}: między połową a całością`);
+  ok(!def.generator.startsWith('vocab') ? got[59] === full / 2 : got[59] < full, `${def.id}: po wielu powtórkach mniej (${got[59]})`);
+  console.log(`powtórki · ${def.id}: ${[0, 1, 2, 3, 5, 9, 19, 59].map((i) => got[i]).join(', ')} 🪙 (lekcja 1, 2, 3, 4, 6, 10, 20, 60)`);
+  // jeden błąd w opanowanym materiale: następne pytania z niego znów płacą w całości
+  if (!def.generator.startsWith('vocab')) {
+    const s = m.start(def);
+    const wrongKey = materialKey(0, def.generator, s.questions[0]);
+    m.submit(false);
+    while (m.current()) m.submit(true);
+    const r = m.finish();
+    eq([r.firstTry, isMastered(save.data.mastery, wrongKey)], [9, false], `${def.id}: błąd – materiał znów do nauki`);
+    const same = m.start(def).questions.filter((q) => materialKey(0, def.generator, q) === wrongKey).length;
+    while (m.current()) m.submit(true);
+    const next = m.finish();
+    eq(next.reward, Math.round((getLevel('easy').base * 1.2 * (1 - (0.5 * (10 - same)) / 10))), `${def.id}: ${same} pytań z trudnego materiału w całości (${next.reward})`);
+  }
+}
+
+// sprawdzian po nauce: błąd też oznacza kłopot; poprawne odpowiedzi w nim nie „opanowują” materiału
+{
+  const def = MISSIONS.find((d) => d.id === 'english')!;
+  const save = fakeSave();
+  const m = new MissionManager(save, events);
+  const ids = m.learningCards(def).map((c) => c.id);
+  m.startLearnTest(def, ids);
+  while (m.current()) m.submit(true);
+  m.finish();
+  eq(Object.keys(save.data.mastery).length, 0, 'sam sprawdzian z kart nie zmniejsza nagród w lekcjach');
+  for (const id of ids) save.data.mastery[`0:${id}`] = 2;
+  const s = m.startLearnTest(def, ids);
+  const bad = s.questions[0].item!;
+  m.submit(false);
+  while (m.current()) m.submit(true);
+  m.finish();
+  eq([isMastered(save.data.mastery, `0:${bad}`), ids.filter((id) => isMastered(save.data.mastery, `0:${id}`)).length], [false, ids.length - 1], 'błąd w sprawdzianie z kart – to słówko znów w całości');
+}
+
 // warsztat: bez monet i bez odblokowywania
 {
   const save = fakeSave();
@@ -165,7 +262,7 @@ for (const def of subjects) {
   m.start(WORKSHOP_TASK);
   while (m.current()) m.submit(true);
   const r = m.finish();
-  eq([r.reward, r.total, Object.keys(save.data.passes).length], [0, 3, 0], 'zadanie w warsztacie');
+  eq([r.reward, r.total, Object.keys(save.data.passes).length, Object.keys(save.data.mastery).length], [0, 3, 0, 0], 'zadanie w warsztacie');
 }
 
 console.log(fails ? `BŁĘDY: ${fails}` : 'OK – nagrody, odblokowywanie i limity działają');

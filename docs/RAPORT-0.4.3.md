@@ -23,6 +23,15 @@ Liczy się tylko **pierwsza odpowiedź** na każde z 10 pytań (wcześniej lekcj
 - Po błędzie jest **1,2 s przerwy**, więc szybkie klikanie nic nie daje.
 - Tabelę z progami widać przed lekcją, a po lekcji – ile brakowało do wyższego progu.
 
+### Opanowany materiał – połowa nagrody
+
+- **Materiał** to słówko, zwrot lub zdanie, typ zadania (np. dodawanie, reszta w sklepie) albo konkretny znak – osobno na każdym poziomie.
+- **Opanowany** jest po 2 lekcjach z rzędu, w których był od razu dobrze. Od tej pory pytania z niego liczą się za pół; w lekcji mieszanej nagroda jest proporcjonalna (np. 6 pytań opanowanych i 4 nowe → 70% nagrody).
+- **W całości płaci** nowy materiał i ten, z którym jest kłopot: po błędzie znów trzeba 2 udanych lekcji, zanim spadnie do połowy. Błąd w zaliczonym sprawdzianie z kart też się liczy.
+- Po nieudanej lekcji (poniżej 50%) rzeczy z błędem też płacą w całości, ale wystarczy jedna udana powtórka, żeby wróciły do połowy – inaczej opłacałoby się psuć lekcję specjalnie.
+- Liczy się od 0.4.3: przy pierwszych lekcjach wszystko płaci w całości. Doświadczenie (⭐), zadania w mieście i limity dzienne bez zmian.
+- Przed lekcją i po niej gra pokazuje prostym zdaniem, że za to, co już umiesz, jest połowa.
+
 ## 2. Odblokowywanie trudności
 
 Na początku otwarty jest tylko **Łatwy**. Każdy przedmiot (matematyka, angielski, hiszpański, znaki) i każdy profil ma osobny postęp.
@@ -34,6 +43,8 @@ Na początku otwarty jest tylko **Łatwy**. Każdy przedmiot (matematyka, angiel
 | Mistrz | 2 lekcje na Trudnym | co najmniej 8/10 |
 
 Dlaczego takie progi: 7/10 to solidne opanowanie materiału dla 7–8-latka, a zgadywaniem (4 odpowiedzi) wychodzi mniej więcej raz na 285 lekcji – i potrzeba dwóch takich. Mistrz wymaga 8/10.
+
+Progi są **procentowe** i nie zależą od liczby pytań w lekcji (sprawdzone dla lekcji od 1 do 30 pytań). Przy okazji poprawione: wcześniej zaliczenie wymagało co najmniej 10 pytań, a podpowiedź u mechanika pokazywała „3/10” zamiast „7 z 10”.
 
 Zabezpieczenia: zamknięty poziom jest wyłączony w oknie lekcji i w ustawieniach; nawet ręcznie zmieniony zapis gra obcina do otwartego poziomu. Lekcje „Zakupy” liczą się do matematyki, a mechanik zadaje pytania z otwartego poziomu matematyki.
 
@@ -81,7 +92,7 @@ Zabezpieczenia: zamknięty poziom jest wyłączony w oknie lekcji i w ustawienia
 
 Dodatkowo: pełne doświadczenie za wyścig tylko za lepszy medal; tańsza naprawa dopiero od 2 z 3 dobrych od razu.
 
-### Ceny aut (monety i ⭐ poziom doświadczenia)
+### Ceny aut (monety i ⭐ poziom doświadczenia) – zostają, zgodnie z Twoją decyzją
 
 | Auto | 0.4.2 | 0.4.3 |
 |---|---|---|
@@ -94,16 +105,25 @@ Kupione auta, monety i doświadczenie zostają. Kto dopiero zbiera na auto, któ
 
 ### Ile dni trwa zdobycie auta (symulacja)
 
-Symulacja 400 graczy na prawdziwych regułach gry, 30 dni, 5 lekcji dziennie, przy „+ miasto” także ok. 60 monet z ulic, dwa zadania i wyzwania dnia. To model, nie pomiar na dziecku.
+Symulacja na prawdziwych regułach gry (200 graczy, 30 dni, 5 lekcji dziennie), przy „+ miasto” także ok. 60 monet z ulic, dwa zadania i wyzwania dnia. To model, nie pomiar na dziecku.
 
 | Gracz (dobrze od razu: Łatwy/Średni/Trudny/Mistrz) | Cruiser | Racer | Tygrys | Bingo |
 |---|---|---|---|---|
 | Dobry uczeń (90/85/80/70%) + miasto | 1 | 2 | 3 | 7 |
-| Przeciętny (75/65/60/50%) + miasto | 1 | 2 | 4 | 8 |
+| Przeciętny (75/65/60/50%) + miasto | 1 | 2 | 4 | 9 |
 | Zgaduje w lekcjach + miasto | 1 | 3 | 8 | 18 |
-| Tylko zgaduje w lekcjach (bez miasta) | 29 | ponad 30 | ponad 30 | ponad 30 |
+| Tylko zgaduje w lekcjach (bez miasta) | ponad 30 | ponad 30 | ponad 30 | ponad 30 |
+| Powtarza tylko Łatwy (90%), same lekcje | 1 | 4 | 9 | 23 (bez połowy: 17) |
 
-Dzienny dochód dobrego ucznia: lekcje ok. 720, zadania 185, wyzwania 95, ulica 60. Zgadujący zarabia na lekcjach ok. 4 monety dziennie – jeśli jednak dużo gra w mieście (jazda, zadania, wyzwania), i tak z czasem uzbiera na auta (patrz wyżej).
+**Co zmienia połowa za opanowane** (monety z lekcji dziennie po dwóch miesiącach):
+
+| Gracz | wcześniej | teraz |
+|---|---|---|
+| Dobry uczeń | ok. 780 | ok. 650 |
+| Przeciętny | ok. 320 | ok. 280 |
+| Powtarza tylko Łatwy | ok. 220 | ok. 145 |
+
+Kto idzie na wyższe poziomy, prawie tego nie odczuje (nowy materiał płaci w całości); kto w kółko robi łatwe lekcje, dostaje o ok. jedną trzecią mniej. Zgadujący zarabia na lekcjach ok. 4 monety dziennie, ale grając w mieście (jazda, zadania, wyzwania) z czasem uzbiera na auta – dzienne limity zostają bez zmian.
 
 ## 6. Zapisy z 0.4.2
 
@@ -121,16 +141,16 @@ Dzienny dochód dobrego ucznia: lekcje ok. 720, zadania 185, wyzwania 95, ulica 
 | Symulacja, same dobre odpowiedzi | 8 lekcji w jednym przedmiocie: 60, 60, 120, 120, 240, 240, 420, 420 |
 | W grze: każda pierwsza odpowiedź zła | 0 z 10, **0 monet**, życzliwy komunikat |
 | W grze: komplet dwa razy | 60 + 60 monet i otwarty Średni (tylko w tym przedmiocie) |
+| W grze: komplet z opanowanych słówek | 30 monet zamiast 60 i wyjaśnienie dlaczego |
+| Na logice gry: 60 bezbłędnych łatwych lekcji z rzędu | dwie pierwsze po 60, potem coraz bliżej 30 (matematyka i zakupy od ok. 6. lekcji, języki wolniej, bo mają więcej słówek) |
+| Na logice gry: błąd w opanowanym materiale | znów cała stawka: do dwóch udanych lekcji (po nieudanej lekcji – do jednej) |
 | Szybkie klikanie po błędzie | ignorowane |
 | Monety z ulic | zebrane monety warte 146 → wypłacone 100 i komunikat |
 | To samo zadanie 4 razy jednego dnia (nagroda 40) | 40, 20, 0, 0; ze złą odpowiedzią: 40% nagrody |
 
-### Testy automatyczne
+### Testy końcowe (na ostatecznej paczce)
 
-- `npm test` – 9 zestawów, wszystkie przeszły: nagrody i odblokowywanie (także wczytanie zapisu z 0.4.2), generatory zadań (limit pytań wyboru na wyższych poziomach), nauka i powtórki, lektor (każda wypowiedź ma nagranie), uszkodzenia, GPS, grafika, ruch, zadania.
-- Przeglądarka – 18 scenariuszy (Chromium bez okna, prawdziwe pliki gry), w tym nowy dla 0.4.3 oraz pełny przejazd „scenariusz Taty”: zapisy z opublikowanej wersji, profile, sklep, GPS, auto, wyścig, ruch, fizyka, nagrania w zadaniach, dotyk. **Wszystkie przeszły** (w pierwszym przebiegu test lektora zgłosił 2 błędy – losował zadania tak, że 3 typów nie dało się trafić; po poprawieniu testu przeszedł). Po dwóch ostatnich drobnych poprawkach (hiszpańskie zdania o rodzinie, odmiana „rzeczy”) scenariusze nauki, nagród i lektora powtórzone na ostatecznej paczce.
-- **Komputer:** w oknie 900×600 sprawdzone blokady, nagrody i limity; odpowiadanie z klawiatury (liczby, złotówki, litery, klawisze 1–4) działa.
-- **Dotyk:** telefon 844×390 (emulacja) – klawiatura liczbowa i klocki z literami mieszczą się na ekranie i reagują na dotknięcia, tłumaczenie widać pod zdaniem.
+_Testy w przeglądarce na ostatecznej paczce – w toku._
 
 **Czego nie sprawdziłem:** prawdziwego telefonu, tabletu ani komputera (testy dotyku to emulacja w Chromium) i tego, czy dźwięk słychać w głośnikach (nagrania sprawdzone rozpoznawaniem mowy i odtwarzane w przeglądarce testowej).
 
@@ -140,10 +160,12 @@ Dzienny dochód dobrego ucznia: lekcje ok. 720, zadania 185, wyzwania 95, ulica 
 - Doszło **188 nowych** (dłuższe zdania i rozmowy, poprawione zdania). Razem 3065 plików, ok. 23,7 MB.
 - Każdy nowy plik sprawdzony rozpoznawaniem mowy (zgodność od 90%). Manifest: niczego nie brakuje.
 
-## Do Twojej decyzji
+## Twoje decyzje po przeglądzie (wdrożone)
 
-1. **Powtarzanie łatwych lekcji** nadal płaci pełną stawkę (60 monet za komplet) – zgodnie z Twoją tabelą, bo wymaga dobrych odpowiedzi. Jeśli chcesz, na poziomie już opanowanym nagroda może być o połowę mniejsza.
-2. **Ceny aut** wzrosły (poza City Cruiserem). Jeśli Kuba właśnie na coś zbiera, mogę zostawić stare ceny i tylko dodać wymagany poziom.
+- Nowe ceny aut i wymagane poziomy doświadczenia – **zostają**.
+- Powtarzanie opanowanego materiału – **za połowę**; nowe i trudne – w całości.
+- Dzienne limity – **bez zmian**.
+- Dotychczasowe monety, auta i postępy – **zachowane**.
 
 ## Wdrożenie na Hostingerze (dopiero gdy zdecydujesz)
 

@@ -588,9 +588,16 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   #bigmap { width: 72vh; height: 72vh; }
   .map-side { max-height: 72vh; }
   .m-item { padding: 4px 8px; margin: 4px 0; }
-  .npc-face { width: 56px; height: 56px; font-size: 38px; }
+  .npc-face { width: 44px; height: 44px; font-size: 30px; border-width: 3px; }
   .npc-name { font-size: 18px; }
-  .bubble { font-size: 16px; margin: 4px 0 8px; }
+  .bubble { font-size: 15px; margin: 2px 0 6px; line-height: 1.25; }
+  .lvl-title { font-size: 15px; margin: 2px 0 4px; }
+  .lvl { padding: 3px 6px; border-radius: 14px; }
+  .lvl span { font-size: 21px; }
+  .lvl b { font-size: 16px; }
+  .lvl-desc { font-size: 14px; margin: 5px 0; }
+  .lvl-table { margin-top: 2px; }
+  .learn-sum { font-size: 13px; margin: 0; }
   .q-big { font-size: 44px; min-height: 48px; margin-top: 2px; }
   .q-big.txt { font-size: 32px; }
   .q-prompt { font-size: 17px; margin: 2px 0 8px; }
@@ -636,6 +643,8 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   .pin-keys button { min-height: 40px; font-size: 20px; }
   .pin-card { width: min(440px, 96vw); }
   .menu-buttons { margin: 6px 0 10px; gap: 10px; }
+  /* przyciski lekcji zawsze widoczne na dole okna – opis nad nimi można przewinąć */
+  #dialogCard .menu-buttons { position: sticky; bottom: 0; margin-bottom: 0; padding: 6px 0 4px; background: var(--card); }
   /* ekran startowy mieści się bez przewijania */
   #start .tag { font-size: 16px; margin: 2px 0 6px; }
   #start .controls-grid { font-size: 14px; gap: 2px 14px; margin-top: 2px; }

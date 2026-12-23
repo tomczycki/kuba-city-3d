@@ -5,7 +5,7 @@
  */
 import { getLevel, LEVELS, SUBJECTS, type LevelId, type Subject } from '../config/difficulty';
 
-/** lekcja z monetami ma 10 pytań – tylko wtedy każdy próg (50/70/90/100%) da się osiągnąć */
+/** lekcja z monetami ma 10 pytań – wtedy każdy próg nagrody (50/70/90/100%) da się osiągnąć */
 export const LESSON_ROUNDS = 10;
 
 /** progi skuteczności (%) → część nagrody bazowej (%) i doświadczenie na poziomie łatwym */
@@ -29,9 +29,12 @@ export function tierOf(firstTry: number, total: number): number {
 /** ile dobrych odpowiedzi za pierwszym razem potrzeba na dany próg */
 export const neededFor = (tier: number, total: number): number => Math.ceil((TIERS[tier].from * total) / 100);
 
-/** monety za lekcję: część nagrody bazowej poziomu (100% od razu = pełna + 20%) */
-export function lessonCoins(base: number, firstTry: number, total: number): number {
-  return Math.round((base * TIERS[tierOf(firstTry, total)].coins) / 100);
+/**
+ * Monety za lekcję: część nagrody bazowej poziomu (100% od razu = pełna + 20%).
+ * `share` – jaka część należy się za materiał (opanowane rzeczy liczą się za połowę, patrz materialShare).
+ */
+export function lessonCoins(base: number, firstTry: number, total: number, share = 1): number {
+  return Math.round((base * TIERS[tierOf(firstTry, total)].coins * share) / 100);
 }
 
 export function lessonXp(level: number, firstTry: number, total: number): number {
@@ -48,8 +51,9 @@ export type Passes = Record<string, number>;
 
 export const passKey = (subject: Subject, level: number): string => `${subject}:${LEVELS[level].id}`;
 
+/** liczy się sam procent, niezależnie od liczby pytań; warsztat i sprawdzian po nauce nie zaliczają poziomów wcale */
 export function isPass(level: number, firstTry: number, total: number): boolean {
-  return level < PASS_PERCENT.length && total >= LESSON_ROUNDS && firstTry * 100 >= PASS_PERCENT[level] * total;
+  return level < PASS_PERCENT.length && total > 0 && firstTry * 100 >= PASS_PERCENT[level] * total;
 }
 
 /** najwyższy otwarty poziom (0–3): poprzednie muszą być zaliczone po kolei */
@@ -78,6 +82,52 @@ export function grandfather(stats: Record<string, { answers: number; correct: nu
     });
     for (let i = 0; i <= best && i < PASS_PERCENT.length; i++) out[passKey(s.id, i)] = PASSES_NEEDED;
   }
+  return out;
+}
+
+// ------------------------------------------------------------------ opanowany materiał
+/** materiał jest opanowany po tylu lekcjach z rzędu, w których był od razu dobrze */
+export const MASTERY_LESSONS = 2;
+/** pytanie z opanowanego materiału liczy się za połowę nagrody; nowe i sprawiające trudność – w całości */
+export const MASTERED_SHARE = 0.5;
+/** klucz „poziom:materiał” → ile lekcji z rzędu było dobrze od razu (najwyżej MASTERY_LESSONS) */
+export type Mastery = Record<string, number>;
+
+/**
+ * Czego uczy pytanie: słówko, zwrot albo zdanie, typ zadania z liczbami (np. dodawanie, reszta)
+ * albo konkretny znak czy przepis. Ten sam materiał na wyższym poziomie to nowa, trudniejsza umiejętność.
+ */
+export function materialKey(level: number, generator: string, q: { item?: string; key?: string; big: string }): string {
+  const k = q.key ?? q.big;
+  return `${level}:${q.item ?? `${generator}:${generator === 'signs' ? k : k.split(':')[0]}`}`;
+}
+
+export const isMastered = (m: Mastery, key: string): boolean => (m[key] ?? 0) >= MASTERY_LESSONS;
+
+/** część nagrody za materiał lekcji: 1 – same nowe lub trudne rzeczy, 0,5 – same opanowane */
+export function materialShare(m: Mastery, keys: readonly string[]): number {
+  if (!keys.length) return 1;
+  return 1 - ((1 - MASTERED_SHARE) * keys.filter((k) => isMastered(m, k)).length) / keys.length;
+}
+
+/**
+ * Po lekcji: materiał bez błędu przybliża się do opanowania, a materiał z błędem znów płaci w całości.
+ * Po lekcji od 50% potrzebuje potem dwóch udanych powtórek (`passed`), po nieudanej – jednej: inaczej
+ * opłacałoby się specjalnie psuć lekcję, żeby „odnowić” pełną stawkę.
+ */
+export function noteMastery(m: Mastery, results: ReadonlyMap<string, boolean>, passed: boolean): void {
+  for (const [key, clean] of results) {
+    if (clean) m[key] = Math.min(MASTERY_LESSONS, (m[key] ?? 0) + 1);
+    else if (passed) delete m[key];
+    else if (isMastered(m, key)) m[key] = MASTERY_LESSONS - 1;
+  }
+}
+
+/** porządkuje dane z zapisu (także z importowanego pliku) */
+export function cleanMastery(raw: unknown): Mastery {
+  const out: Mastery = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && v >= 1) out[k] = Math.min(MASTERY_LESSONS, Math.floor(v));
   return out;
 }
 

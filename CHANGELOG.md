@@ -5,12 +5,13 @@
 ### Monety za wiedzę, nie za klikanie
 - Nagroda za lekcję zależy od liczby odpowiedzi dobrze za pierwszym razem: poniżej 50% – 0, 50–69% – 20%, 70–89% – 50%, 90–99% – 85%, 100% – 120% (pełna nagroda i premia 20%). Zdobytych monet nic nie odejmuje.
 - Lekcja ma 10 pytań (wcześniej 6), żeby każdy próg dało się osiągnąć.
+- **Opanowany materiał za połowę:** słówko, typ zadania albo znak zrobiony od razu dobrze w 2 lekcjach z rzędu liczy się potem za pół. Nowe rzeczy i te z błędem – w całości.
 - Po błędzie 1,2 s przerwy – klikanie na chybił trafił nic nie przyspiesza. Błędy nadal można poprawić.
 - Limity dzienne: monety z ulic do 100 dziennie; to samo zadanie w mieście: pełna nagroda, potem połowa, potem już tylko zabawa. W kurierze, taksówce i zbieraniu nagroda zależy też od odpowiedzi.
 - Pełne doświadczenie za wyścig tylko za lepszy medal; tańsza naprawa od 2 z 3 dobrych od razu; wyzwanie „odpowiedz dobrze” liczy tylko odpowiedzi od razu.
 
 ### Poziomy otwierają się po kolei
-- Na początku tylko Łatwy. Następny poziom po 2 zaliczonych lekcjach: Łatwy → Średni i Średni → Trudny od 70%, Trudny → Mistrz od 80% dobrze od razu. Osobno dla każdego przedmiotu i profilu.
+- Na początku tylko Łatwy. Następny poziom po 2 zaliczonych lekcjach: Łatwy → Średni i Średni → Trudny od 70%, Trudny → Mistrz od 80% dobrze od razu. Progi są procentowe. Osobno dla każdego przedmiotu i profilu.
 - Zamkniętego poziomu nie włączy ani okno lekcji, ani ustawienia, ani zmieniony zapis.
 - Zapisy z 0.4.2: poziom, na którym dziecko naprawdę dobrze odpowiadało, jest uznany; samo klikanie go nie daje.
 

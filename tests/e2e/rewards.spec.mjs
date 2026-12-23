@@ -111,6 +111,27 @@ export async function run() {
   t.ok(!after[1].locked && after[2].locked && other.filter((c) => c.locked).length === 3, 'otwarty tylko Średni i tylko w angielskim', { english: after, spanish: other });
   await close();
 
+  // --- powtarzanie opanowanego materiału: połowa monet (nowe i trudne płacą w całości)
+  await open('english');
+  await page.click('#dgStart', { force: true });
+  await page.waitForTimeout(250);
+  // udajemy, że słówka tej lekcji były już dwa razy z rzędu od razu dobrze
+  await G(() => {
+    const g = window.__game.game;
+    for (const q of g.dialog.missions.session.questions) g.save.data.mastery[`0:${q.item}`] = 2;
+  });
+  const beforeKnown = (await data()).money;
+  await lesson('good');
+  const known = await G(() => document.getElementById('dialogCard').textContent);
+  await page.screenshot({ path: join(SHOTS, 'rewards_polowa.png') });
+  t.ok(/\+30\s+monet/.test(known) && /10 z 10\), dają połowę monet/.test(known) && (await data()).money === beforeKnown + 30, 'opanowany materiał: 30 zamiast 60 monet, z wyjaśnieniem', known.replace(/\s+/g, ' ').slice(0, 260));
+  await close();
+  await open('english');
+  const introKnown = await G(() => document.getElementById('dialogCard').textContent);
+  await page.screenshot({ path: join(SHOTS, 'rewards_polowa_wstep.png') });
+  t.ok(/za to, co już dobrze umiesz, jest połowa monet/i.test(introKnown), 'przed lekcją widać, że za opanowane jest połowa');
+  await close();
+
   // --- monety z ulic: najwyżej 100 dziennie (dalej można zbierać dla zabawy)
   const street = await G(async () => {
     const g = window.__game.game;

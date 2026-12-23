@@ -162,7 +162,9 @@ for (const id of ['english', 'spanish']) {
   for (let n = 0; n < 2; n++) {
     const next = run(m, -1);
     ok(next.items.includes(bad), `${id}: trudne słówko wraca w lekcji ${n + 2}`);
-    ok(next.res.reward === 60, `${id}: komplet od razu = pełna nagroda i premia`);
+    // w drugiej lekcji nic nie jest jeszcze opanowane; później opanowane słówka liczą się za połowę
+    const want = Math.round(60 * (1 - (0.5 * next.res.mastered) / 10));
+    ok(next.res.reward === want && (n > 0 || next.res.mastered === 0), `${id}: komplet od razu – nowe w całości, opanowane za połowę (${next.res.reward}, opanowane ${next.res.mastered})`);
   }
   run(m, -1);
   ok(kuba.data.learn[bad].w === 0, `${id}: po trzech dobrych odpowiedziach już nie jest trudne`);

@@ -15,7 +15,7 @@ import type { NavTarget } from '../nav/navigation';
 import type { DailyState } from './daily';
 import type { ActivityId } from '../config/activities';
 import { cleanStats, type LearnStats } from '../missions/learning';
-import { effectiveLevel, grandfather, type DayCounts, type Passes } from '../missions/rules';
+import { cleanMastery, effectiveLevel, grandfather, type DayCounts, type Mastery, type Passes } from '../missions/rules';
 import { SUBJECTS } from '../config/difficulty';
 
 export type ProfileId = 'kuba' | 'tata' | 'gosc';
@@ -101,6 +101,8 @@ export interface SaveData {
   passes: Passes;
   /** 0.4.3: rzeczy, za które była już premia w sprawdzianie po nauce */
   learnPaid: string[];
+  /** jak dobrze opanowany jest materiał lekcji (rules.materialKey → liczba udanych lekcji) */
+  mastery: Mastery;
   /** 0.4.3: dzisiejsze liczniki – wykonane zadania w mieście i monety z ulic (limity na dzień) */
   tasksDay: DayCounts;
   /** v0.2: stan techniczny i tuning każdego auta */
@@ -212,6 +214,7 @@ export function defaultSave(): SaveData {
     learn: {},
     passes: {},
     learnPaid: [],
+    mastery: {},
     tasksDay: { day: '', count: {} },
     carState: {},
     xp: 0,
@@ -239,6 +242,7 @@ export function upgrade(raw: unknown): SaveData | null {
   if (!isObj(d.fallen)) d.fallen = {};
   d.learn = cleanStats(d.learn);
   d.learnPaid = Array.isArray(d.learnPaid) ? d.learnPaid.filter((x) => typeof x === 'string') : [];
+  d.mastery = cleanMastery(d.mastery);
   if (!isObj(d.tasksDay) || typeof d.tasksDay.day !== 'string' || !isObj(d.tasksDay.count)) d.tasksDay = { day: '', count: {} };
   if (!isObj(d.levels)) d.levels = defaultSave().levels;
   if (!isObj(d.levelStats)) d.levelStats = {};

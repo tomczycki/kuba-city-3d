@@ -1,6 +1,6 @@
 import { LEVELS, LEVEL_SHORT, getLevel, type LevelDef } from '../config/difficulty';
 import { buildOk, inputOk } from '../missions/answers';
-import { lessonCoins, neededFor, PASS_PERCENT, PASSES_NEEDED, tierOf } from '../missions/rules';
+import { LESSON_ROUNDS, lessonCoins, neededFor, PASS_PERCENT, PASSES_NEEDED, tierOf } from '../missions/rules';
 import { roadSignDataUrl } from '../gfx/roadSigns';
 import type { MissionDef } from '../config/missions';
 import type { AudioManager } from '../core/audio';
@@ -187,6 +187,7 @@ export class DialogUI {
       <div class="lvl-title">Wybierz poziom trudności:</div>
       <div class="lvl-row">${chips}</div>
       <div class="lvl-desc" id="lvlDesc">${lv.icon} ${lv.name}: ${LEVEL_SHORT[def.generator]?.[lv.index] ?? lv.short}. ${this.rewardTable(def)}</div>
+      ${!def.workshop && this.missions.hasMastered(def) ? '<div class="lvl-desc lvl-half">🔁 Za to, co już dobrze umiesz, jest połowa monet. Nowe i trudne – całość.</div>' : ''}
       ${next}
       ${sum.seen ? `<div class="learn-sum">📚 Poznane słówka i zwroty: <b>${sum.seen}</b>${sum.weak ? ` · 🔁 Do powtórki: <b>${sum.weak}</b>` : ''}</div>` : ''}
       <div class="menu-buttons">
@@ -225,9 +226,11 @@ export class DialogUI {
   private unlockHint(def: MissionDef, target: number): string {
     const open = this.missions.unlocked(def.subject);
     const prev = LEVELS[target - 1];
-    const need = Math.ceil((PASS_PERCENT[target - 1] * def.rounds) / 100);
+    // próg to procent; liczby pokazujemy dla lekcji w szkole (mechanik ma krótsze zadanie, które poziomów nie otwiera)
+    const rounds = def.workshop ? LESSON_ROUNDS : def.rounds;
+    const need = Math.ceil((PASS_PERCENT[target - 1] * rounds) / 100);
     const have = Math.min(PASSES_NEEDED, this.missions.passes(def.subject, target - 1));
-    const lessons = `${PASSES_NEEDED} lekcje na poziomie ${prev.name} (co najmniej ${need}/10 dobrze od razu)`;
+    const lessons = `${PASSES_NEEDED} lekcje na poziomie ${prev.name} (co najmniej ${need} z ${rounds} dobrze od razu)`;
     if (def.workshop) return `Poziom ${LEVELS[target].name} otworzysz w szkole: zalicz ${lessons}.`;
     if (target - 1 > open) return `Poziom ${LEVELS[target].name}: najpierw otwórz poziom ${prev.name}, potem zalicz na nim ${PASSES_NEEDED} lekcje.`;
     return `Poziom ${LEVELS[target].name}: zalicz ${lessons}. Zaliczone: ${have}/${PASSES_NEEDED}.`;
@@ -721,7 +724,9 @@ export class DialogUI {
     const tier = tierOf(r.firstTry, r.total);
     const base = getLevel(r.level).base;
     const main = r.reward ? coins(r.reward) : '<div class="lvl-note">💡 Monety dostaniesz, gdy co najmniej połowę odpowiesz dobrze za pierwszym razem. Już dużo wiesz – spróbuj jeszcze raz!</div>';
-    const tip = tier < 4 ? `<div class="lvl-desc">🎯 Przy ${neededFor(tier + 1, r.total)}/${r.total} od razu byłoby <b>${lessonCoins(base, neededFor(tier + 1, r.total), r.total)} 🪙</b>.</div>` : '';
+    const higher = !r.unlocked && this.missions.unlocked(def.subject) > getLevel(r.level).index;
+    const known = r.reward && r.mastered ? `<div class="lvl-note">🔁 Pytania, które już dobrze znasz (${r.mastered} z ${r.total}), dają połowę monet.${higher ? ' Na wyższym poziomie czekają nowe rzeczy 💪' : ''}</div>` : '';
+    const tip = tier < 4 ? `<div class="lvl-desc">🎯 Przy ${neededFor(tier + 1, r.total)}/${r.total} od razu byłoby <b>${lessonCoins(base, neededFor(tier + 1, r.total), r.total, r.share)} 🪙</b>.</div>` : '';
     let pass = '';
     if (r.unlocked) pass = `<div class="lvl-note">🔓 Nowy poziom w przedmiocie ${def.title}: ${getLevel(r.unlocked).icon} <b>${getLevel(r.unlocked).name}</b>!</div>`;
     else if (r.pass) {
@@ -730,7 +735,7 @@ export class DialogUI {
         ? `<div class="lvl-note">✅ Lekcja zaliczona (${r.pass.have}/${r.pass.need}). ${r.pass.need - r.pass.have === 1 ? `Jeszcze jedna i otworzysz poziom ${nextLv.name}!` : ''}</div>`
         : `<div class="lvl-desc">🔓 Do zaliczenia poziomu potrzeba ${r.pass.needCorrect}/${r.total} od razu (zaliczone: ${r.pass.have}/${r.pass.need}).</div>`;
     }
-    return `${main}${tip}${pass}`;
+    return `${main}${known}${tip}${pass}`;
   }
 
   private onKey(e: KeyboardEvent): void {
