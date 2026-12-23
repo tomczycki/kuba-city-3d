@@ -156,7 +156,7 @@ export class CollectActivity implements Activity {
       this.halo.thinInstanceSetMatrixAt(near, this.haloMatrix(p), true);
       h.audio.coin(true);
       h.fx.pop(p.x, 1.2, p.z, true);
-      h.speech.speak(itemName(p.item, lang), lang);
+      void h.speech.speak(itemName(p.item, lang), lang);
       h.hud.toast(`✔ ${itemName(p.item, lang)} = ${itemName(p.item, 'pl')}`, 'good');
       this.step++;
       if (this.step >= this.order.length) {
@@ -169,7 +169,7 @@ export class CollectActivity implements Activity {
     } else {
       this.mistakes++;
       h.audio.wrong();
-      h.speech.speak(itemName(p.item, lang), lang);
+      void h.speech.speak(itemName(p.item, lang), lang);
       h.hud.toast(`To: ${itemName(p.item, lang)} (${itemName(p.item, 'pl')}). Szukaj dalej!`, 'bad');
     }
   }

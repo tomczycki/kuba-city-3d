@@ -1,12 +1,54 @@
-# Nagrania MP3 (native speaker) – opcjonalne
+# Nagrania lektora (MP3)
 
-Gra potrafi odtwarzać wcześniej przygotowane nagrania zamiast syntezatora mowy przeglądarki.
+Gra ma nagrania wszystkich wypowiedzi: słówek, zdań, dialogów, poleceń zadań w mieście i komunikatów GPS
+(angielski, hiszpański, polski; słówka i zdania z lekcji także w wolniejszej wersji). Dzięki temu lektora słychać
+również na urządzeniu bez głosów systemowych. Nie trzeba kluczy ani płatnych usług.
 
-1. `npm run audio:phrases` – wypisuje wszystkie frazy z grą (kolumny: nazwa pliku, tekst).
-2. Nagraj / wygeneruj własne MP3 (np. nagranie lektora, własne narzędzie offline) i zapisz je pod
-   podanymi nazwami w `public/audio/en/` lub `public/audio/es/` (np. `public/audio/en/dog.mp3`).
-3. `npm run audio:manifest` – tworzy `public/audio/manifest.json` z listą dostępnych nagrań.
-4. `npm run build` i wgraj całość na hosting.
+```
+public/audio/
+  manifest.json        – lista nagrań (klucz „język/tekst” → plik)
+  en/ es/ pl/          – nagrania w zwykłym tempie
+  en/slow/ es/slow/ …  – wolniejsze (przycisk 🐢)
+```
 
-Jeśli dla frazy nie ma nagrania, gra używa najlepszego głosu przeglądarki. W ustawieniach można wyłączyć nagrania MP3.
-Pliki muszą pochodzić z własnych nagrań lub mieć odpowiednią licencję. Nie zapisuj w nich kluczy ani danych osobowych.
+## Skąd pochodzą
+
+Zsyntetyzowane modelem **Supertonic 3** (Supertone Inc., model na licencji OpenRAIL-M, przykładowy kod MIT)
+przez [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Głosy: angielski nr 9 (męski), hiszpański nr 1 (żeński),
+polski nr 0 (żeński). Kilka bardzo krótkich słów czyta inny głos tej samej płci, bo wyraźniej. To głosy
+syntetyczne, nie nagrania prawdziwych lektorów. Nagrania sprawdzono rozpoznawaniem mowy (Whisper), ale nie
+zastępuje to odsłuchu. Przed użyciem komercyjnym przeczytaj warunki licencji modelu.
+
+## Po zmianie tekstów w grze
+
+Nowa wypowiedź musi trafić do `src/config/speechCatalog.ts` (test `npm run test:speech` pilnuje kompletności).
+
+```bash
+python3 -m venv .tts
+```
+
+```bash
+.tts/bin/pip install sherpa-onnx numpy soundfile soxr faster-whisper
+```
+
+```bash
+.tts/bin/python -I tools/tts/fetch_model.py .tts/model
+```
+
+```bash
+npm run -s audio:phrases > .tts/frazy.json
+```
+
+```bash
+.tts/bin/python -I tools/tts/generate.py .tts/frazy.json --model .tts/model
+```
+
+```bash
+npm run audio:manifest
+```
+
+Generator nagrywa tylko brakujące pliki (`--force` – wszystkie). Weryfikacja rozpoznawaniem mowy jest opcjonalna:
+`--asr KATALOG` z modelem Whisper „small” w formacie CTranslate2. Potrzebny `ffmpeg`.
+
+Własne nagrania (np. prawdziwego lektora) można podmienić plik w plik – nazwy są w `manifest.json`.
+Nie zapisuj w nagraniach danych osobowych.

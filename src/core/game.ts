@@ -57,7 +57,10 @@ import { ACHIEVEMENTS, Progress, levelOf } from './progress';
 import { WORLD } from '../config/world';
 import { Sky } from '../world/sky';
 import { AudioManager } from './audio';
+import { makeRng } from './rng';
 import { Speech } from './speech';
+import { GENERATORS } from '../missions/generators';
+import { GPS_VOICE_ON } from './speechText';
 import { SettingsUI } from '../ui/settings';
 import { Emitter, type GameEvents } from './events';
 import { Input } from './input';
@@ -253,7 +256,8 @@ export class Game {
     this.map = new MapRenderer(this.city.map);
     this.routeView = new RouteView(this.scene, (x, z) => this.phys.groundAt(x, z, 0.6, true));
     this.nav = new Navigation(new NavGrid(this.phys.obstacles), this.routeView);
-    this.nav.onSay = (t) => this.speech.speak(t, 'pl');
+    // GPS ma najniższy priorytet: czeka, aż lektor skończy (albo odpuszcza)
+    this.nav.onSay = (t) => void this.speech.speak(t, 'pl', { priority: 'gps', owner: 'gps' });
     this.nav.canSpeak = () => !this.dialog.open && !this.ws.active;
     this.nav.onArrive = (t) => this.onArrive(t);
     this.gpsPanel = new GpsPanel(
@@ -265,7 +269,8 @@ export class Game {
         const st = this.save.data.settings;
         st.gpsVoice = !st.gpsVoice;
         this.applyGpsSettings();
-        if (st.gpsVoice) this.speech.speak('Głos włączony.', 'pl', { force: true });
+        if (st.gpsVoice) void this.speech.speak(GPS_VOICE_ON, 'pl', { force: true });
+        else this.speech.stop('gps');
         this.save.markDirty();
         ($('game') as HTMLCanvasElement).focus();
       },
@@ -733,7 +738,7 @@ export class Game {
 
   /** GPS do bieżącego punktu zadania (null = zadanie nie potrzebuje już prowadzenia) */
   private navigateTask(t: Target | null): void {
-    if (t) this.startNav({ x: t.x, z: t.z, label: t.label, icon: t.icon, kind: 'activity', id: 'task:' + this.tasks.id, say: t.label.toLocaleLowerCase('pl') });
+    if (t) this.startNav({ x: t.x, z: t.z, label: t.label, icon: t.icon, kind: 'activity', id: 'task:' + this.tasks.id, say: t.say ?? t.label.toLocaleLowerCase('pl') });
     else if (this.nav.target?.id?.startsWith('task:')) this.nav.cancel();
   }
 
@@ -779,7 +784,7 @@ export class Game {
         t = this.missionTarget(def);
       } else if (m.kind === 'activity') {
         const def = ACTIVITIES.find((q) => 'activity:' + q.id === m.id);
-        t = def ? this.activityTarget(def) : { x: m.x, z: m.z, label: m.label ?? 'Zadanie', icon: m.icon, kind: 'activity', id: 'task:' + this.tasks.id };
+        t = def ? this.activityTarget(def) : { x: m.x, z: m.z, label: m.label ?? 'Zadanie', icon: m.icon, kind: 'activity', id: 'task:' + this.tasks.id, say: this.tasks.target()?.say };
       } else {
         const kind = m.kind === 'garage' || m.kind === 'workshop' || m.kind === 'race' ? m.kind : 'car';
         t = { x: m.x, z: m.z, label: m.label ?? 'Cel', icon: m.icon, kind, id: m.id };
@@ -1663,6 +1668,8 @@ export class Game {
     enter: (i: number) => this.enterCar(this.cars[i], true),
     activity: (id: ActivityId) => this.tasks.start(id),
     task: () => this.tasks,
+    /** pytanie z generatora (testy wszystkich typów zadań) */
+    question: (gen: string, level: number, index: number, seed = 1) => GENERATORS[gen](makeRng(seed), level, index),
     info: () => ({ state: this.state, inCar: this.inCar?.def.id, x: this.inCar?.x ?? this.player.x, z: this.inCar?.z ?? this.player.z, speed: this.inCar?.speed ?? this.player.realSpeed(), money: this.save.data.money, coins: this.coins.remaining }),
     game: this,
   };

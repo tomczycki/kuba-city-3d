@@ -2,7 +2,8 @@ import { LEVELS, LEVEL_SHORT, getLevel, type LevelDef } from '../config/difficul
 import { roadSignDataUrl } from '../gfx/roadSigns';
 import type { MissionDef } from '../config/missions';
 import type { AudioManager } from '../core/audio';
-import type { Speech } from '../core/speech';
+import type { Speech, SpeechResult } from '../core/speech';
+import type { SpeechLang } from '../core/speechText';
 import type { Question } from '../missions/generators';
 import type { MissionManager } from '../missions/missionManager';
 
@@ -44,6 +45,12 @@ export class DialogUI {
   private quiz: Quiz | null = null;
   private closeHook: (() => void) | null = null;
   private placed: number[] = []; // indeksy słów wybranych w zadaniu „ułóż zdanie”
+  /** pytanie ze słuchu pokazane jako tekst (brak dźwięku) */
+  private textMode = false;
+  /** języki, w których dźwięk zawiódł – kolejne zadania ze słuchu od razu z tekstem */
+  private audioFailed = new Set<SpeechLang>();
+  private lastSaid: { slow: boolean; text: string } | null = null;
+  private playSeq = 0;
   onClose: (() => void) | null = null;
   onFinished: ((def: MissionDef, stars: number) => void) | null = null;
   /** każda odpowiedź (do wyzwań dnia) */
@@ -67,7 +74,7 @@ export class DialogUI {
     this.root.classList.add('hidden');
     this.missions.cancel();
     this.quiz = null;
-    this.speech.stop();
+    this.speech.stop('dialog'); // poleceń zadania w mieście nie przerywamy
     const hook = this.closeHook;
     this.closeHook = null;
     hook?.();
@@ -188,6 +195,9 @@ export class DialogUI {
     this.currentQ = q;
     this.busy = false;
     this.placed = [];
+    this.textMode = false;
+    this.lastSaid = null;
+    this.speech.stop('dialog'); // nagranie z poprzedniego pytania nie ciągnie się dalej
     const lv = s.level;
     const at = s.index();
     const dots = s.questions.length > 1 ? s.questions.map((_, i) => `<i class="${i < at ? 'ok' : i === at ? 'on' : ''}"></i>`).join('') : '';
@@ -201,23 +211,79 @@ export class DialogUI {
     this.show(`
       <div class="q-top"><span>${s.title}${lv ? ` <em class="lvl-badge" style="--c:${lv.color}">${lv.icon} ${lv.name}</em>` : ''}</span><div class="dots">${dots}</div>${this.speechButtons(q)}</div>
       ${q.context ? `<div class="q-ctx">${q.context.replace(/\n/g, '<br>')}</div>` : ''}
-      <div class="q-big ${q.bigIsText ? 'txt' : ''}">${q.sign ? `<img class="q-sign" src="${roadSignDataUrl(q.sign, 256)}" alt="Znak drogowy">` : q.big}</div>
+      <div class="q-big ${q.bigIsText ? 'txt' : ''}">${q.sign ? `<img class="q-sign" src="${roadSignDataUrl(q.sign, 256)}" alt="Znak drogowy">` : q.textAlt ? `<span class="q-icon" id="dgBig" title="Posłuchaj">${q.big}</span><button class="btn small read" id="dgRead">📖 Nie słyszysz?<br>Pokaż tekst</button>` : q.big}</div>
       <div class="q-prompt">${q.prompt}</div>
+      ${q.speak ? '<div class="dg-audio" id="dgAudio" role="status" aria-live="polite"></div>' : ''}
       ${build}
       <div class="feedback" id="dgFb"></div>`);
     this.card_.querySelectorAll<HTMLButtonElement>('.opt').forEach((b) => (b.onclick = () => this.pick(Number(b.dataset.i))));
     if (q.build) this.bindBuild(q);
     if (q.speak) {
       const sp = q.speak;
-      const play = (slow: boolean, text = sp.text) => this.speech.speak(text, sp.lang, { slow, force: true });
+      const play = (slow: boolean, text = sp.text, id = slow ? 'dgSlow' : 'dgSpeak', auto = false) => {
+        this.lastSaid = { slow, text };
+        const btn = document.getElementById(id);
+        this.card_.querySelectorAll('.speak.playing').forEach((b) => b.classList.remove('playing'));
+        btn?.classList.add('playing');
+        const n = ++this.playSeq;
+        void this.speech.speak(text, sp.lang, { slow, force: true, priority: auto ? 'lesson' : 'user', owner: 'dialog' }).then((r) => {
+          if (n === this.playSeq) btn?.classList.remove('playing');
+          if (this.open && this.currentQ === q) this.spoken(q, r);
+        });
+      };
       document.getElementById('dgSpeak')!.onclick = () => play(false);
       document.getElementById('dgSlow')!.onclick = () => play(true);
-      document.getElementById('dgAgain')!.onclick = () => (this.speech.repeat() ? 0 : play(false));
+      document.getElementById('dgAgain')!.onclick = () => play(this.lastSaid?.slow ?? false, this.lastSaid?.text ?? sp.text, 'dgAgain');
       const sb = document.getElementById('dgSent');
-      if (sb) sb.onclick = () => play(false, sp.sentence);
+      if (sb) sb.onclick = () => play(false, sp.sentence, 'dgSent');
+      if (q.textAlt) {
+        document.getElementById('dgBig')!.onclick = () => play(false);
+        document.getElementById('dgRead')!.onclick = () => this.showText(q);
+        // wcześniej w tym języku nie było dźwięku albo nie ma czym go odtworzyć → od razu tekst
+        if (this.audioFailed.has(sp.lang) || !this.speech.canSpeak(sp.lang, sp.text)) {
+          this.showText(q);
+          this.audioNote('📖 Zadanie tekstowe – punkty takie same.');
+        }
+      }
       const autoPlay = sp.auto || (!q.context && !q.build && !s.math);
-      if (autoPlay) setTimeout(() => this.open && this.currentQ === q && play(false), 300);
+      if (autoPlay) setTimeout(() => this.open && this.currentQ === q && play(false, sp.text, 'dgSpeak', true), 300);
     }
+  }
+
+  private audioNote(text: string, warn = false): void {
+    const el = document.getElementById('dgAudio');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('warn', warn);
+  }
+
+  /** zadanie ze słuchu → to samo pytanie z tekstem na ekranie (ta sama odpowiedź i punkty) */
+  private showText(q: Question): void {
+    const big = this.card_.querySelector('.q-big');
+    if (!q.textAlt || !q.speak || !big) return;
+    this.textMode = true;
+    big.classList.add('txt');
+    big.textContent = q.speak.text;
+    this.card_.querySelector('.q-prompt')!.textContent = q.textAlt.prompt;
+  }
+
+  /** reakcja na wynik odtwarzania: czytelny komunikat i ewentualnie tekst zamiast dźwięku */
+  private spoken(q: Question, r: SpeechResult): void {
+    const lang = q.speak!.lang;
+    if (r.ok) {
+      this.audioFailed.delete(lang);
+      if (!this.textMode) this.audioNote('');
+      return;
+    }
+    if (r.reason === 'cancelled') return;
+    if (r.reason === 'blocked') {
+      this.audioNote('👆 Dotknij 🔊 „Posłuchaj”, żeby usłyszeć.');
+      return;
+    }
+    if (r.reason !== 'volume') this.audioFailed.add(lang);
+    const why = r.reason === 'volume' ? '🔇 Głośność lektora jest na zero (Ustawienia → Lektor).' : '⚠️ Nie udało się odtworzyć dźwięku.';
+    if (q.textAlt) this.showText(q);
+    this.audioNote(`${why} ${q.textAlt ? 'Masz tekst na ekranie – punkty bez zmian.' : 'Możesz grać dalej.'}`, true);
   }
 
   private bindBuild(q: Question): void {
@@ -290,7 +356,8 @@ export class DialogUI {
     } else {
       if (idx !== null) btns[idx].classList.add('wrong');
       this.audio.wrong();
-      const hint = q.hint ? `<div class="hint">💡 ${q.hint}</div>` : '';
+      const tip = this.textMode && q.textAlt ? q.textAlt.hint : q.hint;
+      const hint = tip ? `<div class="hint">💡 ${tip}</div>` : '';
       if (r.wrongs >= 2) {
         // drugi błąd: wyjaśnienie prostym językiem i wskazanie poprawnej opcji
         if (!q.build) btns[q.answer]?.classList.add('reveal');

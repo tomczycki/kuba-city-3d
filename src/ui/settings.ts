@@ -3,7 +3,8 @@ import type { AudioManager } from '../core/audio';
 import type { QualitySetting } from '../core/quality';
 import { SaveSystem, type BackupId } from '../core/save';
 import { describe } from './profiles';
-import { LANG_NAMES, type Speech, type SpeechLang } from '../core/speech';
+import type { Speech, SpeechResult, SpeechSource } from '../core/speech';
+import type { SpeechLang } from '../core/speechText';
 
 export interface SettingsHooks {
   onGraphics: (q: QualitySetting) => void;
@@ -22,6 +23,8 @@ export class SettingsUI {
   private body = document.getElementById('settingsBody')!;
   open = false;
   onClose: (() => void) | null = null;
+  /** wyniki testów dźwięku (zostają po odświeżeniu widoku) */
+  private tests: Partial<Record<SpeechLang, { text: string; bad: boolean }>> = {};
 
   constructor(private save: SaveSystem, private speech: Speech, private audio: AudioManager, private hooks: SettingsHooks) {
     document.getElementById('settingsClose')!.onclick = () => this.toggle(false);
@@ -33,7 +36,8 @@ export class SettingsUI {
     this.root.classList.toggle('hidden', !this.open);
     if (this.open) this.render();
     else {
-      this.speech.stop();
+      this.speech.stop('settings');
+      this.tests = {};
       this.onClose?.();
     }
   }
@@ -47,13 +51,44 @@ export class SettingsUI {
     return this.save.data.settings;
   }
 
-  private voiceSelect(lang: SpeechLang, key: 'voiceEn' | 'voiceEs' | 'voicePl'): string {
-    const list = this.speech.voicesFor(lang);
-    if (!list.length) return `<div class="warn">⚠️ Na tym urządzeniu nie ma głosu (${LANG_NAMES[lang]}). Zainstaluj głos w ustawieniach systemu albo użyj Chrome/Edge.</div>`;
+  private voiceRows(lang: SpeechLang, flag: string, name: string, key: 'voiceEn' | 'voiceEs' | 'voicePl'): string {
+    const all = this.speech.voicesFor(lang);
     const cur = this.st.speech[key];
-    const best = this.speech.voiceFor(lang);
-    const opts = [`<option value="">Automatycznie (najlepszy: ${best?.name ?? '—'})</option>`, ...list.map((v) => `<option value="${v.voiceURI}" ${cur === v.voiceURI ? 'selected' : ''}>${v.name} (${v.lang})</option>`)].join('');
-    return `<select data-voice="${key}">${opts}</select> <button class="btn small" data-sample="${lang}">▶ Próbka</button>`;
+    // najlepsze na górze; bardzo długie listy (Linux z eSpeak) przycinamy, ale wybrany głos zostaje
+    const list = all.filter((v, i) => i < 30 || v.voiceURI === cur);
+    const select = list.length
+      ? `<select data-voice="${key}" aria-label="Głos urządzenia: ${name}"><option value="">Głos urządzenia: automatycznie (${this.speech.voiceFor(lang)?.name ?? '—'})</option>${list.map((v) => `<option value="${v.voiceURI}" ${cur === v.voiceURI ? 'selected' : ''}>${v.name} (${v.lang})</option>`).join('')}</select>`
+      : `<span class="small">To urządzenie nie ma głosu w tym języku – czytają nagrania z gry.</span>`;
+    const t = this.tests[lang];
+    return `
+      <div class="set-row snd-test"><b>${flag} ${name}</b>
+        <button class="btn small" data-sample="${lang}">▶ Test</button>
+        <button class="btn small" data-sample="${lang}" data-slow="1">🐢 Wolno</button>
+        <span class="snd-result${t?.bad ? ' bad' : ''}" data-result="${lang}">${t?.text ?? `czyta: ${this.speech.describe(lang)}`}</span>
+      </div>
+      <div class="set-row">${select}</div>`;
+  }
+
+  private async test(lang: SpeechLang, slow: boolean): Promise<void> {
+    this.setResult(lang, '⏳ Odtwarzam…');
+    const r: SpeechResult = await this.speech.sample(lang, slow);
+    if (r.reason === 'cancelled') return;
+    const why: Record<string, string> = {
+      volume: 'głośność lektora jest na 0% (suwak niżej)',
+      'no-source': 'brak nagrania i głosu w urządzeniu',
+      blocked: 'przeglądarka zablokowała dźwięk – dotknij przycisku jeszcze raz',
+      error: 'błąd odtwarzania',
+    };
+    if (r.ok) this.setResult(lang, `✔ Odtworzono (${r.source === 'recording' ? 'nagranie z gry' : `głos urządzenia: ${r.voice}`}). Nie słychać? Sprawdź głośność i wyciszenie telefonu.`);
+    else this.setResult(lang, `❌ Nie działa: ${why[r.reason ?? 'error'] ?? 'błąd odtwarzania'}.`, true);
+  }
+
+  private setResult(lang: SpeechLang, text: string, bad = false): void {
+    this.tests[lang] = { text, bad };
+    const el = this.body.querySelector(`[data-result="${lang}"]`);
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('bad', bad);
   }
 
   private render(): void {
@@ -81,13 +116,14 @@ export class SettingsUI {
       ${levelRows}
       <div class="set-row">${tog('autoLevel', '🤖 Automatycznie dostosuj trudność (po misji)', s.autoLevel)}</div>
       <h3>🗣️ Wymowa i głos lektora</h3>
-      <div class="set-row"><b>🇬🇧 Angielski</b>${this.voiceSelect('en', 'voiceEn')}</div>
-      <div class="set-row"><b>🇪🇸 Hiszpański</b>${this.voiceSelect('es', 'voiceEs')}</div>
-      <div class="set-row"><b>🇵🇱 Polski</b>${this.voiceSelect('pl', 'voicePl')}</div>
-      <div class="set-row"><b>🔈 Głośność</b><input type="range" min="0" max="1" step="0.05" value="${s.speech.volume}" data-range="volume"><span id="volVal">${Math.round(s.speech.volume * 100)}%</span></div>
-      <div class="set-row"><b>⏱️ Szybkość mówienia</b><input type="range" min="0.5" max="1.1" step="0.05" value="${s.speech.rate}" data-range="rate"><span id="rateVal">${s.speech.rate.toFixed(2)}</span></div>
-      <div class="set-row">${tog('mp3', '🎧 Używaj nagrań MP3 native speakera (jeśli są w grze)', s.speech.mp3)}</div>
-      <p class="small">Normalna prędkość wymowy ok. 0,85, wolna ok. 0,65. Nagrania MP3 umieszcza się w katalogu <code>audio/</code> (opis w README).</p>`;
+      <div class="set-row"><b>🎙️ Kto czyta</b><div class="seg">${(['auto', 'recorded', 'device'] as const).map((q) => `<button class="${this.speech.source === q ? 'on' : ''}" data-source="${q}">${{ auto: '✨ Automatycznie', recorded: '🎧 Nagrania z gry', device: '📱 Głos urządzenia' }[q]}</button>`).join('')}</div></div>
+      <p class="small">Automatycznie: naturalny głos urządzenia, a jeśli go nie ma – nagrania dołączone do gry. Słychać je bez głosów systemowych i bez opłat.</p>
+      ${this.voiceRows('en', '🇬🇧', 'Angielski', 'voiceEn')}
+      ${this.voiceRows('es', '🇪🇸', 'Hiszpański', 'voiceEs')}
+      ${this.voiceRows('pl', '🇵🇱', 'Polski', 'voicePl')}
+      <div class="set-row"><b>🔈 Głośność lektora</b><input type="range" min="0" max="1" step="0.05" value="${s.speech.volume}" data-range="volume" aria-label="Głośność lektora"><span id="volVal">${Math.round(s.speech.volume * 100)}%</span></div>
+      <div class="set-row"><b>⏱️ Szybkość mówienia</b><input type="range" min="0.5" max="1.1" step="0.05" value="${s.speech.rate}" data-range="rate" aria-label="Szybkość mówienia"><span id="rateVal">${s.speech.rate.toFixed(2)}</span></div>
+      <p class="small">Zwykła prędkość: 0,85. Przycisk 🐢 czyta wolniej. Nic nie słychać? Zwiększ głośność urządzenia; na iPhonie i iPadzie sprawdź też wyłącznik dźwięku i tryb cichy.</p>`;
     this.bind();
   }
 
@@ -96,8 +132,7 @@ export class SettingsUI {
     this.body.querySelectorAll<HTMLInputElement>('[data-tog]').forEach((el) => {
       el.onchange = () => {
         const k = el.dataset.tog!;
-        if (k === 'mp3') s.speech.mp3 = el.checked;
-        else (s as unknown as Record<string, boolean>)[k] = el.checked;
+        (s as unknown as Record<string, boolean>)[k] = el.checked;
         if (k === 'sound' || k === 'music') {
           this.audio.sound = s.sound;
           this.audio.music = s.music;
@@ -135,9 +170,20 @@ export class SettingsUI {
     }));
     this.body.querySelectorAll<HTMLSelectElement>('[data-voice]').forEach((el) => (el.onchange = () => {
       s.speech[el.dataset.voice as 'voiceEn'] = el.value;
+      this.speech.resetFailures();
+      this.tests = {};
       this.save.markDirty();
+      this.render();
     }));
-    this.body.querySelectorAll<HTMLButtonElement>('[data-sample]').forEach((b) => (b.onclick = () => this.speech.sample(b.dataset.sample as SpeechLang)));
+    this.body.querySelectorAll<HTMLButtonElement>('[data-source]').forEach((b) => (b.onclick = () => {
+      s.speech.source = b.dataset.source as SpeechSource;
+      s.speech.mp3 = true; // dawne „bez MP3” zastępuje teraz wybór źródła
+      this.speech.resetFailures();
+      this.tests = {};
+      this.save.markDirty();
+      this.render();
+    }));
+    this.body.querySelectorAll<HTMLButtonElement>('[data-sample]').forEach((b) => (b.onclick = () => void this.test(b.dataset.sample as SpeechLang, !!b.dataset.slow)));
     this.body.querySelectorAll<HTMLInputElement>('[data-range]').forEach((el) => (el.oninput = () => {
       const v = Number(el.value);
       if (el.dataset.range === 'volume') {

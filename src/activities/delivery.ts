@@ -1,5 +1,6 @@
 /** Kurier: najpierw policz wagę paczek, potem zanieś je pod trzy adresy (od poziomu średniego po EN/ES). */
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { deliverySay } from '../config/activityPhrases';
 import { PLACES, type PlaceDef, placeById } from '../config/places';
 import { shuffle } from '../core/rng';
 import { meters, rewardFor, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';
@@ -73,9 +74,7 @@ export class DeliveryActivity implements Activity {
   /** nazwa adresu w języku przystanku */
   private address(s: Stop): { name: string; say: string } {
     const p = placeById(s.place)!;
-    if (s.lang === 'en') return { name: p.en, say: `Take it to ${p.en}.` };
-    if (s.lang === 'es') return { name: p.es, say: `Llévalo a ${p.es}.`.replace(' a el ', ' al ') };
-    return { name: p.pl, say: `Zanieś paczkę. Adres: ${p.pl}.` };
+    return { name: s.lang === 'en' ? p.en : s.lang === 'es' ? p.es : p.pl, say: deliverySay(p, s.lang) };
   }
 
   status(): Status {
@@ -91,8 +90,10 @@ export class DeliveryActivity implements Activity {
 
   target(): Target | null {
     if (!this.asked) return null;
-    const a = this.address(this.stop());
-    return { ...this.door(), icon: '📦', label: `Paczka: ${a.name}` };
+    const s = this.stop(),
+      a = this.address(s);
+    // po angielsku/hiszpańsku GPS nie zdradza adresu (i nie czyta go polskim głosem)
+    return { ...this.door(), icon: '📦', label: `Paczka: ${a.name}`, say: s.lang === 'pl' ? `paczka: ${a.name}` : 'paczka' };
   }
 
   gps(): Target | null {

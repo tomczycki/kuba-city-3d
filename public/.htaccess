@@ -3,6 +3,7 @@
   AddType application/javascript .js .mjs
   AddType text/css .css
   AddType application/wasm .wasm
+  AddType audio/mpeg .mp3
 </IfModule>
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json application/wasm image/svg+xml
@@ -13,10 +14,15 @@
   ExpiresByType text/css "access plus 1 year"
   ExpiresByType application/javascript "access plus 1 year"
   ExpiresByType application/wasm "access plus 1 year"
+  ExpiresByType audio/mpeg "access plus 7 days"
 </IfModule>
 <IfModule mod_headers.c>
   <FilesMatch "\.(js|css|wasm)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # nagrania lektora: nazwa zależy od tekstu, więc po ponownym nagraniu starsza wersja wygaśnie w tydzień
+  <FilesMatch "\.mp3$">
+    Header set Cache-Control "public, max-age=604800"
   </FilesMatch>
   <FilesMatch "\.html$">
     Header set Cache-Control "no-cache"

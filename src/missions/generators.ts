@@ -15,6 +15,7 @@ import {
 } from '../config/lessons';
 import { sentenceFor, vocabFor, type Word } from '../config/vocab';
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
+import { dialogSpeech } from '../core/speechText';
 import type { SignKind } from '../gfx/roadSigns';
 import { finish } from './finish';
 import { plural, shopGen, signsGen } from './townGenerators';
@@ -34,6 +35,8 @@ export interface Question {
   explain?: string;
   /** wymowa: tekst obcojęzyczny, język, opcjonalnie zdanie z użyciem słówka */
   speak?: { text: string; lang: Lang; sentence?: string; auto?: boolean };
+  /** zadanie wyłącznie ze słuchu: tak wygląda jego tekstowy odpowiednik (gdy dźwięk zawiedzie) */
+  textAlt?: { prompt: string; hint: string };
   /** opcje są emoji (większa czcionka) */
   emojiOptions?: boolean;
   /** tekst pomocniczy nad pytaniem (dialog, historyjka) */
@@ -330,7 +333,7 @@ function vocabGen(lang: 'en' | 'es'): Generator {
 
     switch (kind) {
       case 'listen':
-        return finish(rng, w.emoji, others.slice(0, 3).map((o) => o.emoji), { big: '🔊', prompt: `Posłuchaj i wybierz obrazek (po ${name})`, speak: { ...sp(w)!, auto: true }, emojiOptions: true, hint: `Posłuchaj jeszcze raz – kliknij 🐢, jeśli mówię za szybko.`, explain: `Słowo „${w[lang]}” znaczy po polsku „${w.pl}”.`, key: `listen:${w[lang]}` });
+        return finish(rng, w.emoji, others.slice(0, 3).map((o) => o.emoji), { big: '🔊', prompt: `Posłuchaj i wybierz obrazek (po ${name})`, speak: { ...sp(w)!, auto: true }, emojiOptions: true, textAlt: { prompt: `Przeczytaj i wybierz obrazek (po ${name})`, hint: 'Przeczytaj słowo jeszcze raz, literka po literce.' }, hint: `Posłuchaj jeszcze raz – kliknij 🐢, jeśli mówię za szybko.`, explain: `Słowo „${w[lang]}” znaczy po polsku „${w.pl}”.`, key: `listen:${w[lang]}` });
       case 'pl2word':
         return finish(rng, w[lang], others.slice(0, 3).map((o) => o[lang]), { big: w.pl, bigIsText: true, prompt: `Jak to będzie po ${name}?`, speak: sp(w), hint: hintFirst, explain: `„${w.pl}” po ${name} to „${article(w, lang)}”.`, key: `pl2word:${w[lang]}` });
       case 'word2pl':
@@ -351,7 +354,7 @@ function vocabGen(lang: 'en' | 'es'): Generator {
       }
       case 'listenSentence': {
         const s = pick(rng, SENTENCES);
-        return finish(rng, s.pl, s.wrongPl, { big: '🎧', prompt: 'Posłuchaj zdania. Co ono znaczy?', speak: { text: s[lang], lang, auto: true }, hint: 'Posłuchaj jeszcze raz, wolniej – kliknij 🐢.', explain: `Usłyszałeś: „${s[lang]}” – to znaczy: ${s.pl}`, key: `ls:${s.en}` });
+        return finish(rng, s.pl, s.wrongPl, { big: '🎧', prompt: 'Posłuchaj zdania. Co ono znaczy?', speak: { text: s[lang], lang, auto: true }, textAlt: { prompt: 'Przeczytaj zdanie. Co ono znaczy?', hint: 'Znajdź w zdaniu słowa, które już znasz.' }, hint: 'Posłuchaj jeszcze raz, wolniej – kliknij 🐢.', explain: `To zdanie: „${s[lang]}” – znaczy: ${s.pl}`, key: `ls:${s.en}` });
       }
       case 'build': {
         const list = lang === 'en' ? BUILD_EN : BUILD_ES;
@@ -365,7 +368,7 @@ function vocabGen(lang: 'en' | 'es'): Generator {
       }
       case 'dialog': {
         const d = pick(rng, lang === 'en' ? DIALOGS_EN : DIALOGS_ES);
-        return finish(rng, d.answer, d.wrong, { big: '💬', context: d.lines.join('\n'), prompt: d.question, hint: `Dialog: ${d.pl} Wybierz odpowiedź, która pasuje do pytania.`, explain: `Dobra odpowiedź to: „${d.answer}”.`, speak: { text: d.lines.join('. ').replace(/^[A-Za-z]+:\s*/gm, ''), lang }, key: `dlg:${d.question}` });
+        return finish(rng, d.answer, d.wrong, { big: '💬', context: d.lines.join('\n'), prompt: d.question, hint: `Dialog: ${d.pl} Wybierz odpowiedź, która pasuje do pytania.`, explain: `Dobra odpowiedź to: „${d.answer}”.`, speak: { text: dialogSpeech(d.lines), lang }, key: `dlg:${d.question}` });
       }
       case 'story': {
         const s = pick(rng, lang === 'en' ? STORIES_EN : STORIES_ES);

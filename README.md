@@ -2,7 +2,7 @@
 
 Edukacyjna gra 3D z otwartym światem dla dzieci w wieku 7–10 lat. Kolorowe miasto 500×500 m do zwiedzania pieszo i samochodem: matematyka, angielski i hiszpański, zadania w mieście, sklep za monety z gry, ruch uliczny oraz dzień i noc.
 
-Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM wbudowany w paczkę). Gra jest w całości statyczna i działa na zwykłym hostingu – na komputerze, telefonie i tablecie, bez instalowania aplikacji. Cała grafika to geometria generowana w kodzie, a dźwięk jest syntezowany (WebAudio): bez plików modeli, tekstur i audio, bez płatnych usług, reklam i prawdziwych płatności. Bez przemocy.
+Technologie: **Babylon.js 9**, **TypeScript**, **Vite**, fizyka **Rapier** (WASM wbudowany w paczkę). Gra jest w całości statyczna i działa na zwykłym hostingu – na komputerze, telefonie i tablecie, bez instalowania aplikacji. Cała grafika to geometria generowana w kodzie, a efekty i muzyka są syntezowane (WebAudio): bez plików modeli i tekstur. Jedyne pliki dźwiękowe to nagrania lektora (MP3), dzięki którym wymowę słychać także na urządzeniu bez głosów systemowych. Bez płatnych usług, reklam i prawdziwych płatności. Bez przemocy.
 
 ## Sterowanie
 
@@ -38,7 +38,7 @@ Strona nie przewija się i nie powiększa w czasie gry, a przyciski omijają wyc
 ## Co jest w grze
 
 ### Nawigacja GPS
-Dotknięcie misji lub zadania na mapie (albo na liście) od razu włącza nawigację i zamyka mapę. Na jezdni widać ciągłą fioletową linię z przesuwającymi się strzałkami, duże strzałki przed skrętami i pinezkę nad celem. Panel pokazuje odległość do celu i do następnego skrętu, komunikat „Zawróć” i przycisk anulowania; po złym skręcie trasa liczy się od nowa. Głos mówi po polsku („Za 50 metrów skręć w prawo”), jeśli urządzenie ma polski głos. GPS prowadzi autem i pieszo, także z garażu i do samych drzwi.
+Dotknięcie misji lub zadania na mapie (albo na liście) od razu włącza nawigację i zamyka mapę. Na jezdni widać ciągłą fioletową linię z przesuwającymi się strzałkami, duże strzałki przed skrętami i pinezkę nad celem. Panel pokazuje odległość do celu i do następnego skrętu, komunikat „Zawróć” i przycisk anulowania; po złym skręcie trasa liczy się od nowa. Głos mówi po polsku („Za 50 metrów skręć w prawo”) i czeka, aż lektor lekcji skończy. GPS prowadzi autem i pieszo, także z garażu i do samych drzwi.
 
 ### Zadania edukacyjne i zadania w mieście
 - quizy u nauczycieli: **matematyka** (od dodawania do ułamków i liczb rzymskich), **angielski** i **hiszpański** (209 słówek na język, zdania, dialogi, historyjki), **zakupy i reszta**, **znaki drogowe** – cztery poziomy trudności, gwiazdki i monety,
@@ -92,9 +92,15 @@ npm test
 npm run build && npm run test:e2e
 ```
 
-`npm test` to testy jednostkowe (generatory zadań, uszkodzenia, nawigacja, jakość grafiki, ruch uliczny, zadania w mieście). `npm run test:e2e` uruchamia scenariusze Playwright z `tests/e2e/` w headless Chromium (wymaga `playwright`). Wolne scenariusze (bot jeżdżący po wyścigach i pełny scenariusz profilu Taty): `E2E_SLOW=1 npm run test:e2e` albo `node tests/e2e/run.mjs race-bot` / `node tests/e2e/run.mjs scenario-tata`. Pomiary i zrzuty w pięciu rozdzielczościach: `node tools/bench.mjs` (renderowanie programowe – nie mówi nic o FPS na prawdziwym telefonie).
+`npm test` to testy jednostkowe (generatory zadań, uszkodzenia, nawigacja, jakość grafiki, ruch uliczny, zadania w mieście, komplet nagrań lektora). `npm run test:e2e` uruchamia scenariusze Playwright z `tests/e2e/` w headless Chromium (wymaga `playwright`). Wolne scenariusze (bot jeżdżący po wyścigach i pełny scenariusz profilu Taty): `E2E_SLOW=1 npm run test:e2e` albo `node tests/e2e/run.mjs race-bot` / `node tests/e2e/run.mjs scenario-tata`. Pomiary i zrzuty w pięciu rozdzielczościach: `node tools/bench.mjs` (renderowanie programowe – nie mówi nic o FPS na prawdziwym telefonie).
 
 Wynik builda trafia do katalogu `dist/`.
+
+## Wymowa (lektor)
+
+- Lektor czyta po angielsku, hiszpańsku i polsku: najpierw naturalny głos urządzenia (jeśli jest), inaczej nagrania z gry. Źródło i głosy wybiera się w **Ustawienia → Wymowa i głos lektora**, tam też test dźwięku dla każdego języka (zwykły i wolny).
+- W lekcjach: 🔊 **Posłuchaj**, 🐢 **Wolniej**, 🔁 **Powtórz**. Zadanie ze słuchu ma przycisk „📖 Nie słyszysz? Pokaż tekst”, a gdy dźwięku nie da się odtworzyć, tekst pojawia się sam – punkty są takie same.
+- Na telefonie lektor rusza po pierwszym dotknięciu ekranu (tak działają przeglądarki). Na iPhonie sprawdź wyciszenie i głośność.
 
 ## Wdrożenie na Hostinger (kubacity.ptstudio.pl)
 
@@ -106,7 +112,7 @@ Wynik builda trafia do katalogu `dist/`.
 **Wdrożenie:**
 
 3. Rozpakuj paczkę produkcyjną (albo zbuduj: `npm install`, `npm run build` i spakuj **zawartość** `dist/`).
-4. Wgraj zawartość (pliki `index.html`, `assets/`, `.htaccess`) do katalogu strony, zastępując stare pliki.
+4. Wgraj zawartość (pliki `index.html`, `assets/`, `audio/`, `.htaccess`) do katalogu strony, zastępując stare pliki.
 5. Otwórz stronę i odśwież bez pamięci podręcznej (Ctrl+F5; na telefonie zamknij kartę i otwórz ją ponownie).
 
 **Powrót do poprzedniej wersji:** wgraj i rozpakuj ZIP z kroku 1. Stara wersja zobaczy postępy sprzed aktualizacji. To, co gracz zdobędzie po powrocie, po ponownym wdrożeniu 0.4 będzie w kopiach profilu (Ustawienia → Zapis gry).
@@ -115,6 +121,7 @@ Uwagi:
 - Plik `.htaccess` (z `public/`) ustawia typy MIME dla `.js`/`.wasm`, kompresję i cache. Jeśli go nie widzisz w menedżerze, włącz pokazywanie plików ukrytych.
 - Gra używa ścieżek względnych (`base: './'`), więc działa także w podkatalogu.
 - Włącz na Hostingerze darmowy SSL (HTTPS) – część funkcji przeglądarki (np. mowa) tego wymaga.
+- Po wdrożeniu sprawdź, czy `https://…/audio/manifest.json` się otwiera (bez katalogu `audio/` gra nie ma nagrań lektora).
 - Biały ekran: sprawdź konsolę (F12) – zwykle brakuje folderu `assets/` albo plik trafił do złego katalogu.
 
 ## Architektura
@@ -143,7 +150,7 @@ src/
 - **zadanie w mieście**: klasa w `src/activities/`, wpis w `src/config/activities.ts` i w `src/activities/manager.ts`,
 - **dodatek do stroju**: wpis w `src/config/shop.ts` i obsługa w `src/entities/character.ts`,
 - **słówka**: `src/config/vocab.ts`,
-- **nagrania MP3 (wymowa)**: `public/audio/README.md`,
+- **nową wypowiedź lektora**: dopisz ją w `src/config/speechCatalog.ts` i dograj (`public/audio/README.md`),
 - **funkcję Babylon.js**, która „nie istnieje” w działaniu: importujemy silnik moduł po module, więc dopisz potrzebny moduł w `src/gfx/babylonFeatures.ts`.
 
 ## Licencja i źródła

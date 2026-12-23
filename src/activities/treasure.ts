@@ -1,5 +1,6 @@
 /** Poszukiwacz skarbów: trzy skrzynie w mieście – wskazówka „blisko czego” i termometr ciepło–zimno. */
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { EXTRA_LANDMARKS, treasureClue } from '../config/activityPhrases';
 import { PLACES } from '../config/places';
 import { WORLD } from '../config/world';
 import { pick, randInt, shuffle } from '../core/rng';
@@ -27,14 +28,7 @@ interface Landmark {
 }
 
 /** miejsca z taksówki i paczek + kilka punktów z południa miasta */
-const LANDMARKS: Landmark[] = [
-  ...PLACES,
-  { id: 'garage', gen: 'garażu', en: 'the garage', es: 'el garaje' },
-  { id: 'workshop', gen: 'warsztatu', en: 'the car workshop', es: 'el taller' },
-  { id: 'gas_station', gen: 'stacji benzynowej', en: 'the petrol station', es: 'la gasolinera' },
-  { id: 'sports_hall', gen: 'hali sportowej', en: 'the sports hall', es: 'el polideportivo' },
-  { at: { x: 126.5, z: -125 }, gen: 'wiatraka', en: 'the windmill', es: 'el molino' },
-];
+const LANDMARKS: Landmark[] = [...PLACES, ...EXTRA_LANDMARKS];
 const PONDS = [
   { x: 130, z: -170, r: 13 },
   { x: 170, z: 170, r: 13 },
@@ -138,7 +132,7 @@ export class TreasureActivity implements Activity {
     const p = this.nearest(c).mark;
     const lv = h.level('spanish');
     const lang: 'pl' | 'en' | 'es' = h.level('english') === 0 && lv === 0 ? 'pl' : found % 2 === 0 ? 'en' : 'es';
-    const text = lang === 'en' ? `The treasure is near ${p.en}.` : lang === 'es' ? `El tesoro está cerca de ${p.es}.`.replace(' de el ', ' del ') : `Skarb jest blisko ${p.gen}.`;
+    const text = treasureClue(p, lang);
     const heat = heatOf(dist(h.pos(), c));
     const tip = h.car() && heat.level >= 4 ? 'Wysiądź i szukaj pieszo!' : heat.label;
     return { html: `🗺️ Skrzynia ${found + 1}/${TOTAL}: <b>${text}</b><small>${heat.icon} ${tip}</small>`, say: { text, lang } };

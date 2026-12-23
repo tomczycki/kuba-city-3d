@@ -3,12 +3,13 @@
  * i stłuczki. Najwyżej dwa błędy = zdane (prawo jazdy).
  */
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { DRIVE_FAULTS, DRIVE_FINISH, DRIVE_START, DRIVE_TURNS, driveCommandPl, spokenFault, type DriveTurn } from '../config/activityPhrases';
 import { signal, type Dir } from '../traffic/lanes';
 import { rewardFor, type Activity, type ActivityContext, type Status, type Target, type Say } from './base';
 import { crossingAt, dist, headingDir } from './logic';
 import { ringMesh, signPost } from './props';
 
-type Turn = 'straight' | 'left' | 'right';
+type Turn = DriveTurn;
 
 interface Point {
   x: number;
@@ -34,12 +35,6 @@ export const ROUTE: Point[] = [
 const ZONE = { x: 2.5, z0: 14, z1: 92 };
 /** znak STOP na odcinku na południe: trzeba się zatrzymać między zFrom a zLine */
 const STOP = { x: -102.5, zFrom: 62, zLine: 46 };
-
-const TURNS: Record<Turn, { pl: string; en: string; icon: string }> = {
-  straight: { pl: 'jedź prosto', en: 'Go straight.', icon: '⬆️' },
-  left: { pl: 'skręć w lewo', en: 'Turn left.', icon: '⬅️' },
-  right: { pl: 'skręć w prawo', en: 'Turn right.', icon: '➡️' },
-};
 
 export class DrivingActivity implements Activity {
   private index = 0;
@@ -82,11 +77,11 @@ export class DrivingActivity implements Activity {
   }
 
   private command(turn: Turn): { html: string; say: Say } {
-    const t = TURNS[turn];
+    const t = DRIVE_TURNS[turn];
     const en = this.level() >= 1;
     return en
       ? { html: `${t.icon} <b>${t.en}</b>${this.level() < 3 ? ` <small>(${t.pl})</small>` : ''}`, say: { text: t.en, lang: 'en' } }
-      : { html: `${t.icon} Na skrzyżowaniu <b>${t.pl}</b>`, say: { text: `Na skrzyżowaniu ${t.pl}.`, lang: 'pl' } };
+      : { html: `${t.icon} Na skrzyżowaniu <b>${t.pl}</b>`, say: { text: driveCommandPl(turn), lang: 'pl' } };
   }
 
   status(): Status {
@@ -97,8 +92,8 @@ export class DrivingActivity implements Activity {
     const head = `🚦 Szkoła jazdy ${this.index + 1}/${ROUTE.length}`;
     if (!car) return { html: `${head}<small>Wsiądź do auta</small>` };
     const d = Math.round(dist(h.pos(), p));
-    if (this.index === 0) return { html: `${head}: <b>jedź na start</b><small>Żółte koło · ${d} m · jedź na zachód</small>`, say: { text: 'Jedź na start. Żółte koło wskaże drogę.', lang: 'pl' } };
-    if (!p.turn) return { html: `${head}: <b>meta przed Tobą</b><small>${d} m${faults}</small>`, say: { text: 'Meta przed tobą. Zatrzymaj się w żółtym kole.', lang: 'pl' } };
+    if (this.index === 0) return { html: `${head}: <b>jedź na start</b><small>Żółte koło · ${d} m · jedź na zachód</small>`, say: { text: DRIVE_START, lang: 'pl' } };
+    if (!p.turn) return { html: `${head}: <b>meta przed Tobą</b><small>${d} m${faults}</small>`, say: { text: DRIVE_FINISH, lang: 'pl' } };
     const cmd = this.command(p.turn);
     const speed = Math.round(Math.abs(car.speed) * 3.6);
     const zone = this.inZone(car.x, car.z) ? ` · <b class="limit">strefa 30: ${speed} km/h</b>` : '';
@@ -125,7 +120,7 @@ export class DrivingActivity implements Activity {
     this.mistakes.push(what);
     this.c.h.hud.toast(msg, 'bad');
     this.c.h.audio.bump(3);
-    this.c.h.speech.speak(msg.replace(/^\S+\s/, ''), 'pl');
+    void this.c.h.speech.speak(spokenFault(msg), 'pl');
   }
 
   update(dt: number, t: number): void {
@@ -142,20 +137,20 @@ export class DrivingActivity implements Activity {
       const key = node ? `${node.i},${node.j}` : null;
       if (key && this.inside !== key && speed > 1.5) {
         const dir = headingDir(car.speed >= 0 ? car.yaw : car.yaw + Math.PI) as Dir;
-        if (signal(t, dir) === 'red') this.fault(`red:${key}:${Math.floor(t)}`, '🔴 Czerwone światło! Trzeba stanąć.');
+        if (signal(t, dir) === 'red') this.fault(`red:${key}:${Math.floor(t)}`, DRIVE_FAULTS.red);
       }
       this.inside = key;
       if (!this.zoneDone && this.inZone(car.x, car.z) && speed > 9) {
         this.slow += dt;
         if (this.slow > 1.2) {
           this.zoneDone = true;
-          this.fault('zone', '🐢 W strefie 30 jedź wolniej!');
+          this.fault('zone', DRIVE_FAULTS.zone);
         }
       } else this.slow = 0;
       if (speed > 16) {
         this.fast += dt;
         if (this.fast > 1.5) {
-          this.fault(`fast:${this.index}`, '🚨 Za szybko! Zwolnij.');
+          this.fault(`fast:${this.index}`, DRIVE_FAULTS.fast);
           this.fast = 0;
         }
       } else this.fast = 0;
@@ -164,7 +159,7 @@ export class DrivingActivity implements Activity {
         // punkt 4 (na odcinku na południe) już minięty, więc jedziemy przez STOP w stronę punktu 5
         if (car.z < STOP.zLine - 3 && car.z > STOP.zLine - 20 && this.index === 5) {
           this.stopDone = true;
-          if (!this.stopped) this.fault('stop', '🛑 Przed znakiem STOP trzeba się zatrzymać!');
+          if (!this.stopped) this.fault('stop', DRIVE_FAULTS.stop);
           else h.hud.toast('🛑 Świetnie, pełne zatrzymanie!', 'good');
         }
       }
@@ -200,7 +195,7 @@ export class DrivingActivity implements Activity {
   }
 
   onCarHit(power: number): void {
-    if (this.index > 0 && power > 0.15) this.fault(`hit:${this.index}`, '💥 Ostrożnie! Stłuczka.');
+    if (this.index > 0 && power > 0.15) this.fault(`hit:${this.index}`, DRIVE_FAULTS.hit);
   }
 
   save(): Record<string, unknown> {

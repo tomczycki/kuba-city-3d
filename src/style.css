@@ -121,7 +121,7 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 #prompt { bottom: 90px; left: 50%; transform: translateX(-50%); background: rgba(29,53,87,.92); color: #fff; font-weight: 800; font-size: 24px; padding: 8px 22px; border-radius: 22px; border: 3px solid #fff; white-space: nowrap; animation: float 1.2s ease-in-out infinite; }
 #prompt kbd { color: var(--ink); }
 @keyframes float { 50% { transform: translateX(-50%) translateY(-5px); } }
-#toasts { top: 120px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; }
+#toasts { position: fixed; z-index: 40; pointer-events: none; top: calc(env(safe-area-inset-top, 0px) + 120px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: max-content; max-width: 92vw; }
 .toast { background: #fffdf6; border: 3px solid var(--ink); border-radius: 18px; padding: 6px 18px; font-weight: 800; font-size: 20px; box-shadow: 0 4px 0 var(--ink); animation: toastIn .3s, toastOut .5s 3.2s forwards; }
 .toast.good { background: #d9f7e6; }
 .toast.bad { background: #ffe0e0; }
@@ -656,3 +656,22 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   #task { max-width: 100%; }
   #objective { max-width: 100%; }
 }
+
+/* otwarte okno (lekcja, ustawienia…): powiadomienia na dole, żeby nie zasłaniały przycisków lektora */
+body:has(.overlay:not(.hidden)) #toasts { top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+
+/* stan lektora w lekcji */
+.dg-audio { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-weight: 800; font-size: 16px; }
+.dg-audio:empty { display: none; }
+.dg-audio.warn { background: #fff0e6; border: 3px solid #f4a261; border-radius: 12px; padding: 4px 10px; }
+.dg-audio .btn.small { font-size: 15px; }
+.q-big.play { cursor: pointer; }
+.snd-test { gap: 8px; margin-top: 12px; }
+.snd-test > b { flex: 1 0 100%; }
+.snd-result { flex: 1 0 100%; font-weight: 700; font-size: 16px; min-height: 20px; }
+.snd-result.bad { color: #b00020; }
+.q-big .q-icon { cursor: pointer; }
+.q-big .btn.read { font-size: 15px; font-weight: 800; margin-left: 16px; line-height: 1.2; }
+.speak.playing { background: #ffd23f; animation: speakPulse .8s ease-in-out infinite alternate; }
+@keyframes speakPulse { to { transform: scale(1.06); } }
+

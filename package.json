@@ -1,6 +1,6 @@
 {
   "name": "kuba-city-3d",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "KUBA CITY 3D – edukacyjna gra z otwartym światem dla dzieci 7–10 lat (Babylon.js + Rapier).",
@@ -9,15 +9,16 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "audio:manifest": "node tools/make-audio-manifest.mjs",
-    "audio:phrases": "rolldown tools/list-phrases.ts --platform node --format esm -o .audio-phrases.mjs && node .audio-phrases.mjs && rm .audio-phrases.mjs",
+    "audio:phrases": "rolldown tools/speech-catalog.ts --platform node --format esm -o .audio-phrases.mjs 1>&2 && node .audio-phrases.mjs list; r=$?; rm -f .audio-phrases.mjs; exit $r",
+    "audio:manifest": "rolldown tools/speech-catalog.ts --platform node --format esm -o .audio-manifest.mjs 1>&2 && node .audio-manifest.mjs manifest; r=$?; rm -f .audio-manifest.mjs; exit $r",
     "test:gen": "rolldown tests/generators.test.ts --platform node --format esm -o .test-gen.mjs && node .test-gen.mjs; r=$?; rm -f .test-gen.mjs; exit $r",
     "test:dmg": "rolldown tests/damage.test.ts --platform node --format esm -o .test-dmg.mjs && node .test-dmg.mjs; r=$?; rm -f .test-dmg.mjs; exit $r",
     "test:nav": "rolldown tests/nav.test.ts --platform node --format esm -o .test-nav.mjs && node .test-nav.mjs; r=$?; rm -f .test-nav.mjs; exit $r",
     "test:quality": "rolldown tests/quality.test.ts --platform node --format esm -o .test-quality.mjs && node .test-quality.mjs; r=$?; rm -f .test-quality.mjs; exit $r",
     "test:traffic": "rolldown tests/traffic.test.ts --platform node --format esm -o .test-traffic.mjs && node .test-traffic.mjs; r=$?; rm -f .test-traffic.mjs; exit $r",
     "test:act": "rolldown tests/activities.test.ts --platform node --format esm -o .test-act.mjs && node .test-act.mjs; r=$?; rm -f .test-act.mjs; exit $r",
-    "test": "npm run test:gen && npm run test:dmg && npm run test:nav && npm run test:quality && npm run test:traffic && npm run test:act",
+    "test:speech": "rolldown tests/speech.test.ts --platform node --format esm -o .test-speech.mjs && node .test-speech.mjs; r=$?; rm -f .test-speech.mjs; exit $r",
+    "test": "npm run test:gen && npm run test:dmg && npm run test:nav && npm run test:quality && npm run test:traffic && npm run test:act && npm run test:speech",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {

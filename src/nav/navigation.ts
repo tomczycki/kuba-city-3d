@@ -48,6 +48,16 @@ export interface NavView {
 const TURN_TXT: Record<TurnDir, string> = { left: 'skręć w lewo', right: 'skręć w prawo', uturn: 'zawróć' };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/** stałe komunikaty głosowe GPS (także lista nagrań lektora) */
+export const GPS_SAY = {
+  arrived: 'Jesteś na miejscu!',
+  park: 'Jesteś blisko! Zaparkuj i dojdź pieszo.',
+  nearStart: 'Jesteś blisko – zaparkuj i dojdź pieszo.',
+  reroute: 'Przeliczam trasę.',
+  uturn: 'Zawróć.',
+};
+export const gpsIntro = (label: string): string => `Prowadzę do celu: ${label}.`;
+
 export function turnPhrase(dir: TurnDir, dist: number, now: boolean): string {
   if (now) return cap(TURN_TXT[dir]) + '.';
   return `Za ${Math.max(10, Math.round(dist / 10) * 10)} metrów ${TURN_TXT[dir]}.`;
@@ -104,10 +114,10 @@ export class Navigation {
     this.target = target;
     this.wrongWay = false;
     this.plan(pos);
-    let text = `Prowadzę do celu: ${target.say ?? target.label}.`;
+    let text = gpsIntro(target.say ?? target.label);
     // pierwszy skręt tuż za startem – od razu go zapowiadamy (żeby nie przepadł w powitaniu)
     const first = this.route!.nextTurn(0);
-    if (this.phase === 'park') text += ' Jesteś blisko – zaparkuj i dojdź pieszo.';
+    if (this.phase === 'park') text += ' ' + GPS_SAY.nearStart;
     else if (first && first.dist < STAGES[this.mode][0][1] && first.s <= this.route!.walkS) {
       text += ' ' + turnPhrase(first.dir, first.dist, false);
       for (let j = 0; j < STAGES[this.mode].length - 1; j++) this.spoken.add(`${first.index}:${j}`);
@@ -153,7 +163,7 @@ export class Navigation {
 
   private arrive(): NavInfo {
     const t = this.target!;
-    this.say('Jesteś na miejscu!', true);
+    this.say(GPS_SAY.arrived, true);
     this.cancel();
     this.onArrive?.(t);
     return { remaining: 0, turn: null, wrongWay: false, phase: this.phase, arrived: true };
@@ -182,7 +192,7 @@ export class Navigation {
       const park = rt.at(rt.walkS);
       if ((pr.s >= rt.walkS - 6 && pr.dist < 7) || Math.hypot(park.x - pos.x, park.z - pos.z) < 8) {
         this.phase = 'park';
-        this.say('Jesteś blisko! Zaparkuj i dojdź pieszo.', true);
+        this.say(GPS_SAY.park, true);
       }
     }
 
@@ -197,7 +207,7 @@ export class Navigation {
         rt = this.route;
         pr = rt.project(pos.x, pos.z, 0, drivable());
         this.quietUntil = this.t + 2;
-        this.say('Przeliczam trasę.', true);
+        this.say(GPS_SAY.reroute, true);
       }
     } else this.offTime = 0;
 
@@ -209,7 +219,7 @@ export class Navigation {
       if (Math.abs(pos.speed) > 1.2 && dot < -0.35) this.wrongTime += dt;
       else if (dot > 0.25) this.wrongTime = 0;
       const wrong = this.wrongTime > 1.0;
-      if (wrong && !this.wrongWay) this.say('Zawróć.', true);
+      if (wrong && !this.wrongWay) this.say(GPS_SAY.uturn, true);
       this.wrongWay = wrong;
       if (this.wrongTime > 8 && this.cool <= 0) {
         // uparcie w przeciwną stronę – licz trasę na nowo (może objazd w przód będzie lepszy)
@@ -218,7 +228,7 @@ export class Navigation {
         this.plan(pos);
         rt = this.route;
         pr = rt.project(pos.x, pos.z, 0, drivable());
-        this.say('Przeliczam trasę.', true);
+        this.say(GPS_SAY.reroute, true);
       }
     } else this.wrongWay = false;
 

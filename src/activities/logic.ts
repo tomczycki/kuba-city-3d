@@ -2,6 +2,7 @@
  * Czysta logika zadań w mieście (bez silnika – testy: tests/activities.test.ts):
  * ocena parkowania, termometr skarbów, przepisy w szkole jazdy, nazwy rzeczy i pytania.
  */
+import { collectFrames, fruitRiddle, taxiLines } from '../config/activityPhrases';
 import { PLACES, type PlaceDef } from '../config/places';
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
 import type { Question } from '../missions/generators';
@@ -152,17 +153,11 @@ export function itemTask(rng: RNG, it: Item, lang: 'en' | 'es', level: number): 
   const name = itemName(it, lang);
   const fruitColor = it.thing.color ? COLORS.find((c) => c.id === it.thing.color) : undefined;
   if (level >= 2 && it.thing.fruit && fruitColor && rng() < 0.6) {
-    return lang === 'en'
-      ? { text: `Find a fruit that is ${fruitColor.en}.`, pl: `Znajdź owoc, który jest ${fruitColor.pl.m}.`, item: it }
-      : { text: `Busca una fruta ${fruitColor.es.f}.`, pl: `Poszukaj owocu – jest ${fruitColor.pl.m}.`, item: it };
+    const pl = lang === 'en' ? `Znajdź owoc, który jest ${fruitColor.pl.m}.` : `Poszukaj owocu – jest ${fruitColor.pl.m}.`;
+    return { text: fruitRiddle(fruitColor, lang), pl, item: it };
   }
   const pl = `Szukamy: ${itemName(it, 'pl')}.`;
-  if (lang === 'en') {
-    const frames = level >= 1 ? [`Can you find the ${name}?`, `I need the ${name}, please.`, `Where is the ${name}?`] : [`Find the ${name}!`];
-    return { text: pick(rng, frames), pl, item: it };
-  }
-  const frames = level >= 1 ? [`¿Puedes encontrar ${name}?`, `Necesito ${name}, por favor.`, `¿Dónde está ${name}?`] : [`¡Busca ${name}!`];
-  return { text: pick(rng, frames), pl, item: it };
+  return { text: pick(rng, collectFrames(name, lang, level)), pl, item: it };
 }
 
 /** zestaw rzeczy na trawie (bez powtórek) i kolejność poleceń */
@@ -187,9 +182,7 @@ export function taxiQuestion(rng: RNG, dest: PlaceDef, lang: 'en' | 'es', level:
   const hinted = level >= 2;
   const text = hinted
     ? dest.need[lang]
-    : lang === 'en'
-      ? pick(rng, [`To ${dest.en}, please.`, `Please take me to ${dest.en}.`, `Can you drive me to ${dest.en}?`])
-      : pick(rng, [`A ${dest.es}, por favor.`, `Lléveme a ${dest.es}, por favor.`, `¿Puede llevarme a ${dest.es}?`]).replace('A el ', 'Al ').replace(' a el ', ' al ');
+    : pick(rng, taxiLines(dest, lang));
   const wrong = shuffle(rng, PLACES.filter((p) => p.id !== dest.id)).slice(0, 3);
   const opts = shuffle(rng, [dest, ...wrong]);
   return {

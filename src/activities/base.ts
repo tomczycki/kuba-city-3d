@@ -44,6 +44,8 @@ export interface Target {
   z: number;
   icon: string;
   label: string;
+  /** nazwa do przeczytania przez GPS po polsku (gdy etykieta jest w innym języku) */
+  say?: string;
 }
 
 export interface Say {

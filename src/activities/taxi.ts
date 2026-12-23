@@ -1,5 +1,6 @@
 /** Taksówkarz: dwóch pasażerów mówi po angielsku/hiszpańsku, dokąd chce jechać – trzeba zrozumieć i dowieźć. */
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { TAXI_THANKS, taxiLines } from '../config/activityPhrases';
 import { PLACES, placeById, toPlace } from '../config/places';
 import { pick, shuffle } from '../core/rng';
 import { buildStander } from '../entities/character';
@@ -105,7 +106,7 @@ export class TaxiActivity implements Activity {
     if (this.phase === 'drive') {
       const to = placeById(r.to)!;
       const d = dist(h.pos(), this.door(r.to));
-      return { html: `${head}: zawieź <b>${toPlace(to)}</b><small>${meters(d)} · komfort ${this.comfort > 70 ? '😊' : this.comfort > 40 ? '😐' : '😟'} ${Math.round(this.comfort)}%</small>`, say: { text: r.lang === 'en' ? `To ${to.en}, please.` : `A ${to.es}, por favor.`.replace('A el ', 'Al '), lang: r.lang } };
+      return { html: `${head}: zawieź <b>${toPlace(to)}</b><small>${meters(d)} · komfort ${this.comfort > 70 ? '😊' : this.comfort > 40 ? '😐' : '😟'} ${Math.round(this.comfort)}%</small>`, say: { text: taxiLines(to, r.lang)[0], lang: r.lang } };
     }
     const d = dist(h.pos(), this.door(r.from));
     const tip = this.askedAway ? 'odjedź kawałek i podjedź jeszcze raz' : `${meters(d)} · stań tuż obok`;
@@ -181,8 +182,8 @@ export class TaxiActivity implements Activity {
     this.comforts.push(this.comfort);
     h.audio.arrive();
     h.fx.pop(this.door(r.to).x, 1.3, this.door(r.to).z, true);
-    const thanks = r.lang === 'en' ? 'Thank you very much!' : '¡Muchas gracias!';
-    h.speech.speak(thanks, r.lang);
+    const thanks = TAXI_THANKS[r.lang];
+    void h.speech.speak(thanks, r.lang);
     h.hud.toast(`Pasażer: „${thanks}” 🙂`, 'good');
     this.index++;
     this.phase = 'pickup';

@@ -313,6 +313,11 @@ export const RULES: Rule[][] = [
 
 const signsFor = (level: number): SignKind[] => (Object.keys(SIGN_LESSONS) as SignKind[]).filter((k) => SIGN_LESSONS[k]!.level <= level);
 
+/** pytania o znaki czytane przez lektora (też lista nagrań) */
+export const signPickQuestion = (means: string): string => `Który znak oznacza: „${means}”?`;
+export const SIGN_TODO_QUESTION = 'Co robisz, gdy widzisz ten znak?';
+export const SIGN_NAME_QUESTION = 'Co oznacza ten znak?';
+
 export const signsGen: Generator = (rng, level, index) => {
   const kinds = [
     ['name', 'rule', 'pick', 'name', 'rule'],
@@ -341,7 +346,7 @@ export const signsGen: Generator = (rng, level, index) => {
   const others = shuffle(rng, pool.filter((x) => x !== k));
   if (kind === 'pick') {
     const opts = shuffle(rng, [k, ...others.slice(0, 3)]);
-    const q = `Który znak oznacza: „${lesson.means}”?`;
+    const q = signPickQuestion(lesson.means);
     return {
       big: '🚸',
       prompt: q,
@@ -358,10 +363,10 @@ export const signsGen: Generator = (rng, level, index) => {
     return finish(rng, lesson.todo, lesson.wrong, {
       big: '🚸',
       sign: k,
-      prompt: 'Co robisz, gdy widzisz ten znak?',
+      prompt: SIGN_TODO_QUESTION,
       hint: `Ten znak to: ${lesson.means}.`,
       explain: `${lesson.means}: ${lesson.todo.toLocaleLowerCase('pl')}.`,
-      speak: { text: 'Co robisz, gdy widzisz ten znak?', lang: 'pl' },
+      speak: { text: SIGN_TODO_QUESTION, lang: 'pl' },
       key: `todo:${k}`,
     });
   return finish(
@@ -371,10 +376,10 @@ export const signsGen: Generator = (rng, level, index) => {
     {
       big: '🚸',
       sign: k,
-      prompt: 'Co oznacza ten znak?',
+      prompt: SIGN_NAME_QUESTION,
       hint: 'Popatrz na kształt, kolor i rysunek na znaku.',
       explain: `To znak „${lesson.means}”.`,
-      speak: { text: 'Co oznacza ten znak?', lang: 'pl' },
+      speak: { text: SIGN_NAME_QUESTION, lang: 'pl' },
       key: `name:${k}`,
     },
   );

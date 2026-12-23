@@ -85,7 +85,7 @@ export interface SaveData {
     /** natężenie ruchu ulicznego (auta i spacerowicze) */
     traffic: TrafficLevel;
     autoLevel: boolean;
-    speech: { voiceEn: string; voiceEs: string; voicePl: string; volume: number; rate: number; mp3: boolean };
+    speech: { voiceEn: string; voiceEs: string; voicePl: string; volume: number; rate: number; mp3: boolean; source?: 'auto' | 'recorded' | 'device' };
   };
   flags: Record<string, boolean>;
   /** v0.2: poziom trudności dla każdego przedmiotu */
@@ -193,7 +193,7 @@ export function defaultSave(): SaveData {
       dayCycle: 'auto',
       traffic: 'medium',
       autoLevel: false,
-      speech: { voiceEn: '', voiceEs: '', voicePl: '', volume: 1, rate: 0.85, mp3: true },
+      speech: { voiceEn: '', voiceEs: '', voicePl: '', volume: 1, rate: 0.85, mp3: true, source: 'auto' },
     },
     flags: {},
     levels: { math: 'easy', english: 'easy', spanish: 'easy', road: 'easy' },

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1 (niewdrożone – bez publikacji na Hostingerze)
+
+### Naprawa: lektor nie było słychać (lekcja hiszpańskiego, „Posłuchaj”, „Powtórz”)
+- Przyczyna: gra mówiła wyłącznie syntezatorem przeglądarki, a w opublikowanej wersji nie było żadnych nagrań. Na urządzeniu bez głosu w danym języku nic nie grało, komunikat chował się pod oknem lekcji, a zadań ze słuchu nie dało się zrobić inaczej niż zgadując.
+- Nagrania MP3 wszystkich słówek, zdań, dialogów, poleceń i komunikatów GPS (EN, ES, PL; słówka i zdania z lekcji także wolno) – działają bez głosów systemowych i bez płatnych usług.
+- Nowy lektor: naturalny głos urządzenia → nagranie → inny głos; gdy głos urządzenia nie zadziała, od razu nagranie. Odblokowanie dźwięku pierwszym dotknięciem (iOS/Android), obejścia błędów Chrome i Safari.
+- Zadania ze słuchu: przycisk „Pokaż tekst”, a przy awarii dźwięku tekst pojawia się sam – bez utraty punktów. Czytelny komunikat w oknie lekcji.
+- Ustawienia: wybór źródła (automatycznie / nagrania / głos urządzenia) i test dźwięku każdego języka w obu tempach.
+- Jeden głos naraz: przyciski > lekcja i polecenia > GPS; muzyka cichnie na czas mówienia; powiadomienia widoczne nad oknami.
+- GPS nie czyta angielskich i hiszpańskich adresów polskim głosem (mówi „paczka”). Dialogi nie czytają imion rozmówców.
+
 ## 0.4.0 (niewdrożone – bez publikacji na Hostingerze)
 
 ### Nawigacja GPS

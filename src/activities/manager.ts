@@ -43,7 +43,7 @@ export class ActivityManager {
     };
     panel.onSay = () => {
       const s = this.current?.status().say;
-      if (s) h.speech.speak(s.text, s.lang, { force: true });
+      if (s) void h.speech.speak(s.text, s.lang, { force: true, owner: 'task' });
     };
   }
 
@@ -98,6 +98,7 @@ export class ActivityManager {
     this.id = null;
     a?.dispose();
     this.panel.hide();
+    this.h.speech.stop('task');
     if (this.gpsKey) this.ev.navigate(null);
     this.gpsKey = '';
     this.ev.changed();
@@ -125,11 +126,11 @@ export class ActivityManager {
     this.panelT = 0.2;
     const s = a.status();
     this.panel.show(s.html, !!s.say);
-    // nowe polecenie czytamy od razu (raz)
+    // nowe polecenie czytamy raz; czeka w kolejce, aż skończy się nazwa zebranej rzeczy czy podziękowanie
     const sk = s.say ? `${s.say.lang}:${s.say.text}` : '';
     if (sk && sk !== this.sayKey) {
       this.sayKey = sk;
-      this.h.speech.speak(s.say!.text, s.say!.lang);
+      void this.h.speech.speak(s.say!.text, s.say!.lang, { queue: true, owner: 'task' });
     }
   }
 

@@ -9,5 +9,9 @@ dist
 .test-quality.mjs
 .test-traffic.mjs
 .test-act.mjs
+.test-speech.mjs
+.audio-manifest.mjs
+.tts/
 tests/e2e/.shots
 bench-out
+__pycache__/
