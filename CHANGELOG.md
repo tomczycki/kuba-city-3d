@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.2 (niewdrożone – bez publikacji na Hostingerze)
+## 0.4.2 (gotowa do wdrożenia na Hostingerze)
 
 ### Lektor nie zdradza odpowiedzi
 - Przed odpowiedzią lektor czyta tylko to, co i tak jest w pytaniu (zadania ze słuchu, „Co to znaczy?”, rozmowy i opowiadania). W „Jak to będzie po…?”, przy obrazku, zwrocie, luce, sytuacji i układaniu zdania jest „🔒 po odpowiedzi”.
