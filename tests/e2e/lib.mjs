@@ -96,3 +96,42 @@ export async function until(page, fn, arg, { timeout = 30000, step = 400 } = {})
   }
   return false;
 }
+
+/** klika poprawną odpowiedź w otwartym pytaniu (wybór, układanka, klawiatura liczbowa) */
+export async function answerRight(page, q) {
+  const click = (sel) => page.click(sel, { force: true });
+  if (q.build) {
+    const used = new Set();
+    for (const w of q.build.target) {
+      const i = q.build.words.findIndex((x, k) => x.toLowerCase() === w.toLowerCase() && !used.has(k));
+      used.add(i);
+      await click(`#bdWords .chip[data-i="${i}"]`);
+    }
+  } else if (q.input) {
+    for (const ch of q.options[q.answer].split(' ')[0]) await click(`#dialogCard .key[data-k="${ch}"]`);
+    await click('#dialogCard .key[data-k="ok"]');
+  } else await click(`#dialogCard .opt[data-i="${q.answer}"]`);
+}
+
+/** klika błędną odpowiedź (`n` = 1: inną niż za pierwszym razem) i czeka, aż gra pozwoli próbować dalej (1,2 s) */
+export async function answerWrong(page, q, n = 0) {
+  const click = (sel) => page.click(sel, { force: true });
+  if (q.build) {
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    // odwrócona kolejność, a gdy są słowa na zmyłkę – zaczynamy od zmyłki
+    const order = [...q.build.target].reverse();
+    const extra = q.build.words.find((w) => !q.build.target.some((x) => same(x, w)));
+    if (extra !== undefined) order[0] = extra;
+    const used = new Set();
+    for (const w of order) {
+      const i = q.build.words.findIndex((x, k) => same(x, w) && !used.has(k));
+      used.add(i);
+      await click(`#bdWords .chip[data-i="${i}"]`);
+    }
+  } else if (q.input) {
+    for (const ch of '99999') await click(`#dialogCard .key[data-k="${ch}"]`);
+    await click('#dialogCard .key[data-k="ok"]');
+  } else await click(`#dialogCard .opt[data-i="${[0, 1, 2, 3].filter((i) => i !== q.answer)[n]}"]`);
+  await page.waitForTimeout(1300);
+  await page.waitForFunction(() => !window.__game.game.dialog.busy, null, { timeout: 10000 });
+}

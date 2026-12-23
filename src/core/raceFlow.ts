@@ -232,7 +232,8 @@ export class RaceFlow {
       <div class="menu-buttons"><button class="btn orange" id="rrAgain">↻ Jeszcze raz</button><button class="btn green" id="rrOk">Gotowe</button></div>`;
     $('raceRes').classList.remove('hidden');
     // XP dopiero po pokazaniu wyniku – ewentualny awans poczeka w kolejce, aż zamkniesz to okno
-    g.progress.addXp(15 + (medal >= 0 ? (3 - medal) * 15 : 0));
+    // pełne doświadczenie tylko za lepszy medal niż dotąd – powtarzanie tego samego przejazdu nie podbija poziomu
+    g.progress.addXp(medal >= 0 && medal < prevMedal ? 15 + (3 - medal) * 15 : 5);
     g.progress.unlock('racer');
     g.input.clear();
     $('rrOk').onclick = () => {

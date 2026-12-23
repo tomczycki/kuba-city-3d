@@ -113,15 +113,15 @@ export const SENTENCES: Sentence[] = [
   { pl: 'Dzisiaj są moje urodziny.', en: 'Today is my birthday.', es: 'Hoy es mi cumpleaños.', wrongPl: ['Jutro są moje urodziny.', 'Dzisiaj jest sobota.', 'Dzisiaj są twoje urodziny.'] },
 ];
 
-/** zdania do układania (trudny): słowa w poprawnej kolejności */
-export const BUILD_EN: { pl: string; words: string[] }[] = [
+/** zdania do układania (trudny): słowa w poprawnej kolejności; `alt` – też poprawne zdania z tych słów */
+export const BUILD_EN: { pl: string; words: string[]; alt?: string[] }[] = [
   { pl: 'Mam czerwony samochód.', words: ['I', 'have', 'a', 'red', 'car'] },
   { pl: 'Kot śpi w domu.', words: ['The', 'cat', 'sleeps', 'in', 'the', 'house'] },
   { pl: 'Lubię jeść lody.', words: ['I', 'like', 'to', 'eat', 'ice', 'cream'] },
   { pl: 'Mój tata jest wysoki.', words: ['My', 'father', 'is', 'tall'] },
   { pl: 'Pies biega w parku.', words: ['The', 'dog', 'runs', 'in', 'the', 'park'] },
   { pl: 'Ona czyta książkę.', words: ['She', 'reads', 'a', 'book'] },
-  { pl: 'Dzisiaj jest słonecznie.', words: ['It', 'is', 'sunny', 'today'] },
+  { pl: 'Dzisiaj jest słonecznie.', words: ['It', 'is', 'sunny', 'today'], alt: ['Today it is sunny'] },
   { pl: 'Mam na imię Kuba.', words: ['My', 'name', 'is', 'Kuba'] },
   { pl: 'Oni grają w piłkę.', words: ['They', 'play', 'with', 'a', 'ball'] },
   { pl: 'Mam niebieski rower.', words: ['I', 'have', 'a', 'blue', 'bike'] },
@@ -132,7 +132,7 @@ export const BUILD_EN: { pl: string; words: string[] }[] = [
   { pl: 'Czy lubisz lody?', words: ['Do', 'you', 'like', 'ice', 'cream'] },
 ];
 
-export const BUILD_ES: { pl: string; words: string[] }[] = [
+export const BUILD_ES: { pl: string; words: string[]; alt?: string[] }[] = [
   { pl: 'Tengo un perro.', words: ['Tengo', 'un', 'perro'] },
   { pl: 'Me llamo Kuba.', words: ['Me', 'llamo', 'Kuba'] },
   { pl: 'Quiero un helado.', words: ['Quiero', 'un', 'helado'] },
@@ -140,7 +140,7 @@ export const BUILD_ES: { pl: string; words: string[] }[] = [
   { pl: 'Mi madre está en casa.', words: ['Mi', 'madre', 'está', 'en', 'casa'] },
   { pl: 'Me gusta la pizza.', words: ['Me', 'gusta', 'la', 'pizza'] },
   { pl: 'La casa es grande.', words: ['La', 'casa', 'es', 'grande'] },
-  { pl: 'Hoy hace sol.', words: ['Hoy', 'hace', 'sol'] },
+  { pl: 'Hoy hace sol.', words: ['Hoy', 'hace', 'sol'], alt: ['Hace sol hoy'] },
   { pl: 'Tengo una bicicleta azul.', words: ['Tengo', 'una', 'bicicleta', 'azul'] },
   { pl: 'Voy a la escuela.', words: ['Voy', 'a', 'la', 'escuela'] },
   { pl: 'Mi hermano come pan.', words: ['Mi', 'hermano', 'come', 'pan'] },
@@ -198,28 +198,80 @@ export interface Dialog {
   answer: string;
   wrong: string[];
   pl: string;
+  /** polskie znaczenie odpowiedzi – dziecko układa ją ze słów */
+  answerPl: string;
 }
 
 export const DIALOGS_EN: Dialog[] = [
-  { lines: ['Tom: Hello! What is your name?', 'Kuba: My name is Kuba.'], question: 'Tom: Nice to meet you, Kuba! How old are you?', answer: 'I am eight years old.', wrong: ['I am a dog.', 'I like blue.', 'My car is red.'], pl: 'Tom pyta o wiek.' },
-  { lines: ['Waiter: Good morning! What would you like?', 'Kuba: An ice cream, please.'], question: 'Waiter: Here you are. What else?', answer: 'Thank you. That is all.', wrong: ['I am sleeping.', 'Goodbye, cat.', 'It is raining.'], pl: 'Kelner podaje lody.' },
-  { lines: ['Anna: Where is the library?', 'Kuba: It is near the park.'], question: 'Anna: Thank you very much!', answer: "You're welcome!", wrong: ['I am hungry.', 'Yes, I can fly.', 'Good night, Anna.'], pl: 'Anna dziękuje.' },
-  { lines: ['Mum: Kuba, dinner is ready!', 'Kuba: Great! I am very hungry.'], question: 'Mum: Wash your hands, please.', answer: 'OK, Mum!', wrong: ['The sun is blue.', 'I have a bike.', 'Two apples.'], pl: 'Mama prosi o umycie rąk.' },
-  { lines: ['Shop assistant: Can I help you?', 'Kuba: Yes, I want a red ball.'], question: 'Shop assistant: Here it is. It is five coins.', answer: 'Here you are. Thank you!', wrong: ['I am a ball.', 'No, I am sleeping.', 'It is Monday.'], pl: 'W sklepie z zabawkami.' },
-  { lines: ['Driver: Where do you want to go?', 'Kuba: To the museum, please.'], question: 'Driver: Fasten your seat belt, please.', answer: 'Sure, no problem.', wrong: ['I am a museum.', 'It is a yellow banana.', 'Good night!'], pl: 'Kierowca taksówki prosi o zapięcie pasów.' },
-  { lines: ['Policeman: Hello! Can I help you?', 'Kuba: Yes, where is the school?'], question: 'Policeman: Go straight and turn left.', answer: 'Thank you very much!', wrong: ['I like pizza.', 'My dog is brown.', 'I am seven.'], pl: 'Policjant pokazuje drogę do szkoły.' },
-  { lines: ['Lisa: Do you like dogs?', 'Kuba: Yes, I do!'], question: 'Lisa: I have a puppy. Do you want to see it?', answer: 'Yes, please!', wrong: ['No, I am a cat.', 'It is Monday.', 'The car is red.'], pl: 'Lisa chce pokazać szczeniaka.' },
+  { lines: ['Tom: Hello! What is your name?', 'Kuba: My name is Kuba.'], question: 'Tom: Nice to meet you, Kuba! How old are you?', answer: 'I am eight years old.', wrong: ['I am a dog.', 'I like blue.', 'My car is red.'], pl: 'Tom pyta o wiek.', answerPl: 'Mam osiem lat.' },
+  { lines: ['Waiter: Good morning! What would you like?', 'Kuba: An ice cream, please.'], question: 'Waiter: Here you are. What else?', answer: 'Thank you. That is all.', wrong: ['I am sleeping.', 'Goodbye, cat.', 'It is raining.'], pl: 'Kelner podaje lody.', answerPl: 'Dziękuję. To wszystko.' },
+  { lines: ['Anna: Where is the library?', 'Kuba: It is near the park.'], question: 'Anna: Thank you very much!', answer: "You're welcome!", wrong: ['I am hungry.', 'Yes, I can fly.', 'Good night, Anna.'], pl: 'Anna dziękuje.', answerPl: 'Nie ma za co!' },
+  { lines: ['Mum: Kuba, dinner is ready!', 'Kuba: Great! I am very hungry.'], question: 'Mum: Wash your hands, please.', answer: 'OK, Mum!', wrong: ['The sun is blue.', 'I have a bike.', 'Two apples.'], pl: 'Mama prosi o umycie rąk.', answerPl: 'Dobrze, mamo!' },
+  { lines: ['Shop assistant: Can I help you?', 'Kuba: Yes, I want a red ball.'], question: 'Shop assistant: Here it is. It is five coins.', answer: 'Here you are. Thank you!', wrong: ['I am a ball.', 'No, I am sleeping.', 'It is Monday.'], pl: 'W sklepie z zabawkami.', answerPl: 'Proszę bardzo. Dziękuję!' },
+  { lines: ['Driver: Where do you want to go?', 'Kuba: To the museum, please.'], question: 'Driver: Fasten your seat belt, please.', answer: 'Sure, no problem.', wrong: ['I am a museum.', 'It is a yellow banana.', 'Good night!'], pl: 'Kierowca taksówki prosi o zapięcie pasów.', answerPl: 'Jasne, nie ma sprawy.' },
+  { lines: ['Policeman: Hello! Can I help you?', 'Kuba: Yes, where is the school?'], question: 'Policeman: Go straight and turn left.', answer: 'Thank you very much!', wrong: ['I like pizza.', 'My dog is brown.', 'I am seven.'], pl: 'Policjant pokazuje drogę do szkoły.', answerPl: 'Bardzo dziękuję!' },
+  { lines: ['Lisa: Do you like dogs?', 'Kuba: Yes, I do!'], question: 'Lisa: I have a puppy. Do you want to see it?', answer: 'Yes, please!', wrong: ['No, I am a cat.', 'It is Monday.', 'The car is red.'], pl: 'Lisa chce pokazać szczeniaka.', answerPl: 'Tak, poproszę!' },
 ];
 
 export const DIALOGS_ES: Dialog[] = [
-  { lines: ['Ana: ¡Hola! ¿Cómo te llamas?', 'Kuba: Me llamo Kuba.'], question: 'Ana: ¡Mucho gusto! ¿Cuántos años tienes?', answer: 'Tengo ocho años.', wrong: ['Tengo un perro.', 'Me gusta el azul.', 'Es mi coche.'], pl: 'Ana pyta o wiek.' },
-  { lines: ['Camarero: ¡Buenos días! ¿Qué quieres?', 'Kuba: Un helado, por favor.'], question: 'Camarero: Aquí tienes. ¿Algo más?', answer: 'No, gracias.', wrong: ['Estoy durmiendo.', 'Adiós, gato.', 'Llueve mucho.'], pl: 'Kelner podaje lody.' },
-  { lines: ['Pedro: ¿Dónde está la biblioteca?', 'Kuba: Está cerca del parque.'], question: 'Pedro: ¡Muchas gracias!', answer: '¡De nada!', wrong: ['Tengo hambre.', 'Sí, puedo volar.', 'Buenas noches, Pedro.'], pl: 'Pedro dziękuje.' },
-  { lines: ['Mamá: ¡Kuba, la comida está lista!', 'Kuba: ¡Genial! Tengo mucha hambre.'], question: 'Mamá: Lávate las manos, por favor.', answer: '¡Vale, mamá!', wrong: ['El sol es azul.', 'Tengo una bici.', 'Dos manzanas.'], pl: 'Mama prosi o umycie rąk.' },
-  { lines: ['Vendedora: ¿Puedo ayudarte?', 'Kuba: Sí, quiero una pelota roja.'], question: 'Vendedora: Aquí la tienes. Son cinco monedas.', answer: 'Aquí tienes. ¡Gracias!', wrong: ['Soy una pelota.', 'No, estoy durmiendo.', 'Es lunes.'], pl: 'W sklepie z zabawkami.' },
-  { lines: ['Conductor: ¿Adónde vas?', 'Kuba: Al museo, por favor.'], question: 'Conductor: Abróchate el cinturón, por favor.', answer: 'Claro, ya está.', wrong: ['Soy un museo.', 'Me gusta el plátano.', '¡Buenas noches!'], pl: 'Kierowca taksówki prosi o zapięcie pasów.' },
-  { lines: ['Policía: ¿Puedo ayudarte?', 'Kuba: Sí, ¿dónde está la escuela?'], question: 'Policía: Sigue recto y gira a la izquierda.', answer: '¡Muchas gracias!', wrong: ['Tengo un perro.', 'Me gusta el azul.', 'Tengo siete años.'], pl: 'Policjant pokazuje drogę do szkoły.' },
-  { lines: ['Lucía: ¿Te gustan los perros?', 'Kuba: ¡Sí, mucho!'], question: 'Lucía: Tengo un cachorro. ¿Quieres verlo?', answer: '¡Sí, por favor!', wrong: ['No, soy un gato.', 'Es lunes.', 'El coche es rojo.'], pl: 'Lucía chce pokazać szczeniaka.' },
+  { lines: ['Ana: ¡Hola! ¿Cómo te llamas?', 'Kuba: Me llamo Kuba.'], question: 'Ana: ¡Mucho gusto! ¿Cuántos años tienes?', answer: 'Tengo ocho años.', wrong: ['Tengo un perro.', 'Me gusta el azul.', 'Es mi coche.'], pl: 'Ana pyta o wiek.', answerPl: 'Mam osiem lat.' },
+  { lines: ['Camarero: ¡Buenos días! ¿Qué quieres?', 'Kuba: Un helado, por favor.'], question: 'Camarero: Aquí tienes. ¿Algo más?', answer: 'No, gracias.', wrong: ['Estoy durmiendo.', 'Adiós, gato.', 'Llueve mucho.'], pl: 'Kelner podaje lody.', answerPl: 'Nie, dziękuję.' },
+  { lines: ['Pedro: ¿Dónde está la biblioteca?', 'Kuba: Está cerca del parque.'], question: 'Pedro: ¡Muchas gracias!', answer: '¡De nada!', wrong: ['Tengo hambre.', 'Sí, puedo volar.', 'Buenas noches, Pedro.'], pl: 'Pedro dziękuje.', answerPl: 'Nie ma za co!' },
+  { lines: ['Mamá: ¡Kuba, la comida está lista!', 'Kuba: ¡Genial! Tengo mucha hambre.'], question: 'Mamá: Lávate las manos, por favor.', answer: '¡Vale, mamá!', wrong: ['El sol es azul.', 'Tengo una bici.', 'Dos manzanas.'], pl: 'Mama prosi o umycie rąk.', answerPl: 'Dobrze, mamo!' },
+  { lines: ['Vendedora: ¿Puedo ayudarte?', 'Kuba: Sí, quiero una pelota roja.'], question: 'Vendedora: Aquí la tienes. Son cinco monedas.', answer: 'Aquí tienes. ¡Gracias!', wrong: ['Soy una pelota.', 'No, estoy durmiendo.', 'Es lunes.'], pl: 'W sklepie z zabawkami.', answerPl: 'Proszę bardzo. Dziękuję!' },
+  { lines: ['Conductor: ¿Adónde vas?', 'Kuba: Al museo, por favor.'], question: 'Conductor: Abróchate el cinturón, por favor.', answer: 'Claro, ya está.', wrong: ['Soy un museo.', 'Me gusta el plátano.', '¡Buenas noches!'], pl: 'Kierowca taksówki prosi o zapięcie pasów.', answerPl: 'Jasne, już gotowe.' },
+  { lines: ['Policía: ¿Puedo ayudarte?', 'Kuba: Sí, ¿dónde está la escuela?'], question: 'Policía: Sigue recto y gira a la izquierda.', answer: '¡Muchas gracias!', wrong: ['Tengo un perro.', 'Me gusta el azul.', 'Tengo siete años.'], pl: 'Policjant pokazuje drogę do szkoły.', answerPl: 'Bardzo dziękuję!' },
+  { lines: ['Lucía: ¿Te gustan los perros?', 'Kuba: ¡Sí, mucho!'], question: 'Lucía: Tengo un cachorro. ¿Quieres verlo?', answer: '¡Sí, por favor!', wrong: ['No, soy un gato.', 'Es lunes.', 'El coche es rojo.'], pl: 'Lucía chce pokazać szczeniaka.', answerPl: 'Tak, poproszę!' },
+];
+
+/** dłuższe zdania (poziom mistrz): samodzielne tłumaczenie i dyktando ze słów; `alt` = też poprawna kolejność */
+export interface LongSentence {
+  pl: string;
+  en: string;
+  es: string;
+  alt?: { en?: string[]; es?: string[] };
+}
+
+export const LONG_SENTENCES: LongSentence[] = [
+  { pl: 'Mój brat ma czerwony rower.', en: 'My brother has a red bike.', es: 'Mi hermano tiene una bicicleta roja.' },
+  { pl: 'Lubię czytać książki w domu.', en: 'I like reading books at home.', es: 'Me gusta leer libros en casa.' },
+  { pl: 'Dzisiaj jest bardzo zimno.', en: 'It is very cold today.', es: 'Hoy hace mucho frío.', alt: { en: ['Today it is very cold.'], es: ['Hace mucho frío hoy.'] } },
+  { pl: 'Mój pies śpi pod łóżkiem.', en: 'My dog sleeps under the bed.', es: 'Mi perro duerme debajo de la cama.' },
+  { pl: 'W parku jest dużo drzew.', en: 'There are many trees in the park.', es: 'En el parque hay muchos árboles.', alt: { en: ['In the park there are many trees.'], es: ['Hay muchos árboles en el parque.'] } },
+  { pl: 'Moja siostra pije sok pomarańczowy.', en: 'My sister is drinking orange juice.', es: 'Mi hermana bebe zumo de naranja.' },
+  { pl: 'W sobotę idziemy do zoo.', en: 'On Saturday we go to the zoo.', es: 'El sábado vamos al zoo.', alt: { en: ['We go to the zoo on Saturday.'], es: ['Vamos al zoo el sábado.'] } },
+  { pl: 'Gdzie jest mój niebieski plecak?', en: 'Where is my blue backpack?', es: '¿Dónde está mi mochila azul?' },
+  { pl: 'Chcę dwa czekoladowe lody.', en: 'I want two chocolate ice creams.', es: 'Quiero dos helados de chocolate.' },
+  { pl: 'Nauczycielka mówi po angielsku.', en: 'The teacher speaks English.', es: 'La profesora habla inglés.' },
+  { pl: 'Tata gotuje zupę w kuchni.', en: 'Dad is cooking soup in the kitchen.', es: 'Papá cocina sopa en la cocina.' },
+  { pl: 'Mam nową czerwoną czapkę.', en: 'I have a new red cap.', es: 'Tengo una gorra roja nueva.', alt: { es: ['Tengo una gorra nueva roja.'] } },
+  { pl: 'Rano jem chleb z serem.', en: 'In the morning I eat bread and cheese.', es: 'Por la mañana como pan con queso.', alt: { en: ['I eat bread and cheese in the morning.'], es: ['Como pan con queso por la mañana.'] } },
+  { pl: 'Ten słoń jest bardzo duży.', en: 'That elephant is very big.', es: 'Ese elefante es muy grande.' },
+  { pl: 'Po szkole możemy grać w piłkę.', en: 'We can play football after school.', es: 'Después del colegio podemos jugar al fútbol.', alt: { en: ['After school we can play football.'], es: ['Podemos jugar al fútbol después del colegio.'] } },
+  { pl: 'Czy możesz otworzyć okno?', en: 'Can you open the window?', es: '¿Puedes abrir la ventana?' },
+];
+
+/** dłuższe rozmowy (poziom mistrz): odpowiedź na ostatnie pytanie dziecko układa ze słów */
+export const LONG_DIALOGS_EN: Dialog[] = [
+  { lines: ['Mum: Look, Kuba! The elephants are over there.', 'Kuba: Wow, they are very big!', 'Mum: Do you want to see the monkeys too?', 'Kuba: Yes, I love monkeys.', 'Mum: But first we can eat something.'], question: 'Mum: What would you like to eat?', answer: 'A cheese sandwich, please.', wrong: [], pl: 'W zoo mama pyta, co zjeść.', answerPl: 'Poproszę kanapkę z serem.' },
+  { lines: ['Lucy: Hi! My name is Lucy.', 'Kuba: Hello, Lucy. I am Kuba.', 'Lucy: Is this your bike?', 'Kuba: Yes, it is. It is new.', 'Lucy: It is so nice!'], question: 'Lucy: What colour is your bike?', answer: 'My bike is blue and white.', wrong: [], pl: 'Lucy pyta o rower.', answerPl: 'Mój rower jest niebieski i biały.' },
+  { lines: ['Teacher: Good morning, children!', 'Kuba: Good morning!', 'Teacher: Today we are talking about pets.', 'Kuba: I have a dog at home.', 'Teacher: That is nice!'], question: 'Teacher: What is your dog called?', answer: 'His name is Max.', wrong: [], pl: 'Na lekcji o zwierzętach.', answerPl: 'Ma na imię Max.' },
+  { lines: ['Tom: Happy birthday, Kuba!', 'Kuba: Thank you, Tom!', 'Tom: This present is for you.', 'Kuba: Wow! A new football!', 'Tom: We can play in the park.'], question: 'Tom: Do you want to play now?', answer: 'Great idea! Let\'s go!', wrong: [], pl: 'Urodziny i nowa piłka.', answerPl: 'Świetny pomysł! Chodźmy!' },
+  { lines: ['Shop assistant: Hello! Can I help you?', 'Kuba: Yes, I am looking for a present.', 'Shop assistant: Who is it for?', 'Kuba: It is for my sister. She likes animals.', 'Shop assistant: We have a soft teddy bear.'], question: 'Shop assistant: It is ten coins. Do you want it?', answer: 'Yes, I will take it.', wrong: [], pl: 'Zakupy – prezent dla siostry.', answerPl: 'Tak, wezmę go.' },
+  { lines: ['Kuba: Excuse me, I am looking for the library.', 'Woman: It is not far from here.', 'Kuba: Can I walk there?', 'Woman: Yes. Go straight to the park.', 'Woman: Then turn right next to the school.'], question: 'Woman: Do you understand?', answer: 'Yes, thank you for your help.', wrong: [], pl: 'Droga do biblioteki.', answerPl: 'Tak, dziękuję za pomoc.' },
+  { lines: ['Dad: Look out of the window, Kuba.', 'Kuba: Oh no, it is raining.', 'Dad: We cannot go to the beach today.', 'Kuba: What can we do at home?', 'Dad: We can cook or draw pictures.'], question: 'Dad: What do you want to do?', answer: 'I want to draw a castle.', wrong: [], pl: 'Pada, więc planujemy zabawę w domu.', answerPl: 'Chcę narysować zamek.' },
+  { lines: ['Mum: Good morning! Did you sleep well?', 'Kuba: Yes, I did. I am hungry now.', 'Mum: There is bread, cheese and eggs.', 'Kuba: Can I have milk too?', 'Mum: Of course. The milk is in the fridge.'], question: 'Mum: Do you want eggs or cheese?', answer: 'Eggs, please. Thank you, Mum.', wrong: [], pl: 'Śniadanie.', answerPl: 'Poproszę jajka. Dziękuję, mamo.' },
+];
+
+export const LONG_DIALOGS_ES: Dialog[] = [
+  { lines: ['Mamá: ¡Mira, Kuba! Los elefantes están allí.', 'Kuba: ¡Guau, son muy grandes!', 'Mamá: ¿Quieres ver también los monos?', 'Kuba: Sí, me encantan los monos.', 'Mamá: Pero primero podemos comer algo.'], question: 'Mamá: ¿Qué quieres comer?', answer: 'Un bocadillo de queso, por favor.', wrong: [], pl: 'W zoo mama pyta, co zjeść.', answerPl: 'Poproszę kanapkę z serem.' },
+  { lines: ['Lucía: ¡Hola! Me llamo Lucía.', 'Kuba: Hola, Lucía. Soy Kuba.', 'Lucía: ¿Es tu bicicleta?', 'Kuba: Sí, es nueva.', 'Lucía: ¡Qué bonita es!'], question: 'Lucía: ¿De qué color es tu bicicleta?', answer: 'Mi bicicleta es azul y blanca.', wrong: [], pl: 'Lucía pyta o rower.', answerPl: 'Mój rower jest niebieski i biały.' },
+  { lines: ['Profesor: ¡Buenos días, niños!', 'Kuba: ¡Buenos días!', 'Profesor: Hoy hablamos de las mascotas.', 'Kuba: Yo tengo un perro en casa.', 'Profesor: ¡Qué bien!'], question: 'Profesor: ¿Cómo se llama tu perro?', answer: 'Mi perro se llama Max.', wrong: [], pl: 'Na lekcji o zwierzętach.', answerPl: 'Mój pies ma na imię Max.' },
+  { lines: ['Pablo: ¡Feliz cumpleaños, Kuba!', 'Kuba: ¡Gracias, Pablo!', 'Pablo: Este regalo es para ti.', 'Kuba: ¡Guau! ¡Una pelota nueva!', 'Pablo: Podemos jugar en el parque.'], question: 'Pablo: ¿Quieres jugar ahora?', answer: '¡Buena idea! ¡Vamos!', wrong: [], pl: 'Urodziny i nowa piłka.', answerPl: 'Świetny pomysł! Chodźmy!' },
+  { lines: ['Vendedora: ¡Hola! ¿Puedo ayudarte?', 'Kuba: Sí, busco un regalo.', 'Vendedora: ¿Para quién es?', 'Kuba: Es para mi hermana. Le gustan los animales.', 'Vendedora: Tenemos un osito muy suave.'], question: 'Vendedora: Son diez monedas. ¿Lo quieres?', answer: 'Sí, me lo llevo.', wrong: [], pl: 'Zakupy – prezent dla siostry.', answerPl: 'Tak, biorę go.' },
+  { lines: ['Kuba: Perdón, busco la biblioteca.', 'Señora: No está lejos de aquí.', 'Kuba: ¿Puedo ir andando?', 'Señora: Sí. Sigue recto hasta el parque.', 'Señora: Luego gira a la derecha, junto a la escuela.'], question: 'Señora: ¿Lo entiendes?', answer: 'Sí, gracias por tu ayuda.', wrong: [], pl: 'Droga do biblioteki.', answerPl: 'Tak, dziękuję za pomoc.' },
+  { lines: ['Papá: Mira por la ventana, Kuba.', 'Kuba: ¡Oh, no! Está lloviendo.', 'Papá: Hoy no podemos ir a la playa.', 'Kuba: ¿Qué podemos hacer en casa?', 'Papá: Podemos cocinar o dibujar.'], question: 'Papá: ¿Qué quieres hacer?', answer: 'Quiero dibujar un castillo.', wrong: [], pl: 'Pada, więc planujemy zabawę w domu.', answerPl: 'Chcę narysować zamek.' },
+  { lines: ['Mamá: ¡Buenos días! ¿Has dormido bien?', 'Kuba: Sí. Ahora tengo hambre.', 'Mamá: Hay pan, queso y huevos.', 'Kuba: ¿Puedo beber leche también?', 'Mamá: Claro. La leche está en la nevera.'], question: 'Mamá: ¿Quieres huevos o queso?', answer: 'Huevos, por favor. Gracias, mamá.', wrong: [], pl: 'Śniadanie.', answerPl: 'Poproszę jajka. Dziękuję, mamo.' },
 ];
 
 /** praktyczne sytuacje (mistrz) */

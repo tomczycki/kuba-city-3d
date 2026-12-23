@@ -133,7 +133,7 @@ export class DeliveryActivity implements Activity {
     if (this.done >= this.stops.length) {
       const stars = starsForMistakes(this.mistakes);
       h.unlock('courier');
-      this.c.done({ stars, text: 'Wszystkie paczki są na miejscu!', ...learnReward(40, h.level('math'), stars) });
+      this.c.done({ stars, text: 'Wszystkie paczki są na miejscu!', ...learnReward(40, h.level('math'), stars), know: { firstTry: this.mistakes ? 0 : 1, total: 1 } });
     }
   }
 

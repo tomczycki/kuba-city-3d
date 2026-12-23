@@ -9,6 +9,8 @@ export type ShopTab = 'daily' | 'cars' | 'style';
 export interface ShopDeps {
   daily(): DailyState;
   money(): number;
+  /** poziom gracza (doświadczenie) – najlepsze auta go wymagają */
+  level(): number;
   owned(id: string): boolean;
   buyCar(id: string): boolean;
   guideToCar(id: string): void;
@@ -97,10 +99,12 @@ export class ShopUI {
     return CARS.map((c: CarDef) => {
       const have = this.d.owned(c.id);
       let btn: string;
+      const need = c.level ?? 1;
       if (have) btn = `<button class="btn blue small" data-act="go" data-id="${c.id}">📍 Prowadź do auta</button>`;
+      else if (this.d.level() < need) btn = `<button class="btn small" disabled>⭐ Od poziomu ${need} · ${c.price} 🪙</button>`;
       else if (money < c.price) btn = `<button class="btn small" disabled>${c.price} 🪙 · brakuje ${c.price - money}</button>`;
       else btn = `<button class="btn ${this.confirming === c.id ? 'orange' : 'green'} small" data-act="buy" data-id="${c.id}">${this.confirming === c.id ? `Na pewno? (${c.price} 🪙)` : `Kup za ${c.price} 🪙`}</button>`;
-      return `<div class="car-row ${have ? 'own' : ''}"><span class="car-dot" style="--c:${c.body};--a:${c.accent}">${c.style === 'van' ? '🍦' : c.style === 'suv' ? '🚙' : c.style === 'sport' ? '🏎️' : '🚗'}</span><div class="car-txt"><b>${c.name}</b>${have ? ' <em>masz ✔</em>' : ''}<small>${c.desc}</small><div class="stats"><span>Prędkość</span>${bar(c.maxSpeed / 42)}<span>Przyspieszenie</span>${bar(c.accel / 14)}<span>Przyczepność</span>${bar(c.grip / 10)}</div></div>${btn}</div>`;
+      return `<div class="car-row ${have ? 'own' : ''}" data-car="${c.id}"><span class="car-dot" style="--c:${c.body};--a:${c.accent}">${c.style === 'van' ? '🍦' : c.style === 'suv' ? '🚙' : c.style === 'sport' ? '🏎️' : '🚗'}</span><div class="car-txt"><b>${c.name}</b>${have ? ' <em>masz ✔</em>' : ''}<small>${c.desc}${!have && c.level ? ` · Potrzebny ⭐ poziom ${c.level} (masz ${this.d.level()})` : ''}</small><div class="stats"><span>Prędkość</span>${bar(c.maxSpeed / 42)}<span>Przyspieszenie</span>${bar(c.accel / 14)}<span>Przyczepność</span>${bar(c.grip / 10)}</div></div>${btn}</div>`;
     }).join('');
   }
 

@@ -1,4 +1,4 @@
-import { LEVELS, getLevel, type LevelId } from '../config/difficulty';
+import { getLevel, LEVELS, type LevelId, type Subject } from '../config/difficulty';
 import { MISSIONS, type MissionDef } from '../config/missions';
 import type { Emitter, GameEvents } from '../core/events';
 import { makeRng, shuffle, type RNG } from '../core/rng';
@@ -6,9 +6,12 @@ import type { SaveSystem } from '../core/save';
 import { GENERATORS, type Question } from './generators';
 import { itemById, itemIds, learningCards, reviewQuestion, type Lang2, type LearnItem } from './language';
 import { learnSummary, noteAnswer, noteLearned, reviewQueue } from './learning';
+import { effectiveLevel, isPass, LEARN_BONUS, learnPassed, lessonCoins, lessonXp, paidKey, PASS_PERCENT, passKey, PASSES_NEEDED, unlockedIndex } from './rules';
 
 export interface Session {
   def: MissionDef;
+  /** lekcja z nagrodą albo krótki sprawdzian z trybu nauki */
+  kind: 'lesson' | 'learn';
   questions: Question[];
   index: number;
   firstTry: number;
@@ -18,11 +21,15 @@ export interface Session {
   levelIndex: number;
   /** rzeczy, w których w tej lekcji był błąd */
   missed: string[];
+  /** rzeczy z odpowiedzią dobrą od razu */
+  clean: string[];
 }
 
 export interface FinishResult {
+  kind: 'lesson' | 'learn';
   stars: number;
   reward: number;
+  xp: number;
   firstTry: number;
   total: number;
   level: LevelId;
@@ -30,6 +37,12 @@ export interface FinishResult {
   newLevel: LevelId;
   /** do przećwiczenia następnym razem */
   missed: LearnItem[];
+  /** zaliczanie poziomu (null: poziom już zaliczony, mistrz, warsztat albo sprawdzian po nauce) */
+  pass: { passed: boolean; have: number; need: number; needCorrect: number } | null;
+  /** poziom właśnie otwarty tą lekcją */
+  unlocked: LevelId | null;
+  /** sprawdzian po nauce: za ile rzeczy premia, ile już ją miało */
+  learn: { passed: boolean; paid: number; already: number } | null;
 }
 
 /** język lekcji (null: matematyka, zakupy, znaki) */
@@ -57,29 +70,48 @@ export class MissionManager {
     return [...MISSIONS].sort((a, b) => a.order - b.order).find((m) => !this.isDone(m.id)) ?? null;
   }
 
+  /** wybrany poziom – nigdy wyższy niż otwarty */
   level(def: MissionDef): LevelId {
-    return this.save.data.levels[def.subject] ?? 'easy';
+    return effectiveLevel(this.save.data, def.subject);
   }
 
-  setLevel(def: MissionDef, id: LevelId): void {
+  /** najwyższy otwarty poziom przedmiotu (0–3) */
+  unlocked(subject: Subject): number {
+    return unlockedIndex(this.save.data.passes, subject);
+  }
+
+  /** zaliczone lekcje na poziomie (do otwarcia następnego) */
+  passes(subject: Subject, level: number): number {
+    return this.save.data.passes[passKey(subject, level)] ?? 0;
+  }
+
+  /** zmiana poziomu; zamkniętego nie da się wybrać */
+  setLevel(def: MissionDef, id: LevelId): boolean {
+    if (getLevel(id).index > this.unlocked(def.subject)) return false;
     this.save.data.levels[def.subject] = id;
     this.save.markDirty();
+    return true;
   }
 
-  /** maksymalna możliwa nagroda za misję na danym poziomie */
+  /** monety za lekcję na bieżącym poziomie przy `firstTry` dobrych od razu */
+  coinsFor(def: MissionDef, firstTry: number): number {
+    return def.workshop ? 0 : lessonCoins(getLevel(this.level(def)).base, firstTry, def.rounds);
+  }
+
+  /** maksymalna możliwa nagroda za misję na bieżącym poziomie */
   maxReward(def: MissionDef): number {
-    if (def.workshop) return 0;
-    return Math.round(getLevel(this.level(def)).base * 1.2);
+    return this.coinsFor(def, def.rounds);
   }
 
-  /**
-   * Nowa lekcja. W lekcjach językowych do połowy pytań to powtórki tego, co sprawiało kłopot;
-   * `focus` (po trybie nauki): sprawdzian z poznanych przed chwilą rzeczy.
-   */
-  start(def: MissionDef, focus: readonly string[] = []): Session {
-    this.rng = makeRng((Date.now() ^ (def.order * 7919)) & 0xffffff);
+  private newSession(def: MissionDef, kind: Session['kind'], questions: Question[]): Session {
     const level = this.level(def);
-    const li = getLevel(level).index;
+    return (this.session = { def, kind, questions, index: 0, firstTry: 0, wrongOnThis: 0, mistakes: 0, level, levelIndex: getLevel(level).index, missed: [], clean: [] });
+  }
+
+  /** nowa lekcja; w językowych do połowy pytań to powtórki tego, co sprawiało kłopot na tym poziomie */
+  start(def: MissionDef): Session {
+    this.rng = makeRng((Date.now() ^ (def.order * 7919)) & 0xffffff);
+    const li = getLevel(this.level(def)).index;
     const gen = GENERATORS[def.generator];
     const lang = lessonLang(def);
     const questions: Question[] = [];
@@ -93,8 +125,7 @@ export class MissionManager {
       questions.push(q);
     };
     if (lang) {
-      const ids = focus.length ? focus : reviewQueue(this.save.data.learn, itemIds(lang, li), Math.ceil(def.rounds / 2));
-      for (const id of ids) {
+      for (const id of reviewQueue(this.save.data.learn, itemIds(lang, li), Math.ceil(def.rounds / 2))) {
         const q = questions.length < def.rounds ? reviewQuestion(this.rng, lang, li, id) : null;
         if (q && !seen.has(key(q))) add(q);
       }
@@ -107,11 +138,24 @@ export class MissionManager {
       add(q);
     }
     for (const q of questions) rec.push(key(q));
-    while (rec.length > 24) rec.shift(); // pamiętamy ostatnie ~4 sesje
+    while (rec.length > 40) rec.shift(); // pamiętamy ostatnie ~4 lekcje
     // powtórki nie zawsze na początku
-    const list = lang ? shuffle(this.rng, questions) : questions;
-    this.session = { def, questions: list, index: 0, firstTry: 0, wrongOnThis: 0, mistakes: 0, level, levelIndex: li, missed: [] };
-    return this.session;
+    return this.newSession(def, 'lesson', lang ? shuffle(this.rng, questions) : questions);
+  }
+
+  /** krótki sprawdzian z kart obejrzanych w trybie nauki (w trudniejszej formie tego poziomu) */
+  startLearnTest(def: MissionDef, ids: readonly string[]): Session {
+    this.rng = makeRng((Date.now() ^ (def.order * 15485863)) & 0xffffff);
+    const lang = lessonLang(def)!;
+    const li = getLevel(this.level(def)).index;
+    const questions = ids.map((id) => reviewQuestion(this.rng, lang, li, id)).filter((q): q is Question => !!q);
+    return this.newSession(def, 'learn', shuffle(this.rng, questions));
+  }
+
+  /** ile rzeczy z zestawu nie miało jeszcze premii na tym poziomie i ile monet za jedną */
+  learnBonus(def: MissionDef, ids: readonly string[]): { fresh: number; each: number } {
+    const li = getLevel(this.level(def)).index;
+    return { fresh: ids.filter((id) => !this.save.data.learnPaid.includes(paidKey(li, id))).length, each: LEARN_BONUS[li] };
   }
 
   /** porcja trybu nauki na bieżącym poziomie */
@@ -127,9 +171,12 @@ export class MissionManager {
     this.save.markDirty();
   }
 
+  /** poznane rzeczy i ile na tym poziomie czeka na powtórkę */
   learnSummary(def: MissionDef): { seen: number; weak: number } {
     const lang = lessonLang(def);
-    return lang ? learnSummary(this.save.data.learn, lang) : { seen: 0, weak: 0 };
+    if (!lang) return { seen: 0, weak: 0 };
+    const here = reviewQueue(this.save.data.learn, itemIds(lang, getLevel(this.level(def)).index), Infinity);
+    return { seen: learnSummary(this.save.data.learn, lang).seen, weak: here.length };
   }
 
   current(): Question | null {
@@ -156,6 +203,7 @@ export class MissionManager {
       if (item) noteAnswer(d.learn, item, true, wrongs);
       if (wrongs === 0) {
         s.firstTry++;
+        if (item) s.clean.push(item);
         d.stats.correct++;
         st.correct++;
       }
@@ -183,44 +231,65 @@ export class MissionManager {
   finish(): FinishResult {
     const s = this.session!;
     const total = s.questions.length;
-    const ratio = s.firstTry / total;
-    const stars = ratio >= 0.99 ? 3 : ratio >= 0.65 ? 2 : 1;
-    const base = getLevel(s.level).base;
-    const wsTask = !!s.def.workshop;
-    // nagroda za ukończenie nie maleje przez błędy; komplet od razu daje premię
-    const reward = wsTask ? 0 : base + (stars === 3 ? Math.round(base * 0.2) : 0);
+    const ratio = total ? s.firstTry / total : 0;
+    const stars = ratio >= 1 ? 3 : ratio >= 0.7 ? 2 : 1;
     const lang = lessonLang(s.def);
     const missed = lang ? s.missed.map((id) => itemById(lang, id)).filter((x): x is LearnItem => !!x) : [];
-    const p = this.progress(s.def.id);
+    const res: FinishResult = { kind: s.kind, stars, reward: 0, xp: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level, missed, pass: null, unlocked: null, learn: null };
     const d = this.save.data;
-    if (!wsTask) d.missions[s.def.id] = { done: p.done + 1, bestStars: Math.max(p.bestStars, stars), correct: p.correct + s.firstTry };
-    this.stat().missions++;
-    d.money += reward;
-    if (wsTask) {
-      this.save.save();
-      const res: FinishResult = { stars, reward: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level, missed };
-      this.session = null;
-      return res;
-    }
-    // opcjonalne automatyczne dopasowanie trudności
-    let levelChange: 'up' | 'down' | null = null;
-    let newLevel = s.level;
-    if (d.settings.autoLevel) {
-      if (ratio >= 0.99 && s.levelIndex < LEVELS.length - 1) {
-        newLevel = LEVELS[s.levelIndex + 1].id;
-        levelChange = 'up';
-      } else if (ratio <= 0.34 && s.levelIndex > 0) {
-        newLevel = LEVELS[s.levelIndex - 1].id;
-        levelChange = 'down';
-      }
-      if (levelChange) d.levels[s.def.subject] = newLevel;
-    }
+    if (s.def.workshop) this.stat().missions++;
+    else if (s.kind === 'learn') this.finishLearn(s, res);
+    else this.finishLesson(s, res);
     this.save.save();
-    this.events.emit('money', { total: d.money, delta: reward });
-    this.events.emit('missionDone', { id: s.def.id, stars, reward });
-    const res: FinishResult = { stars, reward, firstTry: s.firstTry, total, level: s.level, levelChange, newLevel, missed };
+    if (res.reward) this.events.emit('money', { total: d.money, delta: res.reward });
+    if (!s.def.workshop && s.kind === 'lesson') this.events.emit('missionDone', { id: s.def.id, stars, reward: res.reward, xp: res.xp, firstTry: s.firstTry, total });
+    if (s.kind === 'learn' && res.xp) this.events.emit('learnDone', { xp: res.xp });
     this.session = null;
     return res;
+  }
+
+  /** premia tylko za rzeczy, których jeszcze nie nagrodzono, i tylko gdy sprawdzian poszedł dobrze */
+  private finishLearn(s: Session, res: FinishResult): void {
+    const d = this.save.data;
+    const fresh = [...new Set(s.clean)].filter((id) => !d.learnPaid.includes(paidKey(s.levelIndex, id)));
+    const passed = learnPassed(s.firstTry, res.total);
+    if (passed) {
+      d.learnPaid.push(...fresh.map((id) => paidKey(s.levelIndex, id)));
+      res.reward = fresh.length * LEARN_BONUS[s.levelIndex];
+      res.xp = 5;
+      d.money += res.reward;
+    }
+    res.learn = { passed, paid: passed ? fresh.length : 0, already: new Set(s.clean).size - fresh.length };
+  }
+
+  private finishLesson(s: Session, res: FinishResult): void {
+    const d = this.save.data;
+    res.reward = lessonCoins(getLevel(s.level).base, s.firstTry, res.total);
+    res.xp = lessonXp(s.levelIndex, s.firstTry, res.total);
+    const p = this.progress(s.def.id);
+    d.missions[s.def.id] = { done: p.done + 1, bestStars: Math.max(p.bestStars, res.stars), correct: p.correct + s.firstTry };
+    this.stat().missions++;
+    d.money += res.reward;
+    // zaliczenie poziomu i otwarcie następnego
+    const before = unlockedIndex(d.passes, s.def.subject);
+    if (s.levelIndex >= before && s.levelIndex < PASS_PERCENT.length) {
+      const passed = isPass(s.levelIndex, s.firstTry, res.total);
+      const k = passKey(s.def.subject, s.levelIndex);
+      if (passed) d.passes[k] = (d.passes[k] ?? 0) + 1;
+      res.pass = { passed, have: Math.min(d.passes[k] ?? 0, PASSES_NEEDED), need: PASSES_NEEDED, needCorrect: Math.ceil((PASS_PERCENT[s.levelIndex] * res.total) / 100) };
+    }
+    const after = unlockedIndex(d.passes, s.def.subject);
+    if (after > before) res.unlocked = LEVELS[after].id;
+    // opcjonalne automatyczne dopasowanie trudności (tylko wśród otwartych poziomów)
+    if (d.settings.autoLevel) {
+      const ratio = s.firstTry / res.total;
+      const to = ratio >= 1 && s.levelIndex < after ? s.levelIndex + 1 : ratio <= 0.34 && s.levelIndex > 0 ? s.levelIndex - 1 : s.levelIndex;
+      if (to !== s.levelIndex) {
+        res.newLevel = LEVELS[to].id;
+        res.levelChange = to > s.levelIndex ? 'up' : 'down';
+        d.levels[s.def.subject] = res.newLevel;
+      }
+    }
   }
 
   cancel(): void {

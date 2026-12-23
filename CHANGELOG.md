@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.3 (do sprawdzenia przed wdrożeniem – nieopublikowana)
+
+### Monety za wiedzę, nie za klikanie
+- Nagroda za lekcję zależy od liczby odpowiedzi dobrze za pierwszym razem: poniżej 50% – 0, 50–69% – 20%, 70–89% – 50%, 90–99% – 85%, 100% – 120% (pełna nagroda i premia 20%). Zdobytych monet nic nie odejmuje.
+- Lekcja ma 10 pytań (wcześniej 6), żeby każdy próg dało się osiągnąć.
+- Po błędzie 1,2 s przerwy – klikanie na chybił trafił nic nie przyspiesza. Błędy nadal można poprawić.
+- Limity dzienne: monety z ulic do 100 dziennie; to samo zadanie w mieście: pełna nagroda, potem połowa, potem już tylko zabawa. W kurierze, taksówce i zbieraniu nagroda zależy też od odpowiedzi.
+- Pełne doświadczenie za wyścig tylko za lepszy medal; tańsza naprawa od 2 z 3 dobrych od razu; wyzwanie „odpowiedz dobrze” liczy tylko odpowiedzi od razu.
+
+### Poziomy otwierają się po kolei
+- Na początku tylko Łatwy. Następny poziom po 2 zaliczonych lekcjach: Łatwy → Średni i Średni → Trudny od 70%, Trudny → Mistrz od 80% dobrze od razu. Osobno dla każdego przedmiotu i profilu.
+- Zamkniętego poziomu nie włączy ani okno lekcji, ani ustawienia, ani zmieniony zapis.
+- Zapisy z 0.4.2: poziom, na którym dziecko naprawdę dobrze odpowiadało, jest uznany; samo klikanie go nie daje.
+
+### Prawdziwe poziomy (angielski i hiszpański)
+- Łatwy: słówka, liczby, kolory, zwierzęta i obrazki. Średni: zdania, zwroty, polecenia i słuchanie. Trudny: brakujące litery, układanie zdań, krótkie rozmowy. Mistrz: własne tłumaczenie z rozsypanych słów (ze zmyłkami), pisanie słów z liter, dłuższe rozmowy i opowiadania.
+- Słówka z Łatwego (np. „tres”) nie wracają na Trudnym i Mistrzu. Na wyższych poziomach mało pytań wyboru; wszystko da się zrobić palcem.
+- Matematyka i zakupy: na Trudnym i Mistrzu wynik wpisuje się na klawiaturze liczbowej na ekranie.
+
+### Poznaj słówka
+- Pod każdym przykładowym zdaniem polskie tłumaczenie.
+- Po kartach krótki sprawdzian z premią (od 4 z 6 od razu): monety za każdą nową rzecz, tylko raz na poziom.
+
+### Ekonomia
+- Ceny aut i wymagany poziom: Speedy Racer 500 🪙 i ⭐5, Terenówka Tygrys 1000 🪙 i ⭐7, Lodowóz Bingo 2000 🪙 i ⭐10 (City Cruiser bez zmian: 120 🪙). Posiadane auta i monety zostają.
+
+### Poprawki
+- Hiszpańskie zdania: „Veo a la madre”, „Veo al niño” itd. (przed osobą „a”) oraz „Veo las tijeras/uvas”, „Veo los pantalones”, „Veo el agua”. Nowe nagrania; dotychczasowe zostają.
+
 ## 0.4.2 (gotowa do wdrożenia na Hostingerze)
 
 ### Lektor nie zdradza odpowiedzi

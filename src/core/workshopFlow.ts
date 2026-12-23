@@ -78,8 +78,9 @@ export class WorkshopFlow {
     canvas.addEventListener('pointermove', (e) => {
       if (this.ui.open && this.dragging) this.ang -= e.movementX * 0.01;
     });
-    g.dialog.onFinished = (def) => {
-      if (def.workshop) this.taskDone = true;
+    // zniżka albo darmowa naprawa dopiero, gdy większość zadań dobrze za pierwszym razem (nie na chybił trafił)
+    g.dialog.onFinished = (def, r) => {
+      if (def.workshop && r.firstTry * 3 >= r.total * 2) this.taskDone = true;
     };
   }
 

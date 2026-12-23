@@ -1,7 +1,7 @@
 /** Misje w mieście: zakupy u pani Basi (liczenie pieniędzy) i znaki oraz przepisy u policjanta Pawła. */
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
 import type { SignKind } from '../gfx/roadSigns';
-import { finish } from './finish';
+import { finish, typedAnswer } from './finish';
 import type { Generator, Question } from './generators';
 
 // ====================================================================== SKLEP
@@ -60,7 +60,7 @@ function two(rng: RNG): [Goods, Goods] {
   return [a, b];
 }
 
-export const shopGen: Generator = (rng, level, index) => {
+const shopRaw: Generator = (rng, level, index) => {
   const kinds = [
     ['change', 'sum', 'enough', 'change'],
     ['multi', 'sum3', 'change', 'multi'],
@@ -76,7 +76,7 @@ export const shopGen: Generator = (rng, level, index) => {
       const pay = [10, 20, 50, 50][level] ?? 20;
       const [a, b] = two(rng);
       const cost = level === 0 ? Math.min(pay - 1, pick(rng, g.p)) : pick(rng, a.p) + pick(rng, b.p) * (level >= 2 ? randInt(rng, 2, 4) : 1);
-      if (cost >= pay) return shopGen(rng, level, index + 1);
+      if (cost >= pay) return shopRaw(rng, level, index + 1);
       const what = level === 0 ? `${cap(g.f[0])} za ${cost} zł` : `Zakupy za ${cost} zł`;
       return moneyQuestion(rng, (pay - cost) * 100, {
         big: `${level === 0 ? g.e : '🛒'} ${cost} zł  💵 ${pay} zł`,
@@ -91,7 +91,7 @@ export const shopGen: Generator = (rng, level, index) => {
       const [a, b] = two(rng);
       const x = pick(rng, a.p),
         y = pick(rng, b.p);
-      if (x + y > 20) return shopGen(rng, level, index + 1);
+      if (x + y > 20) return shopRaw(rng, level, index + 1);
       return moneyQuestion(rng, (x + y) * 100, {
         big: `${a.e} ${x} zł + ${b.e} ${y} zł`,
         bigIsText: true,
@@ -164,7 +164,7 @@ export const shopGen: Generator = (rng, level, index) => {
         m = randInt(rng, 2, 4);
       const x = pick(rng, a.p),
         y = pick(rng, b.p);
-      if (n * x === m * y) return shopGen(rng, level, index + 1);
+      if (n * x === m * y) return shopRaw(rng, level, index + 1);
       const A = `${a.e} ${n} × ${x} zł`,
         B = `${b.e} ${m} × ${y} zł`;
       const win = n * x < m * y ? A : B;
@@ -229,6 +229,9 @@ export const shopGen: Generator = (rng, level, index) => {
     }
   }
 };
+
+/** na trudnym i mistrzu kwoty i liczby wpisuje się na klawiaturze ekranowej */
+export const shopGen: Generator = (rng, level, index) => typedAnswer(shopRaw(rng, level, index), level);
 
 // ====================================================================== ZNAKI I PRZEPISY
 interface SignLesson {

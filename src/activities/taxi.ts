@@ -30,6 +30,8 @@ export class TaxiActivity implements Activity {
   private comfort = 100;
   private comforts: number[] = [];
   private mistakes = 0;
+  /** adresy wybrane dobrze za pierwszym razem */
+  private firstTry = 0;
   private person: { root: TransformNode; armR: TransformNode; dispose(): void } | null = null;
   private fast = 0;
   private carWarned = false;
@@ -43,6 +45,8 @@ export class TaxiActivity implements Activity {
       this.index = Number(data.index) || 0;
       this.comforts = (data.comforts as number[] | undefined) ?? [];
       this.mistakes = Number(data.mistakes) || 0;
+      // zadanie zaczęte w starszej wersji: ukończone kursy liczymy jako dobre od razu
+      this.firstTry = data.firstTry === undefined ? this.index : Number(data.firstTry) || 0;
       // wczytane w trakcie kursu: pasażer czeka znów przy drzwiach
     } else this.rides = this.makeRides();
     this.showPassenger();
@@ -163,6 +167,7 @@ export class TaxiActivity implements Activity {
       taxiQuestion(this.c.rng, placeById(r.to)!, r.lang, lv),
       (wrongs) => {
         this.mistakes += wrongs;
+        if (!wrongs) this.firstTry++;
         this.phase = 'drive';
         this.comfort = 100;
         h.hud.toast(`Jedziemy ${toPlace(placeById(r.to)!)}! ${placeById(r.to)!.icon}`, 'good');
@@ -191,7 +196,7 @@ export class TaxiActivity implements Activity {
       const avg = this.comforts.reduce((a, b) => a + b, 0) / this.comforts.length;
       const stars = avg >= 85 && this.mistakes === 0 ? 3 : avg >= 60 ? 2 : 1;
       h.unlock('taxi');
-      this.c.done({ stars, text: `Obaj pasażerowie dojechali. Komfort jazdy: ${Math.round(avg)}%`, ...rewardFor(50, h.level('english'), stars) });
+      this.c.done({ stars, text: `Obaj pasażerowie dojechali. Komfort jazdy: ${Math.round(avg)}%`, ...rewardFor(50, h.level('english'), stars), know: { firstTry: this.firstTry, total: this.rides.length } });
       return;
     }
     this.showPassenger();
@@ -204,7 +209,7 @@ export class TaxiActivity implements Activity {
   }
 
   save(): Record<string, unknown> {
-    return { rides: this.rides, index: this.index, comforts: this.comforts, mistakes: this.mistakes };
+    return { rides: this.rides, index: this.index, comforts: this.comforts, mistakes: this.mistakes, firstTry: this.firstTry };
   }
 
   dispose(): void {

@@ -25,7 +25,7 @@ import {
   type DriveTurn,
 } from './activityPhrases';
 import { CARS } from './cars';
-import { BUILD_EN, BUILD_ES, CLOZE_EN, CLOZE_ES, COMMANDS, DIALOGS_EN, DIALOGS_ES, PHRASES, SENTENCES, SITUATIONS_EN, SITUATIONS_ES, STORIES_EN, STORIES_ES } from './lessons';
+import { BUILD_EN, BUILD_ES, CLOZE_EN, CLOZE_ES, COMMANDS, DIALOGS_EN, DIALOGS_ES, LONG_DIALOGS_EN, LONG_DIALOGS_ES, LONG_SENTENCES, PHRASES, SENTENCES, SITUATIONS_EN, SITUATIONS_ES, STORIES_EN, STORIES_ES } from './lessons';
 import { MISSIONS } from './missions';
 import { PLACES } from './places';
 import { RACES } from './races';
@@ -97,8 +97,19 @@ export function speechCatalog(): SpeechEntry[] {
   for (const b of BUILD_ES) lesson('es', b.words.join(' '));
   for (const c of CLOZE_EN) lesson('en', c.text.replace('___', c.answer));
   for (const c of CLOZE_ES) lesson('es', c.text.replace('___', c.answer));
+  // nagrania rozmów z 0.4.2 (bez pytania) zostają w grze
   for (const d of DIALOGS_EN) lesson('en', dialogSpeech(d.lines));
   for (const d of DIALOGS_ES) lesson('es', dialogSpeech(d.lines));
+  // rozmowa razem z pytaniem, na które dziecko układa odpowiedź (trudny i mistrz)
+  for (const d of [...DIALOGS_EN, ...LONG_DIALOGS_EN]) lesson('en', dialogSpeech([...d.lines, d.question]));
+  for (const d of [...DIALOGS_ES, ...LONG_DIALOGS_ES]) lesson('es', dialogSpeech([...d.lines, d.question]));
+  for (const d of LONG_DIALOGS_EN) lesson('en', d.answer);
+  for (const d of LONG_DIALOGS_ES) lesson('es', d.answer);
+  for (const s of LONG_SENTENCES) {
+    lesson('en', s.en);
+    lesson('es', s.es);
+    lesson('pl', s.pl, false);
+  }
   for (const s of STORIES_EN) lesson('en', s.text);
   for (const s of STORIES_ES) lesson('es', s.text);
   for (const s of SITUATIONS_EN) lesson('en', s.en);

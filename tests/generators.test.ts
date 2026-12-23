@@ -70,13 +70,36 @@ for (const gname of Object.keys(GENERATORS)) {
   for (let level = 0; level < 4; level++) {
     const keys = new Map<string, number>();
     for (let i = 0; i < 300; i++) {
-      const q: Question = GENERATORS[gname](rng, level, i % 6);
+      const q: Question = GENERATORS[gname](rng, level, i % 10);
       const tag = `${gname}/L${level}`;
       stats[tag] = (stats[tag] ?? 0) + 1;
       if (q.build) {
-        const sorted = [...q.build.words].sort().join('|');
-        if (sorted !== [...q.build.target].sort().join('|')) fail(`${tag} build niespójne`);
+        const b = q.build;
+        // każdą poprawną kolejność da się ułożyć z kafelków (z dodatkowymi zmyłkami)
+        for (const order of [b.target, ...(b.alts ?? [])]) {
+          const left = b.words.map((w) => w.toLocaleLowerCase('pl'));
+          for (const w of order) {
+            const at = left.indexOf(w.toLocaleLowerCase('pl'));
+            if (at < 0) fail(`${tag} brakuje kafelka „${w}”: ${q.key}`);
+            else left.splice(at, 1);
+          }
+        }
+        if (b.words.length > 1 && b.target.every((w, k) => b.words[k] === w)) fail(`${tag} kafelki już w dobrej kolejności: ${q.key}`);
+        if (b.slots) {
+          if (b.slots.filter((c) => c === null).length !== b.target.length) fail(`${tag} liczba luk ≠ liczba liter: ${q.key}`);
+          let k = 0;
+          const word = b.slots.map((c) => c ?? b.target[k++]).join('');
+          if (word !== b.answer) fail(`${tag} luki nie dają słowa „${b.answer}”: ${word}`);
+        }
+        if (!q.hint || !q.explain) fail(`${tag} brak podpowiedzi albo wyjaśnienia: ${q.key}`);
+        keys.set(q.key ?? q.big + q.prompt, 1);
         continue;
+      }
+      if (q.input) {
+        const v = Number.parseFloat(q.options[q.answer].replace(',', '.'));
+        if (!Number.isFinite(v) || v < 0) fail(`${tag} odpowiedź do wpisania nie jest liczbą: ${q.options[q.answer]} ${q.key}`);
+        if (q.input === 'money' && q.unit !== 'zł') fail(`${tag} kwota bez „zł”: ${q.key}`);
+        if (q.input === 'number' && q.options[q.answer].includes(',')) fail(`${tag} liczba z przecinkiem na klawiaturze bez przecinka: ${q.key}`);
       }
       if (q.options.length < 2) fail(`${tag} za mało opcji: ${q.big}`);
       if (new Set(q.options).size !== q.options.length) fail(`${tag} duplikaty opcji: ${q.big} ${q.options}`);
@@ -102,7 +125,7 @@ for (const gname of Object.keys(GENERATORS)) {
         // reszta nie może być większa niż to, czym płacimy; cztery odpowiedzi do wyboru
         const paid = q.key?.startsWith('change:') ? Number(q.key.split(':')[3]) : 0;
         if (paid && q.options.some((o) => Number.parseFloat(o.replace(',', '.')) >= paid)) fail(`${tag} reszta ≥ wpłaty ${q.key}: ${q.options}`);
-        if (q.options.length !== 4 && !q.key?.startsWith('cheaper:')) fail(`${tag} mniej niż 4 odpowiedzi ${q.key}: ${q.options}`);
+        if (q.options.length !== 4 && !q.input && !q.key?.startsWith('cheaper:')) fail(`${tag} mniej niż 4 odpowiedzi ${q.key}: ${q.options}`);
       }
       if (q.optionSigns && q.optionSigns.length !== q.options.length) fail(`${tag} liczba znaków ≠ liczba odpowiedzi: ${q.key}`);
       keys.set(q.key ?? q.big + q.prompt, 1);
@@ -112,5 +135,22 @@ for (const gname of Object.keys(GENERATORS)) {
   }
 }
 for (const k of ['shapes', 'double', 'half', 'days', 'length', 'perimeter', 'fraction', 'roman', 'area']) if (!mathKinds.has(k)) fail(`typ zadania ${k} nigdy się nie pojawił`);
+
+// ile w lekcji (10 pytań) to wybór z kilku odpowiedzi – na wyższych poziomach niewiele
+const share: Record<string, number[]> = {};
+for (const gname of ['math', 'shop', 'vocab_en', 'vocab_es']) {
+  share[gname] = [0, 1, 2, 3].map((level) => {
+    let choice = 0;
+    const N = 400;
+    for (let i = 0; i < N; i++) {
+      const q = GENERATORS[gname](rng, level, i % 10);
+      if (!q.build && !q.input) choice++;
+    }
+    return Math.round((choice / N) * 100);
+  });
+  console.log(`${gname}: pytania wyboru na poziomach 0–3: ${share[gname].join('% / ')}%`);
+}
+for (const g of ['vocab_en', 'vocab_es']) if (share[g][2] > 30 || share[g][3] > 20) fail(`${g}: za dużo pytań wyboru na wyższych poziomach: ${share[g]}`);
+for (const g of ['math', 'shop']) if (share[g][2] > 50 || share[g][3] > 40) fail(`${g}: za dużo pytań wyboru na wyższych poziomach: ${share[g]}`);
 console.log(fails ? `BŁĘDY: ${fails}` : 'OK – wszystkie testy generatorów przeszły');
 process.exit(fails ? 1 : 0);

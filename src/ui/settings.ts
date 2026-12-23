@@ -1,4 +1,5 @@
-import { LEVELS, SUBJECTS } from '../config/difficulty';
+import { getLevel, LEVELS, SUBJECTS, type LevelId, type Subject } from '../config/difficulty';
+import { effectiveLevel, PASS_PERCENT, PASSES_NEEDED, unlockedIndex } from '../missions/rules';
 import type { AudioManager } from '../core/audio';
 import type { QualitySetting } from '../core/quality';
 import { SaveSystem, type BackupId } from '../core/save';
@@ -94,8 +95,9 @@ export class SettingsUI {
   private render(): void {
     const s = this.st;
     const levelRows = SUBJECTS.map((sub) => {
-      const cur = this.save.data.levels[sub.id];
-      return `<div class="set-row"><b>${sub.icon} ${sub.name}</b><div class="seg">${LEVELS.map((l) => `<button class="${l.id === cur ? 'on' : ''}" data-subj="${sub.id}" data-lv="${l.id}" style="--c:${l.color}">${l.icon} ${l.name}</button>`).join('')}</div></div>`;
+      const cur = effectiveLevel(this.save.data, sub.id);
+      const open = unlockedIndex(this.save.data.passes, sub.id);
+      return `<div class="set-row"><b>${sub.icon} ${sub.name}</b><div class="seg">${LEVELS.map((l, i) => (i > open ? `<button class="locked" data-subj="${sub.id}" data-lv="${l.id}" disabled title="Zamknięty – zalicz lekcje na niższym poziomie">🔒 ${l.name}</button>` : `<button class="${l.id === cur ? 'on' : ''}" data-subj="${sub.id}" data-lv="${l.id}" style="--c:${l.color}">${l.icon} ${l.name}</button>`)).join('')}</div></div>`;
     }).join('');
     const tog = (id: string, label: string, on: boolean) => `<label class="tog"><input type="checkbox" data-tog="${id}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
     this.body.innerHTML = `
@@ -114,6 +116,7 @@ export class SettingsUI {
       <p class="small">Zapisy są tylko w tej przeglądarce. Żeby przenieść grę na inne urządzenie, zrób eksport i wczytaj plik tam. PIN chroni przed przypadkową zmianą na wspólnym urządzeniu.</p>
       <h3>🧠 Poziom trudności</h3>
       ${levelRows}
+      <p class="small">Zamknięty poziom 🔒 otworzy się po zaliczeniu ${PASSES_NEEDED} lekcji na poprzednim (co najmniej ${PASS_PERCENT[0]}% dobrze od razu, na Mistrza ${PASS_PERCENT[2]}%).</p>
       <div class="set-row">${tog('autoLevel', '🤖 Automatycznie dostosuj trudność (po misji)', s.autoLevel)}</div>
       <h3>🗣️ Wymowa i głos lektora</h3>
       <div class="set-row"><b>🎙️ Kto czyta</b><div class="seg">${(['auto', 'recorded', 'device'] as const).map((q) => `<button class="${this.speech.source === q ? 'on' : ''}" data-source="${q}">${{ auto: '✨ Automatycznie', recorded: '🎧 Nagrania z gry', device: '📱 Głos urządzenia' }[q]}</button>`).join('')}</div></div>
@@ -162,8 +165,10 @@ export class SettingsUI {
       this.save.markDirty();
       this.render();
     }));
-    this.body.querySelectorAll<HTMLButtonElement>('[data-lv]').forEach((b) => (b.onclick = () => {
-      this.save.data.levels[b.dataset.subj as never] = b.dataset.lv as never;
+    this.body.querySelectorAll<HTMLButtonElement>('[data-lv]:not(:disabled)').forEach((b) => (b.onclick = () => {
+      const subject = b.dataset.subj as Subject;
+      if (getLevel(b.dataset.lv as LevelId).index > unlockedIndex(this.save.data.passes, subject)) return; // zamkniętego nie włączymy
+      this.save.data.levels[subject] = b.dataset.lv as LevelId;
       this.save.markDirty();
       this.audio.click();
       this.render();

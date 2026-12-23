@@ -1,6 +1,10 @@
 /**
- * Lekcje angielskiego i hiszpańskiego – jedna wspólna logika: te same typy zadań na każdym poziomie,
- * ta sama pula słówek i te same zasady lektora:
+ * Lekcje angielskiego i hiszpańskiego – jedna wspólna logika. Każdy poziom ma własne treści i własne typy zadań:
+ *  - łatwy: słówka, liczby, kolory, zwierzęta i obrazki (wybór odpowiedzi),
+ *  - średni: proste zdania, zwroty, polecenia i słuchanie,
+ *  - trudny: brakujące litery, uzupełnianie i układanie zdań, krótkie rozmowy,
+ *  - mistrz: samodzielne tłumaczenie z rozsypanych słów (ze zmyłkami), pisanie słów z liter, dłuższe rozmowy.
+ * Zasady lektora:
  *  - `speak`  – co wolno usłyszeć PRZED odpowiedzią (tylko to, co i tak jest w pytaniu),
  *  - `after`  – poprawna wymowa po odpowiedzi (także po drugim błędzie) – nigdy wcześniej,
  *  - `sayPl`  – poprawna odpowiedź po polsku, czytana po drugim błędzie,
@@ -14,6 +18,9 @@ import {
   COMMANDS,
   DIALOGS_EN,
   DIALOGS_ES,
+  LONG_DIALOGS_EN,
+  LONG_DIALOGS_ES,
+  LONG_SENTENCES,
   PHRASES,
   SENTENCES,
   SITUATIONS_EN,
@@ -22,16 +29,18 @@ import {
   STORIES_ES,
   type Cloze,
   type Dialog,
+  type LongSentence,
   type Phrase,
   type Sentence,
   type Story,
 } from '../config/lessons';
-import { sentenceFor, VOCAB, vocabFor, type Word } from '../config/vocab';
-import { pick, randInt, shuffle, type RNG } from '../core/rng';
-import { dialogSpeech } from '../core/speechText';
+import { esArticle, sentenceFor, sentencePl, VOCAB, type Word } from '../config/vocab';
+import { pick, shuffle, type RNG } from '../core/rng';
+import { dialogSpeech, sentencesOf } from '../core/speechText';
 import { finish } from './finish';
 import type { Generator, Question } from './generators';
 import { learningPick, type LearnStats } from './learning';
+import { plural } from './townGenerators';
 
 export type Lang2 = 'en' | 'es';
 export type ItemType = 'word' | 'phrase' | 'command' | 'sentence' | 'cloze' | 'build' | 'situation' | 'dialog' | 'story';
@@ -40,30 +49,35 @@ export type ItemType = 'word' | 'phrase' | 'command' | 'sentence' | 'cloze' | 'b
 export interface LearnItem {
   id: string;
   type: ItemType;
-  /** od którego poziomu (0–3) dziecko może ją spotkać */
+  /** najniższy poziom (0–3), na którym dziecko może ją spotkać */
   level: number;
+  /** wszystkie poziomy z tą rzeczą (w trudniejszej formie) */
+  levels: readonly number[];
   emoji: string;
   pl: string;
   /** w nauczanym języku */
   text: string;
   sentence?: string;
+  /** polskie tłumaczenie przykładowego zdania */
+  sentencePl?: string;
 }
 
 type Item = LearnItem & { ask: (rng: RNG, level: number) => Question };
 type WordKind = 'pic2word' | 'listen' | 'pl2word' | 'word2pl';
-type Kind = WordKind | 'command' | 'phrase' | 'sentence' | 'listenSentence' | 'build' | 'cloze' | 'dialog' | 'story' | 'situation';
+export type Kind = WordKind | 'spell' | 'command' | 'phrase' | 'sentence' | 'listenSentence' | 'listenBuild' | 'translate' | 'dictation' | 'build' | 'cloze' | 'chat' | 'dialog' | 'story' | 'situation';
 
-/** typy zadań na poziomach 0–3 (powtórzony typ = częściej); wspólne dla obu języków */
+/** zadania na lekcję (10 pytań) na poziomach 0–3; przemieszane tak, że każdy fragment jest urozmaicony */
 export const KINDS: readonly (readonly Kind[])[] = [
-  ['pic2word', 'listen', 'pl2word', 'pic2word', 'listen'],
-  ['pic2word', 'word2pl', 'command', 'listen', 'sentence', 'phrase', 'pl2word'],
-  ['build', 'listenSentence', 'cloze', 'sentence', 'build', 'cloze'],
-  ['dialog', 'story', 'situation', 'listenSentence', 'cloze', 'story', 'dialog'],
+  ['pic2word', 'listen', 'pl2word', 'pic2word', 'listen', 'pl2word', 'pic2word', 'listen', 'pic2word', 'pl2word'],
+  ['listen', 'sentence', 'phrase', 'listenBuild', 'command', 'pl2word', 'listenSentence', 'phrase', 'listen', 'listenBuild'],
+  ['spell', 'build', 'cloze', 'chat', 'spell', 'build', 'spell', 'chat', 'build', 'cloze'],
+  ['translate', 'spell', 'dialog', 'translate', 'situation', 'dictation', 'spell', 'dialog', 'translate', 'story'],
 ];
 
 const BUILD = { en: BUILD_EN, es: BUILD_ES };
 const CLOZE = { en: CLOZE_EN, es: CLOZE_ES };
 const DIALOGS = { en: DIALOGS_EN, es: DIALOGS_ES };
+const LONG_DIALOGS = { en: LONG_DIALOGS_EN, es: LONG_DIALOGS_ES };
 const STORIES = { en: STORIES_EN, es: STORIES_ES };
 type Situation = { pl: string; text: string; wrong: string[] };
 const SITUATIONS: Record<Lang2, Situation[]> = {
@@ -72,12 +86,94 @@ const SITUATIONS: Record<Lang2, Situation[]> = {
 };
 
 const NAME: Record<Lang2, string> = { en: 'angielsku', es: 'hiszpańsku' };
-const withArticle = (w: Word, l: Lang2) => (l === 'es' && w.g ? `${w.g === 'f' ? 'la' : 'el'} ${w.es}` : w[l]);
+const withArticle = (w: Word, l: Lang2) => (l === 'es' && w.g ? `${esArticle(w)} ${w.es}` : w[l]);
 const filled = (c: Cloze) => c.text.replace('___', c.answer);
+/** słowo takie samo jak po polsku (hotel, zebra) – tłumaczenie albo pisanie z polskiego zdradzałoby odpowiedź */
+export const cognate = (w: Word, l: Lang2): boolean => w.pl.toLocaleLowerCase('pl').split(/[^\p{L}]+/u).includes(w[l].toLocaleLowerCase('pl'));
 
-function wordQuestion(rng: RNG, lang: Lang2, level: number, kind: WordKind, w: Word): Question {
+/** poziomy, na których słówko się pojawia: łatwe tylko na łatwym, średnie na średnim, trudne wracają w trudniejszej formie */
+const wordLevels = (w: Word): number[] => (w.tier === 0 ? [0] : w.tier === 1 ? [1] : w.tier === 2 ? [2, 3] : [3]);
+export const wordsFor = (level: number): Word[] => VOCAB.filter((w) => wordLevels(w).includes(level));
+
+// ------------------------------------------------------------------ układanie ze słów i liter
+/** słowa zdania bez znaków przestankowych („You're” zostaje) */
+export const chips = (text: string): string[] => text.replace(/[.,!?¡¿"„”:;]/g, ' ').split(/\s+/).filter(Boolean);
+
+/** poprawne kolejności: z tekstu, z zamienionymi zdaniami, z „please” na początku i z listy `alt` */
+export function orders(text: string, alt: readonly string[] = []): string[][] {
+  const out = [chips(text), ...alt.map(chips)];
+  const s = sentencesOf(text);
+  if (s.length === 2) out.push([...chips(s[1]), ...chips(s[0])]);
+  const polite = /^(.+),\s*(please|por favor)[.!?]*$/i.exec(text);
+  if (polite) out.push([...chips(polite[2]), ...chips(polite[1])]);
+  return out;
+}
+
+/** rozsypanka – nigdy od razu w dobrej kolejności, bo zdradzałaby odpowiedź */
+function scramble(rng: RNG, words: string[], target: readonly string[]): string[] {
+  const out = shuffle(rng, words);
+  return target.every((w, i) => out[i] === w) ? [...out.slice(1), out[0]] : out;
+}
+
+/** słowa na zmyłkę: bez rodzajników i zaimków, bo dałyby drugie poprawne zdanie */
+const DISTRACT: Record<Lang2, string[]> = {
+  en: ['cat', 'dog', 'green', 'blue', 'eat', 'sleep', 'run', 'school', 'house', 'milk', 'ball', 'tree', 'under', 'big', 'small', 'sun', 'swim', 'apple', 'fish', 'happy', 'park', 'book'],
+  es: ['gato', 'perro', 'verde', 'azul', 'come', 'duerme', 'corre', 'escuela', 'casa', 'leche', 'pelota', 'árbol', 'debajo', 'grande', 'pequeño', 'sol', 'nada', 'manzana', 'pez', 'feliz', 'parque', 'libro'],
+};
+
+function distractors(rng: RNG, lang: Lang2, target: readonly string[], n: number): string[] {
+  const low = target.map((t) => t.toLocaleLowerCase('pl'));
+  const ok = DISTRACT[lang].filter((d) => !low.some((t) => t === d || (t.length >= 3 && d.length >= 3 && (t.startsWith(d) || d.startsWith(t)))));
+  return shuffle(rng, ok).slice(0, n);
+}
+
+/** ułóż zdanie (lub odpowiedź): `extra` słów na zmyłkę */
+function order(rng: RNG, lang: Lang2, text: string, extra: number, alt?: string[]): NonNullable<Question['build']> {
+  const [target, ...alts] = orders(text, alt);
+  const words = scramble(rng, [...target, ...distractors(rng, lang, [...target, ...alts.flat()], extra)], target);
+  return { words, target, alts, answer: text };
+}
+
+const base = { options: [], answer: 0 };
+const LETTERS: [string, string, string] = ['literę', 'litery', 'liter'];
+const ALPHA: Record<Lang2, string> = { en: 'abcdefghijklmnopqrstuvwxyz', es: 'abcdefghijklmnopqrstuvwxyzñáéíóú' };
+const bare = (c: string) => c.normalize('NFD')[0].toLocaleLowerCase('pl');
+
+/** trudny: brakujące litery; mistrz: całe słowo z rozsypanych liter (bardzo długie – z lukami) */
+function spellQuestion(rng: RNG, lang: Lang2, level: number, w: Word): Question {
+  const text = w[lang];
+  const chars = [...text];
+  const at = chars.map((c, i) => (/\p{L}/u.test(c) ? i : -1)).filter((i) => i >= 0);
+  const n = at.length;
+  const full = level >= 3 && n <= 10;
+  const count = level >= 3 ? 4 : n <= 3 ? 1 : n <= 6 ? 2 : 3;
+  const gaps = full ? at : shuffle(rng, at.slice(1)).slice(0, Math.min(count, n - 1)).sort((a, b) => a - b);
+  const target = gaps.map((i) => chars[i]);
+  const used = new Set(target.map(bare));
+  const words = scramble(rng, [...target, ...shuffle(rng, [...ALPHA[lang]].filter((c) => !used.has(bare(c)))).slice(0, full ? 2 : 3)], target);
   const name = NAME[lang];
-  const others = shuffle(rng, vocabFor(level).filter((x) => x[lang] !== w[lang])).slice(0, 3);
+  return {
+    ...base,
+    big: `${w.emoji} ${w.pl}`,
+    bigIsText: true,
+    prompt: full ? `Jak to się pisze po ${name}? Dotykaj liter po kolei.` : `Uzupełnij brakujące litery – słowo po ${name}.`,
+    build: { words, target, letters: true, slots: chars.map((c, i) => (gaps.includes(i) ? null : c)), answer: text },
+    after: { text, lang, sentence: sentenceFor(w, lang), pl: w.pl },
+    sayPl: w.pl,
+    item: `${lang}:w:${text}`,
+    hint: full ? `Słowo zaczyna się na „${chars[0]}” i ma ${n} ${plural(n, LETTERS)}.` : `To słowo znaczy „${w.pl}” i ma ${n} ${plural(n, LETTERS)}.`,
+    explain: `„${w.pl}” po ${name} to „${withArticle(w, lang)}”.`,
+    key: `spell:${level}:${text}`,
+  };
+}
+
+function wordQuestion(rng: RNG, lang: Lang2, level: number, asked: WordKind, w: Word): Question {
+  const name = NAME[lang];
+  const kind = cognate(w, lang) && (asked === 'pl2word' || asked === 'word2pl') ? 'listen' : asked;
+  // zmyłki z tego samego poziomu, najlepiej z tej samej grupy (liczby z liczbami, kolory z kolorami)
+  const pool = wordsFor(level).filter((x) => x[lang] !== w[lang]);
+  const same = pool.filter((x) => x.cat === w.cat);
+  const others = shuffle(rng, same.length >= 3 ? same : pool).slice(0, 3);
   const text = w[lang];
   const stimulus = { text, lang, sentence: sentenceFor(w, lang), auto: true };
   const after = { text, lang, sentence: stimulus.sentence, pl: w.pl };
@@ -111,17 +207,48 @@ function commandQuestion(rng: RNG, lang: Lang2, c: (typeof COMMANDS)[number]): Q
 
 function sentenceQuestion(rng: RNG, lang: Lang2, kind: 'sentence' | 'listenSentence', s: Sentence): Question {
   const text = s[lang];
-  const base = { speak: { text, lang, auto: true }, after: { text, lang, pl: s.pl }, sayPl: s.pl, item: `${lang}:sent:${s.en}` };
-  if (kind === 'sentence') return finish(rng, s.pl, s.wrongPl, { ...base, big: text, bigIsText: true, prompt: 'Co to znaczy po polsku?', hint: 'Znajdź w zdaniu słowa, które już znasz.', explain: `„${text}” znaczy: ${s.pl}`, key: `sent:${s.en}` });
-  return finish(rng, s.pl, s.wrongPl, { ...base, big: '🎧', prompt: 'Posłuchaj zdania. Co ono znaczy?', textAlt: { prompt: 'Przeczytaj zdanie. Co ono znaczy?', hint: 'Znajdź w zdaniu słowa, które już znasz.' }, hint: 'Posłuchaj jeszcze raz, wolniej – kliknij 🐢.', explain: `To zdanie: „${text}” – znaczy: ${s.pl}`, key: `ls:${s.en}` });
+  const q = { speak: { text, lang, auto: true }, after: { text, lang, pl: s.pl }, sayPl: s.pl, item: `${lang}:sent:${s.en}` };
+  if (kind === 'sentence') return finish(rng, s.pl, s.wrongPl, { ...q, big: text, bigIsText: true, prompt: 'Co to znaczy po polsku?', hint: 'Znajdź w zdaniu słowa, które już znasz.', explain: `„${text}” znaczy: ${s.pl}`, key: `sent:${s.en}` });
+  return finish(rng, s.pl, s.wrongPl, { ...q, big: '🎧', prompt: 'Posłuchaj zdania. Co ono znaczy?', textAlt: { prompt: 'Przeczytaj zdanie. Co ono znaczy?', hint: 'Znajdź w zdaniu słowa, które już znasz.' }, hint: 'Posłuchaj jeszcze raz, wolniej – kliknij 🐢.', explain: `To zdanie: „${text}” – znaczy: ${s.pl}`, key: `ls:${s.en}` });
 }
 
+/** zdania, które mają co układać (średni – krótkie, mistrz – od trzech słów) */
+const shortSentences = (lang: Lang2): Sentence[] => SENTENCES.filter((s) => chips(s[lang]).length >= 2 && chips(s[lang]).length <= 5);
+const translatable = (lang: Lang2): (Sentence | LongSentence)[] => [...SENTENCES.filter((s) => chips(s[lang]).length >= 3), ...LONG_SENTENCES];
+const altFor = (s: Sentence | LongSentence, lang: Lang2): string[] | undefined => ('alt' in s ? s.alt?.[lang] : undefined);
+
+/** mistrz: polskie zdanie → własne tłumaczenie ze słów (ze zmyłkami) */
+function translateQuestion(rng: RNG, lang: Lang2, s: Sentence | LongSentence): Question {
+  const text = s[lang];
+  const build = order(rng, lang, text, chips(text).length > 4 ? 2 : 3, altFor(s, lang));
+  return { ...base, big: s.pl, bigIsText: true, prompt: `Jak to będzie po ${NAME[lang]}? Ułóż zdanie – uwaga na słowa na zmyłkę!`, build, after: { text, lang, pl: s.pl }, item: `${lang}:sent:${s.en}`, hint: `Zdanie zaczyna się od słowa „${build.target[0]}”.`, explain: `Po ${NAME[lang]}: „${text}”.`, key: `tr:${s.en}` };
+}
+
+/** słuchanie: usłyszane zdanie ułóż ze słów (na średnim bez zmyłek) */
+function dictationQuestion(rng: RNG, lang: Lang2, level: number, s: Sentence | LongSentence): Question {
+  const text = s[lang];
+  const build = order(rng, lang, text, level >= 3 ? 2 : 0, altFor(s, lang));
+  return {
+    ...base,
+    big: '🎧',
+    prompt: 'Posłuchaj i ułóż to zdanie ze słów.',
+    build,
+    speak: { text, lang, auto: true },
+    textAlt: { prompt: `Nie słychać? Ułóż to zdanie po ${NAME[lang]}:`, hint: `Zdanie zaczyna się od słowa „${build.target[0]}”.`, show: s.pl },
+    after: { text, lang, pl: s.pl },
+    sayPl: s.pl,
+    item: `${lang}:sent:${s.en}`,
+    hint: 'Posłuchaj jeszcze raz, wolniej – kliknij 🐢.',
+    explain: `„${text}” znaczy: ${s.pl}`,
+    key: `dict:${s.en}`,
+  };
+}
+
+/** trudny: ułóż zdanie (słowa z jednego zdania) */
 function buildQuestion(rng: RNG, lang: Lang2, b: (typeof BUILD_EN)[number]): Question {
   const text = b.words.join(' ');
-  let words = shuffle(rng, b.words);
-  // ułożone od razu w dobrej kolejności zdradzałyby odpowiedź
-  if (words.join(' ') === text) words = [...words.slice(1), words[0]];
-  return { big: b.pl, bigIsText: true, prompt: `Ułóż zdanie po ${NAME[lang]}. Dotykaj słów po kolei.`, options: [], answer: 0, build: { words, target: b.words }, after: { text, lang, pl: b.pl }, item: `${lang}:build:${text}`, hint: 'Zdanie zaczyna się od pierwszego słowa z dużej litery.', explain: `Poprawne zdanie: „${text}”.`, key: `build:${b.pl}` };
+  const [, ...alts] = orders(text, b.alt);
+  return { ...base, big: b.pl, bigIsText: true, prompt: `Ułóż zdanie po ${NAME[lang]}. Dotykaj słów po kolei.`, build: { words: scramble(rng, [...b.words], b.words), target: b.words, alts, answer: text }, after: { text, lang, pl: b.pl }, item: `${lang}:build:${text}`, hint: 'Zdanie zaczyna się od pierwszego słowa z dużej litery.', explain: `Poprawne zdanie: „${text}”.`, key: `build:${b.pl}` };
 }
 
 function clozeQuestion(rng: RNG, lang: Lang2, c: Cloze): Question {
@@ -129,23 +256,41 @@ function clozeQuestion(rng: RNG, lang: Lang2, c: Cloze): Question {
   return finish(rng, c.answer, c.wrong, { big: c.text, bigIsText: true, prompt: 'Uzupełnij brakujące słowo', hint: `Zdanie znaczy: ${c.pl}`, explain: `Poprawnie: „${text}” (${c.pl})`, after: { text, lang, pl: c.pl }, item: `${lang}:cloze:${c.text}`, key: `cloze:${c.text}` });
 }
 
-function dialogQuestion(rng: RNG, lang: Lang2, d: Dialog): Question {
-  return finish(rng, d.answer, d.wrong, { big: '💬', context: d.lines.join('\n'), prompt: d.question, hint: `Dialog: ${d.pl} Wybierz odpowiedź, która pasuje do pytania.`, explain: `Dobra odpowiedź to: „${d.answer}”.`, speak: { text: dialogSpeech(d.lines), lang }, after: { text: d.answer, lang }, item: `${lang}:dlg:${d.question}`, key: `dlg:${d.question}` });
+/** rozmowa: dziecko układa odpowiedź Kuby (na mistrzu z rozbudowaną rozmową i zmyłkami) */
+function chatQuestion(rng: RNG, lang: Lang2, d: Dialog, long: boolean): Question {
+  const lines = [...d.lines, d.question];
+  const build = order(rng, lang, d.answer, long ? 2 : 0);
+  return {
+    ...base,
+    big: '💬',
+    context: lines.join('\n'),
+    prompt: `Odpowiedz jako Kuba: „${d.answerPl}” Ułóż to ze słów.`,
+    build,
+    speak: { text: dialogSpeech(lines), lang },
+    after: { text: d.answer, lang, pl: d.answerPl },
+    item: `${lang}:${long ? 'ldlg' : 'dlg'}:${d.question}`,
+    hint: `${d.pl} Odpowiedź zaczyna się od słowa „${build.target[0]}”.`,
+    explain: `Dobra odpowiedź: „${d.answer}” – ${d.answerPl}`,
+    key: `chat:${d.question}`,
+  };
 }
 
 function storyQuestion(rng: RNG, lang: Lang2, s: Story): Question {
   return finish(rng, s.answer, s.wrong, { big: '📖', context: s.text, prompt: s.question, hint: `O czym jest tekst? ${s.pl}`, explain: `W tekście: ${s.pl} Odpowiedź: „${s.answer}”.`, speak: { text: s.text, lang }, after: { text: s.answer, lang }, item: `${lang}:story:${s.question}`, key: `story:${s.question}` });
 }
 
+/** mistrz: sytuacja opisana po polsku → całe zdanie ułożone ze słów */
 function situationQuestion(rng: RNG, lang: Lang2, s: Situation): Question {
-  return finish(rng, s.text, s.wrong, { big: '🗣️', prompt: s.pl + ' Co powiesz?', after: { text: s.text, lang }, item: `${lang}:sit:${s.pl}`, hint: 'Pomyśl, co mówi się wtedy po polsku.', explain: `W tej sytuacji mówimy: „${s.text}”.`, key: `sit:${s.pl}` });
+  const build = order(rng, lang, s.text, 2);
+  return { ...base, big: '🗣️', prompt: `${s.pl} Powiedz to po ${NAME[lang]} – ułóż zdanie.`, build, after: { text: s.text, lang }, item: `${lang}:sit:${s.pl}`, hint: `Zacznij od słowa „${build.target[0]}”.`, explain: `W tej sytuacji mówimy: „${s.text}”.`, key: `sit:${s.pl}` };
 }
 
 export function vocabGen(lang: Lang2): Generator {
   return (rng, level, index) => {
-    const kinds = KINDS[level];
-    const kind = kinds[(index + randInt(rng, 0, kinds.length - 1)) % kinds.length];
+    const kind = KINDS[level][index % KINDS[level].length];
     switch (kind) {
+      case 'spell':
+        return spellQuestion(rng, lang, level, pick(rng, wordsFor(level).filter((w) => !cognate(w, lang))));
       case 'command':
         return commandQuestion(rng, lang, pick(rng, COMMANDS));
       case 'phrase':
@@ -153,36 +298,59 @@ export function vocabGen(lang: Lang2): Generator {
       case 'sentence':
       case 'listenSentence':
         return sentenceQuestion(rng, lang, kind, pick(rng, SENTENCES));
+      case 'listenBuild':
+        return dictationQuestion(rng, lang, level, pick(rng, shortSentences(lang)));
+      case 'dictation':
+        return dictationQuestion(rng, lang, level, pick(rng, translatable(lang)));
+      case 'translate':
+        return translateQuestion(rng, lang, pick(rng, translatable(lang)));
       case 'build':
         return buildQuestion(rng, lang, pick(rng, BUILD[lang]));
       case 'cloze':
         return clozeQuestion(rng, lang, pick(rng, CLOZE[lang]));
+      case 'chat':
+        return chatQuestion(rng, lang, pick(rng, DIALOGS[lang]), false);
       case 'dialog':
-        return dialogQuestion(rng, lang, pick(rng, DIALOGS[lang]));
+        return chatQuestion(rng, lang, pick(rng, LONG_DIALOGS[lang]), true);
       case 'story':
         return storyQuestion(rng, lang, pick(rng, STORIES[lang]));
       case 'situation':
         return situationQuestion(rng, lang, pick(rng, SITUATIONS[lang]));
       default:
-        return wordQuestion(rng, lang, level, kind, pick(rng, vocabFor(level)));
+        return wordQuestion(rng, lang, level, kind, pick(rng, wordsFor(level)));
     }
   };
 }
 
 const cache: Partial<Record<Lang2, Item[]>> = {};
 
+const item = (id: string, type: ItemType, levels: number[], emoji: string, pl: string, text: string, ask: Item['ask'], extra: Partial<LearnItem> = {}): Item => ({ id, type, level: levels[0], levels, emoji, pl, text, ask, ...extra });
+
 /** wszystko, czego można się uczyć w danym języku */
 export function itemsFor(lang: Lang2): Item[] {
   return (cache[lang] ??= [
-    ...VOCAB.map((w): Item => ({ id: `${lang}:w:${w[lang]}`, type: 'word', level: w.tier, emoji: w.emoji, pl: w.pl, text: w[lang], sentence: sentenceFor(w, lang), ask: (rng, level) => wordQuestion(rng, lang, level, pick(rng, level === 0 ? ['pic2word', 'listen', 'pl2word'] : ['pic2word', 'listen', 'pl2word', 'word2pl']), w) })),
-    ...PHRASES.map((ph): Item => ({ id: `${lang}:phr:${ph.pl}`, type: 'phrase', level: 1, emoji: '💬', pl: ph.pl, text: ph[lang], ask: (rng) => phraseQuestion(rng, lang, ph) })),
-    ...COMMANDS.map((c): Item => ({ id: `${lang}:cmd:${c.en}`, type: 'command', level: 1, emoji: '👉', pl: c.pl, text: c[lang], ask: (rng) => commandQuestion(rng, lang, c) })),
-    ...SENTENCES.map((s): Item => ({ id: `${lang}:sent:${s.en}`, type: 'sentence', level: 1, emoji: '🗨️', pl: s.pl, text: s[lang], ask: (rng) => sentenceQuestion(rng, lang, pick(rng, ['sentence', 'listenSentence'] as const), s) })),
-    ...CLOZE[lang].map((c): Item => ({ id: `${lang}:cloze:${c.text}`, type: 'cloze', level: 2, emoji: '✏️', pl: c.pl, text: filled(c), ask: (rng) => clozeQuestion(rng, lang, c) })),
-    ...BUILD[lang].map((b): Item => ({ id: `${lang}:build:${b.words.join(' ')}`, type: 'build', level: 2, emoji: '🧩', pl: b.pl, text: b.words.join(' '), ask: (rng) => buildQuestion(rng, lang, b) })),
-    ...SITUATIONS[lang].map((s): Item => ({ id: `${lang}:sit:${s.pl}`, type: 'situation', level: 3, emoji: '🗣️', pl: s.pl, text: s.text, ask: (rng) => situationQuestion(rng, lang, s) })),
-    ...DIALOGS[lang].map((d): Item => ({ id: `${lang}:dlg:${d.question}`, type: 'dialog', level: 3, emoji: '💬', pl: d.pl, text: d.answer, ask: (rng) => dialogQuestion(rng, lang, d) })),
-    ...STORIES[lang].map((s): Item => ({ id: `${lang}:story:${s.question}`, type: 'story', level: 3, emoji: '📖', pl: s.pl, text: s.answer, ask: (rng) => storyQuestion(rng, lang, s) })),
+    ...VOCAB.map((w) =>
+      item(`${lang}:w:${w[lang]}`, 'word', wordLevels(w), w.emoji, w.pl, w[lang], (rng, level) => (level >= 2 && !cognate(w, lang) ? spellQuestion(rng, lang, level, w) : wordQuestion(rng, lang, level, level >= 2 ? 'listen' : pick(rng, level === 0 ? (['pic2word', 'listen', 'pl2word'] as const) : (['listen', 'pl2word', 'word2pl'] as const)), w)), {
+        sentence: sentenceFor(w, lang),
+        sentencePl: sentencePl(w, lang),
+      }),
+    ),
+    ...PHRASES.map((ph) => item(`${lang}:phr:${ph.pl}`, 'phrase', [1], '💬', ph.pl, ph[lang], (rng) => phraseQuestion(rng, lang, ph))),
+    ...COMMANDS.map((c) => item(`${lang}:cmd:${c.en}`, 'command', [1], '👉', c.pl, c[lang], (rng) => commandQuestion(rng, lang, c))),
+    ...SENTENCES.map((s) =>
+      item(`${lang}:sent:${s.en}`, 'sentence', chips(s[lang]).length >= 3 ? [1, 3] : [1], '🗨️', s.pl, s[lang], (rng, level) => {
+        if (level >= 3) return rng() < 0.67 ? translateQuestion(rng, lang, s) : dictationQuestion(rng, lang, level, s);
+        const k = pick(rng, ['sentence', 'listenSentence', 'listenBuild'] as const);
+        return k === 'listenBuild' && shortSentences(lang).includes(s) ? dictationQuestion(rng, lang, level, s) : sentenceQuestion(rng, lang, k === 'listenBuild' ? 'sentence' : k, s);
+      }),
+    ),
+    ...LONG_SENTENCES.map((s) => item(`${lang}:sent:${s.en}`, 'sentence', [3], '🗨️', s.pl, s[lang], (rng, level) => (rng() < 0.67 ? translateQuestion(rng, lang, s) : dictationQuestion(rng, lang, level, s)))),
+    ...CLOZE[lang].map((c) => item(`${lang}:cloze:${c.text}`, 'cloze', [2], '✏️', c.pl, filled(c), (rng) => clozeQuestion(rng, lang, c))),
+    ...BUILD[lang].map((b) => item(`${lang}:build:${b.words.join(' ')}`, 'build', [2], '🧩', b.pl, b.words.join(' '), (rng) => buildQuestion(rng, lang, b))),
+    ...DIALOGS[lang].map((d) => item(`${lang}:dlg:${d.question}`, 'dialog', [2], '💬', d.answerPl, d.answer, (rng) => chatQuestion(rng, lang, d, false))),
+    ...LONG_DIALOGS[lang].map((d) => item(`${lang}:ldlg:${d.question}`, 'dialog', [3], '💬', d.answerPl, d.answer, (rng) => chatQuestion(rng, lang, d, true))),
+    ...STORIES[lang].map((s) => item(`${lang}:story:${s.question}`, 'story', [3], '📖', s.pl, s.answer, (rng) => storyQuestion(rng, lang, s))),
+    ...SITUATIONS[lang].map((s) => item(`${lang}:sit:${s.pl}`, 'situation', [3], '🗣️', s.pl, s.text, (rng) => situationQuestion(rng, lang, s))),
   ]);
 }
 
@@ -191,27 +359,27 @@ export const itemById = (lang: Lang2, id: string): LearnItem | undefined => item
 /** słówko o takim zapisie (np. z zadania w parku) */
 export const wordId = (lang: Lang2, text: string): string | undefined => itemsFor(lang).find((x) => x.type === 'word' && x.text === text)?.id;
 
-/** identyfikatory rzeczy, które mogą paść na danym poziomie */
-export const itemIds = (lang: Lang2, level: number): string[] => itemsFor(lang).filter((x) => x.level <= level).map((x) => x.id);
+/** identyfikatory rzeczy z danego poziomu (powtórki nie mieszają poziomów) */
+export const itemIds = (lang: Lang2, level: number): string[] => itemsFor(lang).filter((x) => x.levels.includes(level)).map((x) => x.id);
 
 /** pytanie o konkretną rzecz (powtórka albo sprawdzian po nauce) */
 export function reviewQuestion(rng: RNG, lang: Lang2, level: number, id: string): Question | null {
-  const item = itemsFor(lang).find((x) => x.id === id);
-  return item ? item.ask(rng, level) : null;
+  const found = itemsFor(lang).find((x) => x.id === id);
+  return found ? found.ask(rng, level) : null;
 }
 
-/** porcja trybu nauki na poziomach 0–3: z których rodzajów i po ile */
+/** porcja trybu nauki na poziomach 0–3: z których rodzajów i po ile – zawsze tylko treści tego poziomu */
 const LEARN_MIX: readonly (readonly [readonly ItemType[], number])[][] = [
   [[['word'], 6]],
-  [[['word'], 4], [['phrase', 'command'], 2]],
+  [[['word'], 3], [['phrase', 'command'], 2], [['sentence'], 1]],
+  [[['word'], 3], [['build', 'cloze'], 3]],
   [[['word'], 3], [['sentence'], 3]],
-  [[['word'], 2], [['sentence'], 2], [['situation'], 2]],
 ];
 
 export function learningCards(rng: RNG, stats: LearnStats, lang: Lang2, level: number): LearnItem[] {
   const all = itemsFor(lang);
   return LEARN_MIX[level].flatMap(([types, n]) => {
-    const ids = all.filter((x) => types.includes(x.type) && x.level <= level).map((x) => x.id);
+    const ids = all.filter((x) => types.includes(x.type) && x.levels.includes(level)).map((x) => x.id);
     return learningPick(rng, stats, ids, n).map((id) => all.find((x) => x.id === id)!);
   });
 }

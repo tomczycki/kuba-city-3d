@@ -243,6 +243,34 @@ export const vocabFor = (level: number): Word[] => VOCAB.filter((w) => w.tier <=
 
 const article = (en: string): string => (/^[aeiou]/i.test(en) ? 'an' : 'a');
 
+/** biernik (po „Widzę …” i „Spójrz na …”) – tylko gdy inny niż mianownik */
+const ACC_PL = 'pies:psa,kot:kota,koń:konia,ryba:rybę,ptak:ptaka,królik:królika,krowa:krowę,świnia:świnię,owca:owcę,kaczka:kaczkę,żaba:żabę,lew:lwa,małpa:małpę,słoń:słonia,niedźwiedź:niedźwiedzia,tygrys:tygrysa,żyrafa:żyrafę,żółw:żółwia,motyl:motyla,pszczoła:pszczołę,pingwin:pingwina,zebra:zebrę,delfin:delfina,sowa:sowę,wąż:węża,lis:lisa,wilk:wilka,wieloryb:wieloryba,mrówka:mrówkę,krokodyl:krokodyla,książka:książkę,piłka:piłkę,miś:misia,taksówka:taksówkę,ciężarówka:ciężarówkę,wanna:wannę,szczoteczka do zębów:szczoteczkę do zębów,miotła:miotłę,mapa:mapę,linijka:linijkę,kredka:kredkę,szkoła:szkołę,biblioteka:bibliotekę,kawiarnia:kawiarnię,stacja benzynowa:stację benzynową,banan:banana,pizza:pizzę,truskawka:truskawkę,marchewka:marchewkę,woda:wodę,czekolada:czekoladę,pomidor:pomidora,kurczak:kurczaka,kanapka:kanapkę,arbuz:arbuza,gruszka:gruszkę,cytryna:cytrynę,ziemniak:ziemniaka,sałatka:sałatkę,zupa:zupę,brzoskwinia:brzoskwinię,mama:mamę,tata:tatę,dziewczynka:dziewczynkę,chłopiec:chłopca,babcia:babcię,dziadek:dziadka,przyjaciel:przyjaciela,gwiazda:gwiazdę,góra:górę,plaża:plażę,chmura:chmurę,tęcza:tęczę,wyspa:wyspę,burza:burzę,mgła:mgłę,ręka:rękę,stopa:stopę,noga:nogę,koszulka:koszulkę,skarpetka:skarpetkę,czapka:czapkę,kurtka:kurtkę,sukienka:sukienkę,rękawiczka:rękawiczkę';
+export const ACC: Record<string, string> = Object.fromEntries(ACC_PL.split(',').map((x) => x.split(':')));
+/** narzędnik zawodów („Chcę być …”) */
+const INS: Record<string, string> = { lekarz: 'lekarzem', nauczyciel: 'nauczycielem', strażak: 'strażakiem', kucharz: 'kucharzem', pilot: 'pilotem', rolnik: 'rolnikiem', mechanik: 'mechanikiem', policjant: 'policjantem', malarz: 'malarzem', piekarz: 'piekarzem' };
+
+/** polskie tłumaczenie zdania z `sentenceFor` */
+export function sentencePl(w: Word, lang: 'en' | 'es'): string {
+  switch (w.cat) {
+    case 'colors':
+      return `Samochód jest ${w.pl}.`;
+    case 'numbers':
+      return `To jest liczba ${w.pl}.`;
+    case 'verbs':
+      return w.pl.endsWith(' się') ? `Lubię się ${w.pl.slice(0, -4)}.` : `Lubię ${w.pl}.`;
+    case 'jobs':
+      return `Chcę być ${INS[w.pl] ?? w.pl}.`;
+    default: {
+      const acc = ACC[w.pl] ?? w.pl;
+      return lang === 'en' ? `Spójrz na ${acc}!` : `Widzę ${acc}.`;
+    }
+  }
+}
+
+/** rodzajnik hiszpański; wyjątki: liczba mnoga i „el agua” (rodzaj żeński, ale „el”) */
+const ES_ART: Record<string, string> = { tijeras: 'las', uvas: 'las', pantalones: 'los', agua: 'el' };
+export const esArticle = (w: Word): string => ES_ART[w.es] ?? (w.g === 'f' ? 'la' : 'el');
+
 /** proste zdanie z użyciem słówka (do odsłuchu w kontekście) */
 export function sentenceFor(w: Word, lang: 'en' | 'es'): string {
   if (lang === 'en') {
@@ -268,7 +296,12 @@ export function sentenceFor(w: Word, lang: 'en' | 'es'): string {
       return `Me gusta ${w.es}.`;
     case 'jobs':
       return `Quiero ser ${w.es}.`;
+    case 'family': {
+      // przed osobą po hiszpańsku stoi „a”: „Veo a la madre”, „Veo al niño” (a + el = al)
+      const art = esArticle(w);
+      return art === 'el' ? `Veo al ${w.es}.` : `Veo a ${art} ${w.es}.`;
+    }
     default:
-      return `Veo ${w.g === 'f' ? 'la' : 'el'} ${w.es}.`;
+      return `Veo ${esArticle(w)} ${w.es}.`;
   }
 }

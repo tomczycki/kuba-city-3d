@@ -113,7 +113,7 @@ export class WorkshopUI {
         ${!can && canPart ? `<button class="btn orange" id="wsPart">🔧 Napraw część: +${partHp} pkt (${partHp * PRICES.repairPerPoint} 🪙)</button>` : ''}
         <button class="btn yellow" id="wsTask">🧮 Zadanie od mechanika → ${can ? 'naprawa 50% taniej' : 'naprawa za darmo!'}</button>
       </div>
-      ${!can ? '<p class="ws-hint">Nie masz dość monet? Nic nie szkodzi! Rozwiąż zadanie, a mechanik naprawi auto za darmo. 😊</p>' : ''}`;
+      <p class="ws-hint">${!can ? 'Nie masz dość monet? Nic nie szkodzi! Rozwiąż zadanie, a mechanik naprawi auto za darmo. 😊 ' : ''}Liczy się zadanie z co najmniej 2 z 3 odpowiedzi dobrze za pierwszym razem.</p>`;
     document.getElementById('wsFull')?.addEventListener('click', () => !this.busy && this.hooks.repair('full'));
     document.getElementById('wsPart')?.addEventListener('click', () => !this.busy && this.hooks.repair('part'));
     document.getElementById('wsTask')!.onclick = () => !this.busy && this.hooks.task();

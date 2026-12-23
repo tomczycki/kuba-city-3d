@@ -21,5 +21,6 @@ export interface GameEvents extends Record<string, unknown> {
   exitCar: { id: string };
   bump: { force: number };
   toast: { text: string; kind?: 'info' | 'good' | 'bad' };
-  missionDone: { id: string; stars: number; reward: number };
+  missionDone: { id: string; stars: number; reward: number; xp: number; firstTry: number; total: number };
+  learnDone: { xp: number };
 }

@@ -5,6 +5,7 @@
 import { collectFrames, fruitRiddle, taxiLines } from '../config/activityPhrases';
 import { PLACES, type PlaceDef } from '../config/places';
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
+import { typedAnswer } from '../missions/finish';
 import type { Question } from '../missions/generators';
 import { nodePos, type Dir } from '../traffic/lanes';
 
@@ -212,7 +213,7 @@ export function parcelQuestion(rng: RNG, level: number, n: number): Question {
     if (sum + d > 0) wrong.add(sum + d);
   }
   const opts = shuffle(rng, [sum, ...wrong]).map((v) => `${v} kg`);
-  return {
+  return typedAnswer({
     big: kg.map((k) => `📦 ${k} kg`).join(' + '),
     bigIsText: true,
     prompt: 'Ile ważą razem wszystkie paczki?',
@@ -221,5 +222,5 @@ export function parcelQuestion(rng: RNG, level: number, n: number): Question {
     hint: `Dodawaj po kolei: najpierw ${kg[0]} + ${kg[1]}.`,
     explain: `${kg.join(' + ')} = ${sum} kg.`,
     key: `parcel:${kg.join(',')}`,
-  };
+  }, level);
 }

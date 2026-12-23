@@ -30,6 +30,8 @@ export class CollectActivity implements Activity {
   private order: number[] = [];
   private step = 0;
   private mistakes = 0;
+  /** rzeczy znalezione bez pomyłki */
+  private clean = 0;
   /** nietrafione próby przy bieżącym poleceniu */
   private misses = 0;
   /** zielone kółko pod szukaną rzeczą (po drugiej nietrafionej próbie) */
@@ -48,6 +50,8 @@ export class CollectActivity implements Activity {
       this.order = data.order as number[];
       this.step = Number(data.step) || 0;
       this.mistakes = Number(data.mistakes) || 0;
+      // zadanie zaczęte w starszej wersji: dotychczasowe rzeczy liczymy jako znalezione od razu
+      this.clean = data.clean === undefined ? this.step : Number(data.clean) || 0;
     } else {
       const set = collectSet(c.rng, ITEMS, ASK);
       const spots = this.spots(h.npcPos('collect') ?? h.pos());
@@ -182,13 +186,14 @@ export class CollectActivity implements Activity {
       h.fx.pop(p.x, 1.2, p.z, true);
       void h.speech.speak(itemName(p.item, lang), lang);
       h.hud.toast(`✔ ${itemName(p.item, lang)} = ${itemName(p.item, 'pl')}`, 'good');
+      if (!this.misses) this.clean++;
       this.misses = 0;
       this.hideHint();
       this.step++;
       if (this.step >= this.order.length) {
         const stars = starsForMistakes(this.mistakes, 2);
         h.unlock('collector');
-        this.c.done({ stars, text: 'Wszystkie rzeczy są w koszyku!', ...learnReward(35, h.level('english'), stars) });
+        this.c.done({ stars, text: 'Wszystkie rzeczy są w koszyku!', ...learnReward(35, h.level('english'), stars), know: { firstTry: this.clean, total: this.order.length } });
         return;
       }
       this.nextTask();
@@ -218,7 +223,7 @@ export class CollectActivity implements Activity {
   }
 
   save(): Record<string, unknown> {
-    return { items: this.items.map(({ x, z, item, taken }) => ({ x, z, item, taken })), order: this.order, step: this.step, mistakes: this.mistakes };
+    return { items: this.items.map(({ x, z, item, taken }) => ({ x, z, item, taken })), order: this.order, step: this.step, mistakes: this.mistakes, clean: this.clean };
   }
 
   dispose(): void {

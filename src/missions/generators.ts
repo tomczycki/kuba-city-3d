@@ -1,6 +1,6 @@
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
 import type { SignKind } from '../gfx/roadSigns';
-import { finish } from './finish';
+import { finish, typedAnswer } from './finish';
 import { vocabGen } from './language';
 import { plural, shopGen, signsGen } from './townGenerators';
 
@@ -25,8 +25,8 @@ export interface Question {
   sayPl?: string;
   /** czego uczy pytanie (np. „en:w:dog”) – do powtórek */
   item?: string;
-  /** zadanie wyłącznie ze słuchu: tak wygląda jego tekstowy odpowiednik (gdy dźwięk zawiedzie) */
-  textAlt?: { prompt: string; hint: string };
+  /** zadanie wyłącznie ze słuchu: tak wygląda jego tekstowy odpowiednik (gdy dźwięk zawiedzie); `show` zamiast tekstu nagrania */
+  textAlt?: { prompt: string; hint: string; show?: string };
   /** opcje są emoji (większa czcionka) */
   emojiOptions?: boolean;
   /** tekst pomocniczy nad pytaniem (dialog, historyjka) */
@@ -35,8 +35,11 @@ export interface Question {
   sign?: SignKind;
   /** odpowiedzi jako obrazki znaków (`options` trzyma ich nazwy) */
   optionSigns?: SignKind[];
-  /** zadanie układania zdania ze słów */
-  build?: { words: string[]; target: string[] };
+  /** układanie zdania ze słów albo słowa z liter; `alts` – inne poprawne kolejności, `slots` – widoczne litery (null = luka) */
+  build?: { words: string[]; target: string[]; alts?: string[][]; letters?: boolean; slots?: (string | null)[]; answer?: string };
+  /** odpowiedź wpisywana na klawiaturze liczbowej; poprawna wartość = options[answer] */
+  input?: 'number' | 'money';
+  unit?: string;
   /** unikalny klucz do ograniczania powtórek */
   key?: string;
 }
@@ -92,7 +95,7 @@ const shapeSvg = (points: string, color: string, label = '') => `<svg class="q-s
 const DAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII', 'XXIII', 'XXIV'];
 
-export const mathGen: Generator = (rng, level, index) => {
+const mathRaw: Generator = (rng, level, index) => {
   const kindsByLevel: string[][] = [
     ['add', 'sub', 'count', 'add', 'sub', 'cmp', 'missing', 'shapes'],
     ['add100', 'sub100', 'mul', 'clock', 'mul', 'money', 'add100', 'sub100', 'word1', 'double', 'days'],
@@ -173,7 +176,7 @@ export const mathGen: Generator = (rng, level, index) => {
     case 'money': {
       const have = pick(rng, [10, 20, 30, 50]);
       const cost = pick(rng, [3, 4, 6, 7, 8, 12, 15, 16, 18]);
-      if (cost >= have) return mathGen(rng, level, index + 1);
+      if (cost >= have) return mathRaw(rng, level, index + 1);
       return fin(have - cost, 0, 50, { big: `💰 ${have} zł − 🍦 ${cost} zł`, bigIsText: true, prompt: 'Ile reszty dostaniesz?', hint: `Reszta to ${have} − ${cost}.`, explain: `Płacisz ${have} zł za rzecz za ${cost} zł. Reszta: ${have} − ${cost} = ${have - cost} zł.` });
     }
     case 'word1': {
@@ -297,6 +300,8 @@ export const mathGen: Generator = (rng, level, index) => {
     }
   }
 };
+
+export const mathGen: Generator = (rng, level, index) => typedAnswer(mathRaw(rng, level, index), level);
 
 /** rejestr generatorów – klucz = pole `generator` w config/missions.ts */
 export const GENERATORS: Record<string, Generator> = {

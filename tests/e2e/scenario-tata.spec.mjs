@@ -2,7 +2,7 @@
 // z celowym złym skrętem → dojście pieszo → zadanie → zapis → odświeżenie → profil Kuby bez zmian.
 // Bot prowadzi klawiszami, tak jak dziecko: w/s/a/d. Wolny (pełny przejazd), więc nie w domyślnym zestawie.
 import { join } from 'node:path';
-import { T, launch, SHOTS, until } from './lib.mjs';
+import { T, answerRight, launch, SHOTS, until } from './lib.mjs';
 
 export const name = 'scenariusz Taty: pełny przejazd z GPS, zapis i odczyt';
 export const slow = true;
@@ -250,14 +250,10 @@ export async function run() {
     await page.waitForTimeout(500);
     const q = await G(() => {
       const d = window.__game.game.dialog;
-      const c = d.currentQ;
-      if (!d.open || !c) return null;
-      if (c.build) return { build: c.build.target.map((w) => c.build.words.indexOf(w)) };
-      return document.querySelector('#dialogCard .opt') ? { answer: c.answer } : null;
+      return d.open && d.quiz ? d.currentQ : null;
     });
     if (!q) break;
-    if (q.build) for (const i of q.build) await page.click(`#bdWords .chip[data-i="${i}"]`, { force: true });
-    else await page.click(`#dialogCard .opt[data-i="${q.answer}"]`, { force: true });
+    await answerRight(page, q);
     // po dobrej odpowiedzi lektor czyta wymowę; dziecko może od razu nacisnąć „Dalej”
     await page.click('#dgNext', { force: true, timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(600);

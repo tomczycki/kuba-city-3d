@@ -21,7 +21,8 @@ import { ACTIVITIES, type ActivityDef, type ActivityId } from '../config/activit
 import { itemKey, type LookItem } from '../config/shop';
 import { TaskPanel } from '../ui/taskPanel';
 import { ShopUI } from '../ui/shop';
-import { DAILY_BONUS, checkDay, trackDaily, type DailyKind } from './daily';
+import { DAILY_BONUS, checkDay, dayKey, trackDaily, type DailyKind } from './daily';
+import { activityDayFactor, countsFor, effectiveLevel, knowledgeFactor, STREET_CAP, streetGain } from '../missions/rules';
 import { greet } from './greet';
 import { RACES } from '../config/races';
 import { Navigation, type NavInfo, type NavPos, type NavTarget } from '../nav/navigation';
@@ -286,6 +287,7 @@ export class Game {
     this.shop = new ShopUI({
       daily: () => (this.save.data.daily = checkDay(this.save.data.daily)),
       money: () => this.save.data.money,
+      level: () => this.progress.level.level,
       owned: (id) => this.save.data.unlockedCars.includes(id),
       buyCar: (id) => {
         const car = this.cars.find((c) => c.def.id === id);
@@ -318,14 +320,16 @@ export class Game {
     this.progress.onLevelUp = (lv) => this.pendingLevels.push(lv);
     this.progress.onAchievement = (a) => this.hud.toast(`🏆 Osiągnięcie: ${a.icon} ${a.name}!`, 'good');
     this.refreshLevel();
-    this.dialog.onAnswer = (correct) => {
-      if (correct) this.daily('answers');
+    // do wyzwań dnia liczą się tylko odpowiedzi dobre za pierwszym razem i lekcje zrobione co najmniej w połowie dobrze
+    this.dialog.onAnswer = (correct, wrongs) => {
+      if (correct && wrongs === 0) this.daily('answers');
     };
-    this.events.on('missionDone', ({ id, stars }) => {
-      this.daily('missions');
-      this.progress.missionDone(id, stars);
+    this.events.on('missionDone', ({ id, xp, firstTry, total }) => {
+      if (firstTry * 2 >= total) this.daily('missions');
+      this.progress.missionDone(id, xp);
       this.hud.toast(`Misja ukończona: ${MISSIONS.find((m) => m.id === id)?.title}!`, 'good');
     });
+    this.events.on('learnDone', ({ xp }) => this.progress.addXp(xp));
 
     await setLoad(100, 'Gotowe!');
     $('loading').classList.add('hidden');
@@ -887,7 +891,7 @@ export class Game {
     list.innerHTML = MISSIONS.map((m) => {
       const p = this.missions.progress(m.id);
       const stars = p.bestStars ? '⭐'.repeat(p.bestStars) : '—';
-      const lv = getLevel(this.save.data.levels[m.subject]);
+      const lv = getLevel(effectiveLevel(this.save.data, m.subject));
       const active = this.nav.active && this.nav.target?.id === 'mission:' + m.id;
       return `<button type="button" class="m-item ${active ? 'sel' : ''}" data-m="${m.id}"><span class="ic">${m.icon}</span><span class="m-txt">${m.place ?? m.title}<small>${m.title} · ${m.npc.name} · ${lv.icon} ${lv.name} · ukończono ${p.done}×</small></span><span class="st">${stars}</span></button>`;
     }).join('');
@@ -997,6 +1001,11 @@ export class Game {
 
   private tryBuy(car: Car): void {
     const price = car.def.price;
+    const need = car.def.level ?? 1;
+    if (this.progress.level.level < need) {
+      this.events.emit('toast', { text: `${car.def.name}: potrzebny ⭐ poziom ${need} (masz ${this.progress.level.level}). Ucz się i wykonuj zadania – doświadczenie rośnie!`, kind: 'info' });
+      return;
+    }
     const now = this.t;
     if (this.buyPending && this.buyPending.id === car.def.id && this.buyPending.until > now) {
       this.buyPending = null;
@@ -1014,7 +1023,7 @@ export class Game {
   /** płaci za auto i odblokowuje je (w sklepie albo przy aucie) */
   private buyCar(car: Car): boolean {
     const price = car.def.price;
-    if (!car.locked || this.save.data.money < price) return false;
+    if (!car.locked || this.save.data.money < price || this.progress.level.level < (car.def.level ?? 1)) return false;
     this.save.data.money -= price;
     this.save.data.unlockedCars.push(car.def.id);
     car.setLocked(false);
@@ -1072,7 +1081,7 @@ export class Game {
       player: () => g.player,
       car: () => g.inCar,
       pos: () => g.playerPos(),
-      level: (s: Subject) => getLevel(g.save.data.levels[s]).index,
+      level: (s: Subject) => getLevel(effectiveLevel(g.save.data, s)).index,
       money: (coins) => {
         g.save.data.money += coins;
         g.events.emit('money', { total: g.save.data.money, delta: coins });
@@ -1119,11 +1128,12 @@ export class Game {
 
   private onTaskDone(id: ActivityId, r: Result): void {
     const def = ACTIVITIES.find((a) => a.id === id)!;
-    if (r.coins) {
-      this.save.data.money += r.coins;
-      this.events.emit('money', { total: this.save.data.money, delta: r.coins });
+    const { coins, xp, note } = this.activityPrize(id, r);
+    if (coins) {
+      this.save.data.money += coins;
+      this.events.emit('money', { total: this.save.data.money, delta: coins });
     }
-    if (r.xp) this.progress.addXp(r.xp);
+    if (xp) this.progress.addXp(xp);
     if (r.stars > 0) {
       this.daily(id);
       this.audio.fanfare();
@@ -1135,9 +1145,24 @@ export class Game {
       name: r.stars ? 'Brawo!' : 'Prawie się udało!',
       sub: r.stars ? '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : def.title,
       text: r.text,
-      extra: `<div class="reward">${r.coins ? `+${r.coins} 🪙 · ` : ''}+${r.xp} XP</div>`,
+      extra: `<div class="reward">${coins ? `+${coins} 🪙 · ` : ''}+${xp} XP</div>${note ? `<div class="lvl-note">${note}</div>` : ''}`,
       buttons: [{ label: '👍 Super', cls: 'green', run: () => this.dialog.close() }],
     });
+  }
+
+  /** to samo zadanie jednego dnia daje coraz mniej, a w zadaniach z pytaniami liczy się też wiedza */
+  private activityPrize(id: ActivityId, r: Result): { coins: number; xp: number; note: string } {
+    if (r.stars <= 0) return { coins: r.coins, xp: r.xp, note: '' };
+    const counts = countsFor(this.save.data, dayKey());
+    const done = counts[id] ?? 0;
+    counts[id] = done + 1;
+    const day = activityDayFactor(done);
+    const know = r.know ? knowledgeFactor(r.know.firstTry, r.know.total) : 1;
+    const notes: string[] = [];
+    if (r.know && r.know.firstTry < r.know.total) notes.push(`🧠 Dobrze od razu: ${r.know.firstTry}/${r.know.total} – za komplet jest więcej monet.`);
+    if (day === 0) notes.push('🎈 Dzisiaj monety z tego zadania już masz – teraz grasz dla zabawy. Jutro znowu się liczą!');
+    else if (day < 1) notes.push('🔁 To już drugi raz dzisiaj – połowa nagrody.');
+    return { coins: Math.round(r.coins * day * know), xp: day ? Math.round(r.xp * day) : 5, note: notes.join('<br>') };
   }
 
   /** postęp wyzwań dnia (nagrody przyznają się same) */
@@ -1454,11 +1479,18 @@ export class Game {
     // --- monety
     this.coins.update(dt, tx, tz);
     for (const c of this.coins.collect(tx, tz, car ? 3.4 : 2.3)) {
-      this.save.data.money += c.v;
+      // z ulicy najwyżej STREET_CAP monet dziennie – dalej można zbierać dla zabawy
+      const counts = countsFor(this.save.data, dayKey());
+      const gain = streetGain(c.v, counts.street ?? 0);
       this.save.data.coinsTaken.push(c.id);
       this.save.data.stats.coins++;
-      this.progress.addXp(1);
-      this.events.emit('money', { total: this.save.data.money, delta: c.v });
+      if (gain) {
+        counts.street = (counts.street ?? 0) + gain;
+        this.save.data.money += gain;
+        this.progress.addXp(1);
+        this.events.emit('money', { total: this.save.data.money, delta: gain });
+        if (counts.street >= STREET_CAP) this.events.emit('toast', { text: `🪙 Na dziś masz już komplet z ulic (${STREET_CAP} monet). Zbieraj dla zabawy – jutro znowu się liczą!`, kind: 'info' });
+      }
       this.audio.coin(c.v >= 5);
       this.fx.pop(c.x, 1.2, c.z, c.v >= 5);
       this.daily('coins', c.v);

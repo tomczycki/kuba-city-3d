@@ -1,7 +1,7 @@
 // Zadania w mieście, sklep i przymierzalnia: kupowanie, paczki od początku do końca, zapis trwającego
 // zadania, przerywanie, błędy w szkole jazdy oraz misje „Zakupy” i „Znaki drogowe”.
 import { join } from 'node:path';
-import { T, begin, launch, SHOTS, until } from './lib.mjs';
+import { T, begin, launch, SHOTS, until, answerRight } from './lib.mjs';
 
 export const name = 'zadania w mieście, sklep i nowe misje';
 
@@ -31,9 +31,8 @@ export async function run() {
     await page.waitForTimeout(900);
   };
   const answer = async () => {
-    await until(page, () => !document.getElementById('dialog').classList.contains('hidden') && !!document.querySelector('#dialogCard .opt:not(.wrong)'), null, { timeout: 15000 });
-    const a = await G(() => window.__game.game.dialog.currentQ.answer);
-    await page.click(`#dialogCard .opt[data-i="${a}"]`, { force: true });
+    await until(page, () => !document.getElementById('dialog').classList.contains('hidden') && !!document.querySelector('#dialogCard .opt:not(.wrong), #dialogCard .chip, #dialogCard .key'), null, { timeout: 15000 });
+    await answerRight(page, await G(() => window.__game.game.dialog.currentQ));
     await page.waitForTimeout(1500);
   };
 
@@ -158,13 +157,13 @@ export async function run() {
     await page.waitForTimeout(600);
     await page.click('#dgStart', { force: true });
     let asked = 0;
-    for (; asked < 8; asked++) {
+    for (; asked < 12; asked++) {
       await page.waitForTimeout(300);
-      if (!(await G(() => !document.getElementById('dialog').classList.contains('hidden') && !!document.querySelector('#dialogCard .opt')))) break;
+      if (!(await G(() => !document.getElementById('dialog').classList.contains('hidden') && !!document.querySelector('#dialogCard .opt, #dialogCard .chip, #dialogCard .key')))) break;
       if (asked === 0) await page.screenshot({ path: join(SHOTS, `activities_${id}.png`) });
       await answer();
     }
-    t.ok(asked >= 5 && (await data()).money > money && (await data()).missions[id]?.bestStars === 3, `misja ${label}: ${asked} pytań, 3 gwiazdki i monety`, { asked, stars: (await data()).missions[id]?.bestStars });
+    t.ok(asked === 10 && (await data()).money > money && (await data()).missions[id]?.bestStars === 3, `misja ${label}: ${asked} pytań, 3 gwiazdki i monety`, { asked, stars: (await data()).missions[id]?.bestStars });
     await G(() => window.__game.game.dialog.close());
     await levelUp();
   }

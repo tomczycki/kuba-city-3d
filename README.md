@@ -41,13 +41,13 @@ Strona nie przewija się i nie powiększa w czasie gry, a przyciski omijają wyc
 Dotknięcie misji lub zadania na mapie (albo na liście) od razu włącza nawigację i zamyka mapę. Na jezdni widać ciągłą fioletową linię z przesuwającymi się strzałkami, duże strzałki przed skrętami i pinezkę nad celem. Panel pokazuje odległość do celu i do następnego skrętu, komunikat „Zawróć” i przycisk anulowania; po złym skręcie trasa liczy się od nowa. Głos mówi po polsku („Za 50 metrów skręć w prawo”) i czeka, aż lektor lekcji skończy. GPS prowadzi autem i pieszo, także z garażu i do samych drzwi.
 
 ### Zadania edukacyjne i zadania w mieście
-- quizy u nauczycieli: **matematyka** (od dodawania do ułamków i liczb rzymskich), **angielski** i **hiszpański** (209 słówek na język, zdania, dialogi, historyjki), **zakupy i reszta**, **znaki drogowe** – cztery poziomy trudności, gwiazdki i monety (za ukończenie pełna nagroda, za komplet od razu premia),
-- w szkołach językowych dwa tryby: **📖 Poznaj słówka** (karty z wymową) i **🎯 Sprawdź się**; słówka z błędami wracają w następnych lekcjach (inteligentne powtórki, osobno dla każdego profilu),
+- quizy u nauczycieli: **matematyka** (od dodawania do ułamków i liczb rzymskich), **angielski** i **hiszpański** (209 słówek na język, zdania, dialogi, historyjki), **zakupy i reszta**, **znaki drogowe** – cztery poziomy trudności otwierane po kolei, gwiazdki i monety zależne od odpowiedzi dobrze za pierwszym razem (poniżej połowy 0, komplet 100% nagrody + 20%),
+- w szkołach językowych dwa tryby: **📖 Poznaj słówka** (karty z wymową i tłumaczeniem zdań, potem sprawdzian z premią) i **🎯 Sprawdź się**; słówka z błędami wracają w następnych lekcjach (inteligentne powtórki, osobno dla każdego profilu),
 - zadania w mieście: **kurier** (paczki), **taksówka**, **poszukiwacz skarbów** („ciepło–zimno”), **mistrz parkowania**, **szkoła jazdy** (światła, STOP, strefa 30 – zdobądź prawo jazdy), **zbieranie słówek** po angielsku i hiszpańsku,
 - **wyzwania dnia** (losowane z daty, bez serii i bez kar za nieobecność), XP, poziomy gracza, osiągnięcia i 3 wyścigi na czas.
 
 ### Sklep i wygląd
-Za monety z gry: auta (Kuba Mini za darmo, City Cruiser, Speedy Racer, Terenówka Tygrys, Lodowóz Bingo), lakiery, pasy, felgi, spoilery, światła i ulepszenia w warsztacie KUBA GARAGE, wzory na koszulce, okulary, słuchawki, korona, plecak, peleryna i inne dodatki. Kolory koszulki, spodni, butów i czapki są darmowe w przymierzalni. Wygląd zapisuje się osobno dla każdego gracza.
+Za monety z gry: auta (Kuba Mini za darmo, City Cruiser, a od ⭐ poziomu 5/7/10: Speedy Racer, Terenówka Tygrys, Lodowóz Bingo), lakiery, pasy, felgi, spoilery, światła i ulepszenia w warsztacie KUBA GARAGE, wzory na koszulce, okulary, słuchawki, korona, plecak, peleryna i inne dodatki. Kolory koszulki, spodni, butów i czapki są darmowe w przymierzalni. Wygląd zapisuje się osobno dla każdego gracza.
 
 ### Miasto
 Ulice z sygnalizacją i przejściami, 32 typy budynków, parki, place zabaw, parkingi, przystanki, drzewa, ławki, latarnie, kosze, hydranty i znaki. Płynny cykl dnia i nocy (30 minut); w nocy świecą latarnie, reflektory i okna (można też wybrać „Zawsze dzień”). Po mieście jeżdżą auta (pasy, światła, ustępowanie) i chodzą mieszkańcy, których nie da się potrącić.

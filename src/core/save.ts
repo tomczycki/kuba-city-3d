@@ -15,6 +15,8 @@ import type { NavTarget } from '../nav/navigation';
 import type { DailyState } from './daily';
 import type { ActivityId } from '../config/activities';
 import { cleanStats, type LearnStats } from '../missions/learning';
+import { effectiveLevel, grandfather, type DayCounts, type Passes } from '../missions/rules';
+import { SUBJECTS } from '../config/difficulty';
 
 export type ProfileId = 'kuba' | 'tata' | 'gosc';
 export const PROFILES: readonly { id: ProfileId; name: string; icon: string }[] = [
@@ -95,6 +97,12 @@ export interface SaveData {
   levelStats: Record<string, { answers: number; correct: number; missions: number }>;
   /** 0.4.2: słówka i zwroty – co już było i co sprawia kłopot (inteligentne powtórki) */
   learn: LearnStats;
+  /** 0.4.3: zaliczone lekcje „przedmiot:poziom” – od nich zależy otwarcie trudniejszych poziomów */
+  passes: Passes;
+  /** 0.4.3: rzeczy, za które była już premia w sprawdzianie po nauce */
+  learnPaid: string[];
+  /** 0.4.3: dzisiejsze liczniki – wykonane zadania w mieście i monety z ulic (limity na dzień) */
+  tasksDay: DayCounts;
   /** v0.2: stan techniczny i tuning każdego auta */
   carState: Record<string, CarSave>;
   /** v0.2: doświadczenie, osiągnięcia, odkryte miejsca, rekordy wyścigów */
@@ -202,6 +210,9 @@ export function defaultSave(): SaveData {
     levels: { math: 'easy', english: 'easy', spanish: 'easy', road: 'easy' },
     levelStats: {},
     learn: {},
+    passes: {},
+    learnPaid: [],
+    tasksDay: { day: '', count: {} },
     carState: {},
     xp: 0,
     achievements: [],
@@ -227,6 +238,13 @@ export function upgrade(raw: unknown): SaveData | null {
   if (!['off', 'low', 'medium', 'high'].includes(d.settings.traffic)) d.settings.traffic = 'medium';
   if (!isObj(d.fallen)) d.fallen = {};
   d.learn = cleanStats(d.learn);
+  d.learnPaid = Array.isArray(d.learnPaid) ? d.learnPaid.filter((x) => typeof x === 'string') : [];
+  if (!isObj(d.tasksDay) || typeof d.tasksDay.day !== 'string' || !isObj(d.tasksDay.count)) d.tasksDay = { day: '', count: {} };
+  if (!isObj(d.levels)) d.levels = defaultSave().levels;
+  if (!isObj(d.levelStats)) d.levelStats = {};
+  // zapis sprzed 0.4.3 nie ma zaliczeń – przyznajemy je za naprawdę dobre odpowiedzi (patrz rules.ts)
+  d.passes = isObj(raw.passes) ? (Object.fromEntries(Object.entries(raw.passes).filter(([, v]) => typeof v === 'number' && v > 0)) as Passes) : grandfather(d.levelStats);
+  for (const { id } of SUBJECTS) d.levels[id] = effectiveLevel(d, id);
   // opublikowana wersja zapisywała przewrócone latarnie jako "x,z" → kąt osi obrotu
   const lamps = (d as { fallenLamps?: unknown }).fallenLamps;
   if (isObj(lamps)) for (const [k, a] of Object.entries(lamps)) if (typeof a === 'number') d.fallen[`lamp:${k}`] ??= Math.atan2(-Math.sin(a), Math.cos(a));

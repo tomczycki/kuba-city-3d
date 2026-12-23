@@ -4,11 +4,11 @@
 // Powtórz, wielokrotne odtwarzanie, zmiana języka, zadania w mieście, GPS a lektor, awaria dźwięku i test w ustawieniach.
 // Sprawdzamy, że element <audio> naprawdę odtwarza plik (start, upływ czasu, koniec).
 // UWAGA: headless Chromium nie ma głośników – to nie potwierdza, że dźwięk słychać na konkretnym urządzeniu.
-import { T, begin, launch, until } from './lib.mjs';
+import { T, answerRight, answerWrong, begin, launch, until } from './lib.mjs';
 
 export const name = 'wymowa: nagrania w zadaniach (bez głosów systemowych)';
 
-const TYPES = ['pic', 'listen', 'pl2word', 'word2pl', 'cmd', 'sent', 'phr', 'build', 'ls', 'cloze', 'dlg', 'story', 'sit'];
+const TYPES = ['pic', 'listen', 'pl2word', 'cmd', 'sent', 'phr', 'build', 'ls', 'cloze', 'chat', 'story', 'sit', 'spell', 'tr', 'dict'];
 const KINDS = { vocab_en: TYPES, vocab_es: TYPES };
 
 /** dziennik tego, co naprawdę zagrał element <audio> */
@@ -54,14 +54,7 @@ export async function run() {
   const ask = (q) => G((q) => ((window.__done = null), window.__game.game.dialog.ask('Test', q, (w) => (window.__done = w))), q);
   /** dobra odpowiedź; `hold`: nie przeskakuj dalej (jak dziecko, które słucha jeszcze raz) */
   const answer = async (q, hold = true) => {
-    if (q.build) {
-      const used = new Set();
-      for (const w of q.build.target) {
-        const i = q.build.words.findIndex((x, k) => x === w && !used.has(k));
-        used.add(i);
-        await page.click(`#bdWords .chip[data-i="${i}"]`, { force: true });
-      }
-    } else await page.click(`#dialogCard .opt[data-i="${q.answer}"]`, { force: true });
+    await answerRight(page, q);
     if (hold) await G(() => (window.__game.game.dialog.held = true));
   };
   const state = () => G(() => ({ speak: !!document.getElementById('dgSpeak'), locked: !!document.querySelector('#dialogCard .speak.locked'), fb: document.getElementById('dgFb')?.textContent ?? '', note: document.getElementById('dgAudio')?.textContent ?? '' }));
@@ -74,7 +67,8 @@ export async function run() {
       const out = {};
       for (let seed = 1; seed < 3000 && Object.keys(out).length < kinds.length; seed++) {
         const level = seed % 4;
-        const q = window.__game.question(gen, level, seed % 8, seed);
+        // numer zadania niezależnie od poziomu – inaczej części typów nie da się wylosować
+        const q = window.__game.question(gen, level, Math.floor(seed / 4) % 10, seed);
         const kind = q.key.split(':')[0];
         if (!out[kind]) out[kind] = q;
       }
@@ -134,49 +128,38 @@ export async function run() {
   // --- dwa błędy: pozytywne komunikaty, potem odpowiedź na ekranie i w lektorze
   const errorsBad = [];
   for (const lang of ['en', 'es'])
-    for (const kind of ['word2pl', 'pl2word', 'cmd', 'build']) {
-      const q = await G(({ gen, kind }) => {
+    for (const [kind, level] of [['sent', 1], ['pl2word', 1], ['cmd', 1], ['build', 2], ['spell', 2], ['tr', 3]]) {
+      const q = await G(({ gen, kind, level }) => {
         for (let seed = 1; seed < 3000; seed++) {
-          const q = window.__game.question(gen, 1 + (seed % 2), seed % 8, seed);
+          const q = window.__game.question(gen, level, seed % 10, seed);
           if (q.key.split(':')[0] === kind) return q;
         }
-      }, { gen: `vocab_${lang}`, kind });
+      }, { gen: `vocab_${lang}`, kind, level });
       const fail = (m, x) => errorsBad.push(`${lang}/${kind}: ${m} ${JSON.stringify(x)}`);
       await ask(q);
       await page.waitForTimeout(450);
       await finished();
-      /** celowo źle: dwie różne błędne odpowiedzi albo zła kolejność słów */
-      const wrong = async (n) => {
-        if (q.build) {
-          // kolejność z ekranu jest zawsze pomieszana (inaczej zdradzałaby odpowiedź)
-          for (let i = 0; i < q.build.words.length; i++) await page.click(`#bdWords .chip[data-i="${i}"]`, { force: true });
-        } else await page.click(`#dialogCard .opt[data-i="${[0, 1, 2, 3].filter((i) => i !== q.answer)[n]}"]`, { force: true });
-      };
-      await wrong(0);
-      await page.waitForTimeout(400);
+      /** celowo źle (także zła kolejność słów albo liter) */
+      await answerWrong(page, q, 0);
       const first = await events();
       const s1 = await state();
       if (first.some((e) => e.ev === 'playing') || !/Spróbuj jeszcze raz/.test(s1.fb)) fail('po 1. błędzie', [s1.fb, first.length]);
       if (!q.speak && s1.speak) fail('po 1. błędzie lektor już odblokowany');
-      await page.waitForTimeout(q.build ? 900 : 100);
-      await wrong(1);
-      await page.waitForTimeout(400);
+      await answerWrong(page, q, 1);
       let second = await finished();
       await page.waitForTimeout(300);
       second = second.concat(await finished());
       const s2 = await state();
       const want = [...(await urls(lang, q.after.text)), ...(q.sayPl ? await urls('pl', q.sayPl) : [])];
-      const answerText = q.build ? q.build.target.join(' ') : q.options[q.answer];
+      const answerText = q.build ? q.build.answer ?? q.build.target.join(' ') : q.options[q.answer];
       if (!/Nic nie szkodzi/.test(s2.fb) || !s2.fb.includes(answerText)) fail('po 2. błędzie brak pokazanej odpowiedzi', [s2.fb]);
       if (!same(second, want)) fail('po 2. błędzie brak przeczytanej odpowiedzi', [ends(second).map((e) => e.src), want]);
-      if (!q.build) {
-        await answer(q, false);
-        if (!(await until(page, () => window.__done === 2, null, { timeout: 15000, step: 200 }))) fail('nie przeszło dalej po dobrej odpowiedzi');
-      }
+      await answer(q, false);
+      if (!(await until(page, () => window.__done === 2, null, { timeout: 15000, step: 200 }))) fail('nie przeszło dalej po dobrej odpowiedzi');
       await G(() => window.__game.game.dialog.close());
       await finished();
     }
-  t.ok(!errorsBad.length, 'po błędzie druga próba (bez lektora), po drugim: odpowiedź na ekranie i przeczytana (EN/ES, także po polsku)', errorsBad.slice(0, 4));
+  t.ok(!errorsBad.length, 'po błędzie druga próba (bez lektora), po drugim: odpowiedź na ekranie i przeczytana (wybór, układanka, litery, tłumaczenie; EN/ES)', errorsBad.slice(0, 4));
 
   // --- bez dotykania: po dobrej odpowiedzi i wymowie okno samo idzie dalej
   const auto = await G(() => window.__game.question('vocab_es', 0, 1, 3));
@@ -217,7 +200,7 @@ export async function run() {
   // --- wielokrotne klikanie: nic się nie nakłada, ostatnie odtworzenie kończy się normalnie
   const q = await G(() => {
     for (let seed = 1; seed < 500; seed++) {
-      const x = window.__game.question('vocab_es', 0, seed % 8, seed);
+      const x = window.__game.question('vocab_es', 0, seed % 10, seed);
       if (x.speak) return x;
     }
   });
@@ -342,7 +325,7 @@ export async function run() {
   // --- przycisk „Pokaż tekst” i awaria dźwięku (pliki niedostępne, brak głosów)
   const listen = await G(() => {
     for (let seed = 1; seed < 500; seed++) {
-      const q = window.__game.question('vocab_es', 0, seed % 8, seed);
+      const q = window.__game.question('vocab_es', 0, seed % 10, seed);
       if (q.textAlt) return q;
     }
   });
@@ -363,8 +346,8 @@ export async function run() {
   });
   const listen2 = await G(() => {
     for (let seed = 500; seed < 900; seed++) {
-      const q = window.__game.question('vocab_es', 1, seed % 8, seed);
-      if (q.textAlt) return q;
+      const q = window.__game.question('vocab_es', 1, seed % 10, seed);
+      if (q.textAlt && !q.build) return q;
     }
   });
   await G((q) => (window.__done = null, window.__game.game.dialog.ask('Test', q, (w) => (window.__done = w))), listen2);

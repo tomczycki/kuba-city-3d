@@ -24,30 +24,31 @@ const ok = (cond: boolean, m: string) => {
 const LANGS: Lang2[] = ['en', 'es'];
 const prefix = (q: Question) => q.key!.split(':')[0];
 /** odpowiedź w nauczanym języku – lektor nie może jej powiedzieć przed odpowiedzią ani podpowiedzieć w całości */
-const PRODUCTION = ['pic', 'pl2word', 'phr', 'cloze', 'sit', 'build'];
+const PRODUCTION = ['pic', 'pl2word', 'phr', 'cloze', 'sit', 'build', 'spell', 'tr'];
 /** to, o czym jest pytanie, jest w nauczanym języku – można słuchać przed odpowiedzią */
-const RECOGNITION = ['listen', 'word2pl', 'cmd', 'sent', 'ls'];
-const PREFIX: Record<string, string> = { pic2word: 'pic', command: 'cmd', phrase: 'phr', sentence: 'sent', listenSentence: 'ls', situation: 'sit', dialog: 'dlg' };
+const RECOGNITION = ['listen', 'word2pl', 'cmd', 'sent', 'ls', 'dict'];
+const PREFIX: Record<string, string> = { pic2word: 'pic', command: 'cmd', phrase: 'phr', sentence: 'sent', listenSentence: 'ls', listenBuild: 'dict', dictation: 'dict', translate: 'tr', situation: 'sit', dialog: 'chat' };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasWhole = (text: string, part: string) => new RegExp(`(^|[^\\p{L}])${esc(part)}($|[^\\p{L}])`, 'iu').test(text);
 
 function checkQuestion(lang: Lang2, q: Question): void {
   const kind = prefix(q);
   const tag = `${lang}/${q.key}`;
-  const answer = q.build ? q.build.target.join(' ') : q.options[q.answer];
+  const answer = q.build ? q.build.answer ?? q.build.target.join(' ') : q.options[q.answer];
   ok(!!q.after?.text && q.after.lang === lang, `${tag}: brak wymowy po odpowiedzi`);
   ok(!!q.item && !!itemById(lang, q.item!), `${tag}: brak rzeczy do powtórek (${q.item})`);
   ok(!!q.hint && !!q.explain, `${tag}: brak podpowiedzi lub wyjaśnienia`);
   if (PRODUCTION.includes(kind)) {
     ok(!q.speak, `${tag}: lektor przed odpowiedzią czytałby odpowiedź („${q.speak?.text}”)`);
     ok(!hasWhole(q.hint!, answer), `${tag}: podpowiedź zawiera całą odpowiedź (${q.hint})`);
-    if (kind === 'build') ok(q.build!.words.join(' ') !== answer, `${tag}: słowa od razu w dobrej kolejności`);
+    if (q.build) ok(q.build.words.join(' ') !== answer && q.build.target.join(' ') !== q.build.words.slice(0, q.build.target.length).join(' '), `${tag}: słowa od razu w dobrej kolejności`);
   } else if (RECOGNITION.includes(kind)) {
     ok(q.speak?.text === q.after!.text && q.speak!.auto === true, `${tag}: zadanie ze słuchu bez nagrania pytania`);
-    ok(!!q.sayPl && (q.emojiOptions || q.sayPl === answer), `${tag}: brak odpowiedzi po polsku do przeczytania (${q.sayPl})`);
+    ok(!!q.sayPl && (q.emojiOptions || q.sayPl === (kind === 'dict' ? q.after!.pl : answer)), `${tag}: brak odpowiedzi po polsku do przeczytania (${q.sayPl})`);
+    if (kind === 'dict') ok(!!q.textAlt?.show && q.textAlt.show === q.after!.pl, `${tag}: bez dźwięku musi być polski tekst`);
   } else {
     ok(q.speak?.text !== answer && q.after!.text === answer, `${tag}: rozmowa/opowiadanie – zła wymowa`);
-    if (kind === 'dlg') ok(!hasWhole(q.speak!.text, answer), `${tag}: rozmowa czyta odpowiedź`);
+    if (kind === 'chat') ok(!hasWhole(q.speak!.text, answer) && !q.speak!.auto, `${tag}: rozmowa czyta odpowiedź`);
   }
 }
 
@@ -58,7 +59,7 @@ for (const lang of LANGS)
   for (let level = 0; level < 4; level++) {
     const set = (kinds[`${lang}${level}`] = new Set<string>());
     for (let i = 0; i < 800; i++) {
-      const q = GENERATORS[`vocab_${lang}`](rng, level, i % 6);
+      const q = GENERATORS[`vocab_${lang}`](rng, level, i % 10);
       set.add(prefix(q));
       checkQuestion(lang, q);
     }
@@ -72,13 +73,22 @@ for (const lang of LANGS) {
   const items = itemsFor(lang);
   ok(new Set(items.map((x) => x.id)).size === items.length, `${lang}: powtórzone identyfikatory`);
   for (const it of items)
-    for (let i = 0; i < 4; i++) {
-      const q = reviewQuestion(rng, lang, it.level, it.id)!;
-      ok(q.item === it.id, `${lang}: powtórka pyta o coś innego (${it.id} → ${q.item})`);
-      checkQuestion(lang, q);
-    }
+    for (const level of it.levels)
+      for (let i = 0; i < 4; i++) {
+        const q = reviewQuestion(rng, lang, level, it.id)!;
+        ok(q.item === it.id, `${lang}: powtórka pyta o coś innego (${it.id} → ${q.item})`);
+        checkQuestion(lang, q);
+      }
 }
 ok(itemsFor('en').length >= 280 && itemsFor('es').length >= 280, 'za mało rzeczy do nauki');
+
+// ---------- poziomy naprawdę różne
+for (const lang of LANGS) {
+  const items = itemsFor(lang);
+  const words = (l: number) => items.filter((x) => x.type === 'word' && x.levels.includes(l)).map((x) => x.id);
+  ok(!words(3).some((id) => words(0).includes(id) || words(1).includes(id)) && !words(2).some((id) => words(0).includes(id)), `${lang}: na trudnym i mistrzu nie ma słówek z łatwego`);
+  ok(!words(3).some((id) => /:(tres|three|one|uno)$/.test(id)), `${lang}: „tres” nie pojawia się na mistrzu`);
+}
 
 // ---------- słabość i powtórki
 {
@@ -118,10 +128,11 @@ for (const lang of LANGS)
   for (let level = 0; level < 4; level++) {
     const cards = learningCards(makeRng(level + 1), {}, lang, level);
     ok(cards.length === 6 && new Set(cards.map((c) => c.id)).size === 6, `${lang} L${level}: 6 różnych kart`);
-    ok(cards.every((c) => c.level <= level && c.text && c.pl), `${lang} L${level}: karty z poziomu`);
+    ok(cards.every((c) => c.levels.includes(level) && c.text && c.pl), `${lang} L${level}: karty z poziomu`);
+    ok(cards.every((c) => !c.sentence || !!c.sentencePl), `${lang} L${level}: każde zdanie ma tłumaczenie`);
   }
 
-// ---------- lekcje: powtórki w następnej lekcji, osobne profile, bez kar
+// ---------- lekcje: powtórki w następnej lekcji, osobne profile, nagrody za wiedzę
 const fakeSave = () => ({ data: defaultSave(), markDirty() {}, save: () => true }) as unknown as SaveSystem;
 const events = { emit() {} } as never;
 for (const id of ['english', 'spanish']) {
@@ -146,22 +157,39 @@ for (const id of ['english', 'spanish']) {
   const first = run(m, 0);
   const bad = first.items[0];
   ok(first.res.missed.length === 1 && first.res.missed[0].id === bad, `${id}: podsumowanie pokazuje, co przećwiczyć`);
-  ok(first.res.stars === 2 && first.res.reward === 50, `${id}: jeden błąd nie zmniejsza nagrody (${first.res.reward})`);
-  ok(kuba.data.learn[bad].w === 3, `${id}: słówko zapamiętane jako trudne`);
+  ok(first.res.stars === 2 && first.res.reward === 43, `${id}: 9/10 od razu = 85% nagrody (${first.res.reward})`);
+  ok(kuba.data.money === 43 && kuba.data.learn[bad].w === 3, `${id}: słówko zapamiętane jako trudne`);
   for (let n = 0; n < 2; n++) {
     const next = run(m, -1);
     ok(next.items.includes(bad), `${id}: trudne słówko wraca w lekcji ${n + 2}`);
-    ok(next.res.reward === 60, `${id}: komplet od razu = premia`);
+    ok(next.res.reward === 60, `${id}: komplet od razu = pełna nagroda i premia`);
   }
   run(m, -1);
   ok(kuba.data.learn[bad].w === 0, `${id}: po trzech dobrych odpowiedziach już nie jest trudne`);
   ok(!Object.keys(tata.data.learn).length, `${id}: postępy Taty osobne (${Object.keys(tata.data.learn).length})`);
-  // sprawdzian po trybie nauki pyta o poznane rzeczy
+  ok(m.unlocked(def.subject) === 1 && new MissionManager(tata, events).unlocked(def.subject) === 0, `${id}: odblokowanie osobne dla profili`);
+  // sprawdzian po trybie nauki: premia za nowe rzeczy tylko raz i tylko przy dobrym wyniku
   const t = new MissionManager(tata, events);
   const cards = t.learningCards(def);
   cards.forEach((c) => t.noteLearned(c.id));
-  const quiz = t.start(def, cards.map((c) => c.id));
-  ok(quiz.questions.length === def.rounds && quiz.questions.every((q) => cards.some((c) => c.id === q.item)), `${id}: sprawdzian z poznanych kart`);
+  const ids = cards.map((c) => c.id);
+  const test = (wrongs: number) => {
+    const quiz = t.startLearnTest(def, ids);
+    ok(quiz.questions.length === 6 && quiz.questions.every((q) => ids.includes(q.item!)), `${id}: sprawdzian z poznanych kart`);
+    for (let i = 0; i < quiz.questions.length; i++) {
+      if (i < wrongs) t.submit(false);
+      t.submit(true);
+    }
+    return t.finish();
+  };
+  ok(t.learnBonus(def, ids).fresh === 6, `${id}: sześć nowych rzeczy do premii`);
+  const weakTry = test(3);
+  ok(weakTry.reward === 0 && !weakTry.learn!.passed, `${id}: 3/6 – bez premii`);
+  const good = test(0);
+  ok(good.reward === 18 && good.learn!.paid === 6, `${id}: 6/6 – premia za 6 rzeczy (${good.reward})`);
+  const again = test(0);
+  ok(again.reward === 0 && again.learn!.already === 6, `${id}: tej samej premii nie ma drugi raz`);
+  ok(tata.data.money === 18 && !tata.data.missions[def.id], `${id}: sprawdzian po nauce to nie lekcja`);
   ok(cards.every((c) => tata.data.learn[c.id].l === 1) && t.learnSummary(def).seen === 6 && m.learnSummary(def).seen > 0, `${id}: nauka zapisana w profilu ${lang}`);
 }
 

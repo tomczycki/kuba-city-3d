@@ -1,7 +1,7 @@
-// Nauka i sprawdzian w grze (EN i ES), z prawdziwymi nagraniami: karty z lektorem, sprawdzian z poznanych
-// słówek, błędy bez kar, powtórki w następnej lekcji i osobne postępy Kuby, Taty i Gościa.
+// Nauka i sprawdzian w grze (EN i ES), z prawdziwymi nagraniami: karty z lektorem i tłumaczeniem zdań, sprawdzian
+// z poznanych słówek z premią, błędy bez kar, powtórki w następnej lekcji i osobne postępy Kuby, Taty i Gościa.
 import { join } from 'node:path';
-import { T, begin, launch, SHOTS, until } from './lib.mjs';
+import { T, answerRight, answerWrong, begin, launch, SHOTS, until } from './lib.mjs';
 
 export const name = 'nauka słówek, sprawdzian i powtórki (profile osobno)';
 
@@ -39,26 +39,14 @@ export async function run() {
   const intro = () => G(() => ({ learn: document.getElementById('dgLearn')?.textContent, quiz: document.getElementById('dgStart')?.textContent, sum: document.querySelector('#dialogCard .learn-sum')?.textContent ?? '' }));
   const current = () => G(() => (window.__game.game.dialog.open && window.__game.game.dialog.quiz ? window.__game.game.dialog.currentQ : null));
   const good = async (q) => {
-    if (q.build) {
-      const used = new Set();
-      for (const w of q.build.target) {
-        const i = q.build.words.findIndex((x, k) => x === w && !used.has(k));
-        used.add(i);
-        await click(`#bdWords .chip[data-i="${i}"]`);
-      }
-    } else await click(`#dialogCard .opt[data-i="${q.answer}"]`);
+    await answerRight(page, q);
     await click('#dgNext');
     await events(); // wymowa poprzedniej odpowiedzi nie liczy się przy następnym pytaniu
-  };
-  const bad = async (q, n) => {
-    if (q.build) for (let i = 0; i < q.build.words.length; i++) await click(`#bdWords .chip[data-i="${i}"]`);
-    else await click(`#dialogCard .opt[data-i="${[0, 1, 2, 3].filter((i) => i !== q.answer)[n]}"]`);
-    await page.waitForTimeout(q.build ? 1100 : 300);
   };
   /** przechodzi cały sprawdzian; `errorsAt` – w którym pytaniu dwa razy źle */
   const quiz = async (lang, errorsAt = -1) => {
     const out = { items: [], leaks: [], wrong: null, feedback: '' };
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < 12; n++) {
       await page.waitForTimeout(450);
       const q = await current();
       if (!q) break;
@@ -68,9 +56,8 @@ export async function run() {
       out.items.push(q.item);
       if (n === errorsAt) {
         out.wrong = q;
-        await bad(q, 0);
-        await bad(q, 1);
-        await page.waitForTimeout(500);
+        await answerWrong(page, q, 0);
+        await answerWrong(page, q, 1);
         out.feedback = await G(() => document.getElementById('dgFb').textContent);
         await page.screenshot({ path: join(SHOTS, `learning_${lang}_blad.png`) });
         await finished();
@@ -94,13 +81,14 @@ export async function run() {
     // --- tryb nauki: karty czytane od razu
     await finished(); // ostatnie słowo poprzedniej lekcji może jeszcze brzmieć – nie liczy się do pierwszej karty
     await click('#dgLearn');
-    const cards = await G(() => window.__game.game.dialog.learn.cards.map((c) => ({ id: c.id, text: c.text, pl: c.pl, sentence: c.sentence })));
+    const cards = await G(() => window.__game.game.dialog.learn.cards.map((c) => ({ id: c.id, text: c.text, pl: c.pl, sentence: c.sentence, sentencePl: c.sentencePl })));
     const problems = [];
     for (let i = 0; i < cards.length; i++) {
       await page.waitForTimeout(450);
       const auto = await finished();
       const c = cards[i];
-      const ui = await G(() => ({ word: document.querySelector('.learn-word')?.textContent, pl: document.querySelector('.learn-pl')?.textContent, q: !!window.__game.game.dialog.currentQ }));
+      const ui = await G(() => ({ word: document.querySelector('.learn-word')?.textContent, pl: document.querySelector('.learn-pl')?.textContent, sentPl: document.querySelector('.learn-sent-pl')?.textContent, q: !!window.__game.game.dialog.currentQ }));
+      if (c.sentence && (!c.sentencePl || ui.sentPl !== c.sentencePl)) problems.push(`karta ${i + 1}: brak tłumaczenia zdania „${c.sentence}” (${ui.sentPl})`);
       if (ui.word !== c.text || ui.pl !== c.pl || ui.q || !same(auto, await urls(lang, c.text))) problems.push(`karta ${i + 1}: ${c.text} ${JSON.stringify(ui)} ${JSON.stringify(auto.map((e) => `${e.ev} ${e.src}`))}`);
       if (i === 0) {
         await click('#dgSlow');
@@ -118,8 +106,8 @@ export async function run() {
       }
       await click('#dgNext');
     }
-    const end = await G(() => ({ list: document.querySelectorAll('#dialogCard .learn-list span').length, more: !!document.getElementById('dgMore'), quiz: !!document.getElementById('dgStart') }));
-    t.ok(cards.length === 6 && !problems.length && end.list === 6 && end.more && end.quiz, `${lang}: 6 kart z wymową (🔊 🐢 🔁 💬), potem sprawdzian albo kolejne słówka`, problems.length ? problems : cards.map((c) => c.text));
+    const end = await G(() => ({ list: document.querySelectorAll('#dialogCard .learn-list span').length, more: !!document.getElementById('dgMore'), quiz: !!document.getElementById('dgStart'), text: document.querySelector('#dialogCard .bubble').textContent }));
+    t.ok(cards.length === 6 && !problems.length && end.list === 6 && end.more && end.quiz && /do 18 🪙/.test(end.text), `${lang}: 6 kart z wymową (🔊 🐢 🔁 💬) i tłumaczeniem zdań, potem sprawdzian z premią albo kolejne słówka`, problems.length ? problems : cards.map((c) => c.text));
 
     // --- sprawdzian z poznanych kart, w jednym pytaniu dwa błędy
     await click('#dgStart');
@@ -132,7 +120,7 @@ export async function run() {
     t.ok(r1.items.length === 6 && fromCards === 6, `${lang}: sprawdzian pyta o rzeczy z kart`, { fromCards, n: r1.items.length });
     t.ok(!r1.leaks.length, `${lang}: przed odpowiedzią lektor nie zdradza odpowiedzi`, r1.leaks);
     t.ok(/Nic nie szkodzi/.test(r1.feedback), `${lang}: po dwóch błędach spokojny komunikat i poprawna odpowiedź`, r1.feedback.slice(0, 120));
-    t.ok(/Od razu dobrze: 5 \/ 6/.test(result) && /przećwiczymy/.test(result) && /\+50\s+monet/.test(result), `${lang}: wynik pozytywny, pełna nagroda mimo błędów (+50), podpowiedź co przećwiczyć`, result.replace(/\s+/g, ' ').slice(0, 220));
+    t.ok(/Od razu dobrze: 5 \/ 6/.test(result) && /przećwiczymy/.test(result) && /\+15\s+monet/.test(result) && /Premia za 5 nowych rzeczy/.test(result), `${lang}: wynik pozytywny, premia tylko za rzeczy dobrze od razu (+15), podpowiedź co przećwiczyć`, result.replace(/\s+/g, ' ').slice(0, 220));
     await close();
 
     // --- następna lekcja: trudne słówko wraca

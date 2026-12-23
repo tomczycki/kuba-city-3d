@@ -67,7 +67,7 @@ const needQuestion = (q: Question) => {
 for (const [name, gen] of Object.entries(GENERATORS))
   for (let level = 0; level < 4; level++)
     for (let i = 0; i < 1500; i++) {
-      const q = gen(rng, level, i % 8);
+      const q = gen(rng, level, i % 10);
       needQuestion(q);
       if (name.startsWith('vocab') && !q.after?.text) fail(`${name}: brak wymowy po odpowiedzi (${q.key})`);
     }
@@ -76,7 +76,7 @@ for (const lang of ['en', 'es'] as const)
   for (const it of itemsFor(lang)) {
     need(lang, it.text, true);
     if (it.sentence) need(lang, it.sentence);
-    for (let i = 0; i < 4; i++) needQuestion(reviewQuestion(rng, lang, it.level, it.id)!);
+    for (const level of it.levels) for (let i = 0; i < 4; i++) needQuestion(reviewQuestion(rng, lang, level, it.id)!);
   }
 for (const level of RULES) for (const r of level) need('pl', r.a);
 for (const s of Object.values(SIGN_LESSONS)) {

@@ -109,7 +109,7 @@ export class Car {
 
   private makeLockTag(scene: Scene): void {
     const tag = MeshBuilder.CreatePlane(this.def.id + '_tag', { width: 3.4, height: 0.9 }, scene);
-    tag.material = signMaterial(scene, `🔒 ${this.def.price} 🪙`, '#1d3557', '#ffd166', 3.8);
+    tag.material = signMaterial(scene, `🔒 ${this.def.level ? `⭐${this.def.level} ` : ''}${this.def.price} 🪙`, '#1d3557', '#ffd166', 3.8);
     tag.billboardMode = Mesh.BILLBOARDMODE_Y;
     tag.parent = this.model.root;
     tag.position.set(0, 2.6, 0);

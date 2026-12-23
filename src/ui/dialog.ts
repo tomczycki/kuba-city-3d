@@ -1,4 +1,6 @@
 import { LEVELS, LEVEL_SHORT, getLevel, type LevelDef } from '../config/difficulty';
+import { buildOk, inputOk } from '../missions/answers';
+import { lessonCoins, neededFor, PASS_PERCENT, PASSES_NEEDED, tierOf } from '../missions/rules';
 import { roadSignDataUrl } from '../gfx/roadSigns';
 import type { MissionDef } from '../config/missions';
 import type { AudioManager } from '../core/audio';
@@ -6,7 +8,8 @@ import type { Speech, SpeechPriority, SpeechResult } from '../core/speech';
 import type { SpeechLang } from '../core/speechText';
 import type { Question } from '../missions/generators';
 import type { LearnItem } from '../missions/language';
-import { lessonLang, type MissionManager } from '../missions/missionManager';
+import { plural } from '../missions/townGenerators';
+import { lessonLang, type FinishResult, type MissionManager, type Session } from '../missions/missionManager';
 
 interface Answer {
   correct: boolean;
@@ -61,7 +64,9 @@ export class DialogUI {
   private currentQ: Question | null = null;
   private quiz: Quiz | null = null;
   private closeHook: (() => void) | null = null;
-  private placed: number[] = []; // indeksy słów wybranych w zadaniu „ułóż zdanie”
+  private placed: number[] = []; // indeksy słów (liter) wybranych w układance
+  /** liczba wpisywana na klawiaturze ekranowej */
+  private typed = '';
   /** pytanie ze słuchu pokazane jako tekst (brak dźwięku) */
   private textMode = false;
   /** języki, w których dźwięk zawiódł – kolejne zadania ze słuchu od razu z tekstem */
@@ -76,7 +81,7 @@ export class DialogUI {
   private solved = false;
   private learn: { def: MissionDef; cards: LearnItem[]; i: number } | null = null;
   onClose: (() => void) | null = null;
-  onFinished: ((def: MissionDef, stars: number) => void) | null = null;
+  onFinished: ((def: MissionDef, result: FinishResult) => void) | null = null;
   /** każda odpowiedź (do wyzwań dnia) */
   onAnswer: ((correct: boolean, wrongs: number) => void) | null = null;
   /** wstawia imię gracza w powitaniu (ustawiane przez grę) */
@@ -168,16 +173,21 @@ export class DialogUI {
     const stars = p.bestStars ? '⭐'.repeat(p.bestStars) : '';
     const again = p.done > 0;
     const cur = this.missions.level(def);
-    const chips = LEVELS.map(
-      (l) => `<button class="lvl ${l.id === cur ? 'on' : ''}" data-l="${l.id}" style="--c:${l.color}"><span>${l.icon}</span><b>${l.name}</b><small>${l.base} 🪙</small></button>`,
+    const open = this.missions.unlocked(def.subject);
+    const chips = LEVELS.map((l, i) =>
+      i > open
+        ? `<button class="lvl locked" data-l="${l.id}" aria-label="${l.name} – zamknięty"><span>🔒</span><b>${l.name}</b><small>zamknięty</small></button>`
+        : `<button class="lvl ${l.id === cur ? 'on' : ''}" data-l="${l.id}" style="--c:${l.color}"><span>${l.icon}</span><b>${l.name}</b><small>do ${lessonCoins(l.base, def.rounds, def.rounds)} 🪙</small></button>`,
     ).join('');
     const lv = getLevel(cur);
+    const next = open + 1 < LEVELS.length ? `<div class="lvl-lock" id="lvlLock">🔒 ${this.unlockHint(def, open + 1)}</div>` : '';
     this.show(`
       <div class="npc-head"><div class="npc-face">${def.npc.emoji}</div><div><div class="npc-name">${def.npc.name}</div><div>${def.icon} ${def.title} ${stars}</div></div></div>
       <div class="bubble">${again ? `Znowu ty! Zagramy jeszcze raz? (Ukończono: ${p.done}×)` : this.personalize(def.intro)}</div>
       <div class="lvl-title">Wybierz poziom trudności:</div>
       <div class="lvl-row">${chips}</div>
-      <div class="lvl-desc" id="lvlDesc">${lv.icon} ${lv.name}: ${LEVEL_SHORT[def.generator]?.[lv.index] ?? lv.short}. ${def.workshop ? 'Nagroda: <b>tańsza lub darmowa naprawa 🔧</b>' : `Nagroda do <b>${this.missions.maxReward(def)} 🪙</b>`}</div>
+      <div class="lvl-desc" id="lvlDesc">${lv.icon} ${lv.name}: ${LEVEL_SHORT[def.generator]?.[lv.index] ?? lv.short}. ${this.rewardTable(def)}</div>
+      ${next}
       ${sum.seen ? `<div class="learn-sum">📚 Poznane słówka i zwroty: <b>${sum.seen}</b>${sum.weak ? ` · 🔁 Do powtórki: <b>${sum.weak}</b>` : ''}</div>` : ''}
       <div class="menu-buttons">
         ${lang ? '<button class="btn teal" id="dgLearn">📖 Poznaj słówka</button>' : ''}
@@ -186,9 +196,15 @@ export class DialogUI {
       </div>`);
     this.card_.querySelectorAll<HTMLButtonElement>('.lvl').forEach((b) => {
       b.onclick = () => {
-        this.missions.setLevel(def, b.dataset.l as never);
         this.audio.click();
-        this.openIntro(def);
+        if (this.missions.setLevel(def, b.dataset.l as never)) return this.openIntro(def);
+        // zamknięty poziom: tylko wyjaśniamy, jak go otworzyć
+        const hint = document.getElementById('lvlLock') ?? document.getElementById('lvlDesc')!;
+        hint.textContent = `🔒 ${this.unlockHint(def, getLevel(b.dataset.l as never).index)}`;
+        hint.classList.remove('nudge');
+        void hint.offsetWidth; // ponowne uruchomienie animacji
+        hint.classList.add('nudge');
+        hint.scrollIntoView({ block: 'nearest' });
       };
     });
     document.getElementById('dgStart')!.onclick = () => this.startQuiz(def);
@@ -198,12 +214,35 @@ export class DialogUI {
     this.audio.click();
   }
 
-  private startQuiz(def: MissionDef, focus: string[] = []): void {
-    const s = this.missions.start(def, focus);
+  /** ile monet za ile dobrych odpowiedzi od razu (bieżący poziom) */
+  private rewardTable(def: MissionDef): string {
+    if (def.workshop) return `Nagroda: <b>tańsza lub darmowa naprawa 🔧</b> (co najmniej ${Math.ceil((def.rounds * 2) / 3)} z ${def.rounds} dobrze za pierwszym razem).`;
+    const rows = [1, 2, 3, 4].map((t) => `<span>${neededFor(t, def.rounds)}/${def.rounds} → <b>${this.missions.coinsFor(def, neededFor(t, def.rounds))} 🪙</b></span>`).join('');
+    return `<span class="lvl-table"><em>Dobrze od razu:</em>${rows}</span>`;
+  }
+
+  /** jak otworzyć zamknięty poziom `target` (1–3) – z postępem na poprzednim */
+  private unlockHint(def: MissionDef, target: number): string {
+    const open = this.missions.unlocked(def.subject);
+    const prev = LEVELS[target - 1];
+    const need = Math.ceil((PASS_PERCENT[target - 1] * def.rounds) / 100);
+    const have = Math.min(PASSES_NEEDED, this.missions.passes(def.subject, target - 1));
+    const lessons = `${PASSES_NEEDED} lekcje na poziomie ${prev.name} (co najmniej ${need}/10 dobrze od razu)`;
+    if (def.workshop) return `Poziom ${LEVELS[target].name} otworzysz w szkole: zalicz ${lessons}.`;
+    if (target - 1 > open) return `Poziom ${LEVELS[target].name}: najpierw otwórz poziom ${prev.name}, potem zalicz na nim ${PASSES_NEEDED} lekcje.`;
+    return `Poziom ${LEVELS[target].name}: zalicz ${lessons}. Zaliczone: ${have}/${PASSES_NEEDED}.`;
+  }
+
+  private startQuiz(def: MissionDef): void {
+    const s = this.missions.start(def);
     this.learn = null;
+    this.openSession(def, s);
+  }
+
+  private openSession(def: MissionDef, s: Session): void {
     this.audio.click();
     this.quiz = {
-      title: `${def.icon} ${def.title}`,
+      title: s.kind === 'learn' ? '🎯 Sprawdzian z kart' : `${def.icon} ${def.title}`,
       level: getLevel(s.level),
       math: def.subject === 'math',
       questions: s.questions,
@@ -245,7 +284,7 @@ export class DialogUI {
         <div class="learn-emoji">${c.emoji}</div>
         <div class="learn-word">${c.text}</div>
         <div class="learn-pl">${c.pl}</div>
-        ${c.sentence ? `<div class="learn-sent">💬 ${c.sentence}</div>` : ''}
+        ${c.sentence ? `<div class="learn-sent">💬 ${c.sentence}${c.sentencePl ? `<span class="learn-sent-pl">${c.sentencePl}</span>` : ''}</div>` : ''}
       </div>
       <div class="dg-audio" id="dgAudio" role="status" aria-live="polite"></div>
       <div class="menu-buttons">
@@ -268,21 +307,29 @@ export class DialogUI {
     this.later(300, () => void this.play(say, false, say.text, 'dgSpeak', 'lesson'));
   }
 
-  /** koniec porcji: sprawdzian z tych rzeczy albo następna porcja */
+  /** koniec porcji: sprawdzian z tych rzeczy (z premią) albo następna porcja – samo „Dalej” nie daje monet */
   private renderLearned(): void {
     const { def, cards } = this.learn!;
+    const ids = cards.map((c) => c.id);
+    const bonus = this.missions.learnBonus(def, ids);
     this.speech.stop('dialog');
     this.audio.fanfare();
+    const prize = bonus.fresh
+      ? `Zrób krótki sprawdzian – za każdą nową rzecz dobrze od razu dostaniesz <b>${bonus.each} 🪙</b> (do ${bonus.fresh * bonus.each} 🪙).`
+      : 'Premia za te karty już była – zrób sprawdzian dla utrwalenia!';
     this.show(`
       <div class="npc-head"><div class="npc-face">${def.npc.emoji}</div><div><div class="npc-name">${def.npc.name}</div><div>📖 Nauka słówek</div></div></div>
-      <div class="bubble">Super! Wszystkie karty za Tobą 🎉 Chcesz się z nich sprawdzić?</div>
+      <div class="bubble">Super! Wszystkie karty za Tobą 🎉 ${prize}</div>
       <div class="learn-list">${cards.map((c) => `<span>${c.emoji} <b>${c.text}</b> – ${c.pl}</span>`).join('')}</div>
       <div class="menu-buttons">
         <button class="btn green" id="dgStart">🎯 Sprawdź się</button>
         <button class="btn teal" id="dgMore">📖 Kolejne słówka</button>
         <button class="btn blue" id="dgDone">Zamknij</button>
       </div>`);
-    document.getElementById('dgStart')!.onclick = () => this.startQuiz(def, cards.map((c) => c.id));
+    document.getElementById('dgStart')!.onclick = () => {
+      this.learn = null;
+      this.openSession(def, this.missions.startLearnTest(def, ids));
+    };
     document.getElementById('dgMore')!.onclick = () => this.startLearn(def);
     document.getElementById('dgDone')!.onclick = () => this.close();
   }
@@ -350,6 +397,7 @@ export class DialogUI {
     this.currentQ = q;
     this.busy = false;
     this.placed = [];
+    this.typed = '';
     this.textMode = false;
     this.solved = false;
     this.lastSaid = null;
@@ -361,19 +409,23 @@ export class DialogUI {
     const opts = q.options.map((o, i) => `<button class="opt" data-i="${i}" ${q.emojiOptions ? 'style="font-size:54px"' : ''}><span class="k">${i + 1}</span>${signs ? `<img class="opt-sign" src="${roadSignDataUrl(signs[i])}" alt="Znak ${i + 1}">` : o}</button>`).join('');
     // długie odpowiedzi (całe zdania) mniejszą czcionką, żeby mieściły się na telefonie
     const long = q.options.some((o) => !signs && o.length > 16);
-    const build = q.build
-      ? `<div class="build-slots" id="bdSlots"></div><div class="build-words" id="bdWords">${q.build.words.map((w, i) => `<button class="chip" data-i="${i}">${w}</button>`).join('')}</div><div class="build-ctl"><button class="btn small" id="bdUndo">↩ Cofnij</button></div>`
-      : `<div class="opts${long ? ' long' : ''}">${opts}</div>`;
+    const letters = q.build?.letters ? ' letters' : '';
+    const answers = q.build
+      ? `<div class="build-slots${letters}" id="bdSlots"></div><div class="build-words${letters}" id="bdWords">${q.build.words.map((w, i) => `<button class="chip" data-i="${i}">${w}</button>`).join('')}</div><div class="build-ctl"><button class="btn small" id="bdUndo">↩ Cofnij</button></div>`
+      : q.input
+        ? this.keypadHtml(q)
+        : `<div class="opts${long ? ' long' : ''}">${opts}</div>`;
     this.show(`
       <div class="q-top"><span>${s.title}${lv ? ` <em class="lvl-badge" style="--c:${lv.color}">${lv.icon} ${lv.name}</em>` : ''}</span><div class="dots">${dots}</div>${q.speak || q.after ? this.speechBox(q.speak ?? null) : '<span></span>'}</div>
       ${q.context ? `<div class="q-ctx">${q.context.replace(/\n/g, '<br>')}</div>` : ''}
       <div class="q-big ${q.bigIsText ? 'txt' : ''}">${q.sign ? `<img class="q-sign" src="${roadSignDataUrl(q.sign, 256)}" alt="Znak drogowy">` : q.textAlt ? `<span class="q-icon" id="dgBig" title="Posłuchaj">${q.big}</span><button class="btn small read" id="dgRead">📖 Nie słyszysz?<br>Pokaż tekst</button>` : q.big}</div>
       <div class="q-prompt">${q.prompt}</div>
       ${q.speak || q.after ? '<div class="dg-audio" id="dgAudio" role="status" aria-live="polite"></div>' : ''}
-      ${build}
+      <div class="answers" id="dgAnswers">${answers}</div>
       <div class="feedback" id="dgFb"></div>`);
     this.card_.querySelectorAll<HTMLButtonElement>('.opt').forEach((b) => (b.onclick = () => this.pick(Number(b.dataset.i))));
     if (q.build) this.bindBuild(q);
+    if (q.input) this.bindKeypad(q);
     if (q.speak) {
       const sp = q.speak;
       this.bindSpeech(sp);
@@ -404,7 +456,7 @@ export class DialogUI {
     if (!q.textAlt || !q.speak || !big) return;
     this.textMode = true;
     big.classList.add('txt');
-    big.textContent = q.speak.text;
+    big.textContent = q.textAlt.show ?? q.speak.text;
     this.card_.querySelector('.q-prompt')!.textContent = q.textAlt.prompt;
   }
 
@@ -435,7 +487,18 @@ export class DialogUI {
     const words = document.getElementById('bdWords')!;
     const chips = Array.from(words.querySelectorAll<HTMLButtonElement>('.chip'));
     const redraw = () => {
-      slots.innerHTML = this.placed.map((i, n) => `<button class="chip placed" data-n="${n}">${b.words[i]}</button>`).join('') || '<span class="ph">tu ułóż zdanie…</span>';
+      if (b.slots) {
+        // słowo litera po literze: widoczne litery stoją, a luki wypełnia dziecko
+        let gap = 0;
+        slots.innerHTML = b.slots
+          .map((c) => {
+            if (c !== null) return `<span class="slot">${c === ' ' ? '&nbsp;' : c}</span>`;
+            const n = gap++;
+            const wi = this.placed[n];
+            return wi === undefined ? '<span class="slot empty">&nbsp;</span>' : `<button class="slot placed" data-n="${n}">${b.words[wi]}</button>`;
+          })
+          .join('');
+      } else slots.innerHTML = this.placed.map((i, n) => `<button class="chip placed" data-n="${n}">${b.words[i]}</button>`).join('') || '<span class="ph">tu ułóż zdanie…</span>';
       chips.forEach((c, i) => c.classList.toggle('used', this.placed.includes(i)));
       slots.querySelectorAll<HTMLButtonElement>('.placed').forEach((p) => (p.onclick = () => {
         if (this.busy) return;
@@ -448,7 +511,7 @@ export class DialogUI {
       this.audio.click();
       this.placed.push(i);
       redraw();
-      if (this.placed.length === b.target.length) this.checkBuild(q);
+      if (this.placed.length === b.target.length) this.checkBuild(q, redraw);
     }));
     document.getElementById('bdUndo')!.onclick = () => {
       if (this.busy) return;
@@ -458,31 +521,85 @@ export class DialogUI {
     redraw();
   }
 
-  private checkBuild(q: Question): void {
+  private checkBuild(q: Question, redraw: () => void): void {
     const b = q.build!;
-    const ok = this.placed.every((wi, n) => b.words[wi] === b.target[n]);
+    const ok = buildOk(b, this.placed.map((i) => b.words[i]));
     this.resolve(ok, null, q);
-    if (!ok) {
-      this.busy = true;
-      setTimeout(() => {
+    if (!ok)
+      this.wait(q, () => {
         this.placed = [];
-        this.busy = false;
-        if (this.open && this.currentQ === q) this.bindBuild(q);
-      }, 900);
+        redraw();
+      });
+  }
+
+  private keypadHtml(q: Question): string {
+    const key = (k: string, label = k, cls = '') => `<button class="key${cls}" data-k="${k}" aria-label="${k === 'del' ? 'Usuń' : k === 'ok' ? 'Sprawdź' : k}">${label}</button>`;
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => key(k)).join('');
+    return `<div class="kp-val" id="kpVal" aria-live="polite"></div>
+      <div class="keypad">${keys}${q.input === 'money' ? key(',') : '<span></span>'}${key('0')}${key('del', '⌫')}${key('ok', '✔ Sprawdź', ' ok')}</div>`;
+  }
+
+  private bindKeypad(q: Question): void {
+    this.card_.querySelectorAll<HTMLButtonElement>('.key').forEach((b) => (b.onclick = () => this.key(b.dataset.k!)));
+    this.showTyped(q);
+  }
+
+  private showTyped(q: Question): void {
+    const val = document.getElementById('kpVal');
+    if (val) val.innerHTML = `<b>${this.typed || '?'}</b>${q.unit ? ` ${q.unit}` : ''}`;
+  }
+
+  /** klawisz klawiatury liczbowej (ekranowej albo fizycznej) */
+  private key(k: string): void {
+    const q = this.currentQ;
+    if (this.busy || this.solved || !q?.input) return;
+    if (k === 'ok') {
+      if (!this.typed || this.typed.endsWith(',')) return;
+      const ok = inputOk(q, this.typed);
+      this.resolve(ok, null, q);
+      if (!ok)
+        this.wait(q, () => {
+          this.typed = '';
+          this.showTyped(q);
+        });
+      return;
     }
+    if (k === 'del') this.typed = this.typed.slice(0, -1);
+    else if (k === ',') {
+      if (q.input !== 'money' || !this.typed || this.typed.includes(',')) return;
+      this.typed += ',';
+    } else if (this.typed.length < 6) this.typed += k;
+    this.audio.click();
+    this.showTyped(q);
+  }
+
+  /** po błędzie chwila przerwy na przeczytanie – szybkie klikanie na chybił trafił nic nie daje */
+  private wait(q: Question, then?: () => void): void {
+    this.busy = true;
+    const area = document.getElementById('dgAnswers');
+    area?.classList.add('wait');
+    const screen = this.screen;
+    setTimeout(() => {
+      if (!this.open || screen !== this.screen || this.currentQ !== q) return;
+      this.busy = false;
+      area?.classList.remove('wait');
+      then?.();
+    }, 1200);
   }
 
   private pick(i: number): void {
-    if (this.busy || !this.currentQ || this.currentQ.build) return;
-    this.resolve(i === this.currentQ.answer, i, this.currentQ);
+    const q = this.currentQ;
+    if (this.busy || !q || q.build || q.input) return;
+    this.resolve(i === q.answer, i, q);
+    if (i !== q.answer) this.wait(q);
   }
 
-  /** wspólna obsługa odpowiedzi (wybór lub układanka) */
+  /** wspólna obsługa odpowiedzi (wybór, układanka albo wpisana liczba) */
   private resolve(ok: boolean, idx: number | null, q: Question): void {
     const s = this.quiz!;
     const fb = document.getElementById('dgFb')!;
     const btns = this.card_.querySelectorAll<HTMLButtonElement>('.opt');
-    const r = q.build ? s.submit(ok) : s.answer(idx!);
+    const r = idx === null ? s.submit(ok) : s.answer(idx);
     this.onAnswer?.(r.correct, r.wrongs);
     if (r.correct) {
       this.busy = true;
@@ -505,10 +622,10 @@ export class DialogUI {
       fb.scrollIntoView({ block: 'nearest' });
       return;
     }
-    // drugi błąd: pokazujemy i czytamy poprawną odpowiedź; dziecko wskazuje ją samo
-    if (!q.build) btns[q.answer]?.classList.add('reveal');
-    const answer = q.build ? q.build.target.join(' ') : q.emojiOptions ? `${q.options[q.answer]} ${q.after?.pl ?? ''}` : q.options[q.answer];
-    const next = q.build ? '👇 Ułóż to zdanie, żeby iść dalej.' : '👇 Dotknij jej, żeby iść dalej.';
+    // drugi błąd: pokazujemy i czytamy poprawną odpowiedź; dziecko wskazuje (układa, wpisuje) ją samo
+    if (idx !== null) btns[q.answer]?.classList.add('reveal');
+    const answer = q.build ? q.build.answer ?? q.build.target.join(' ') : q.emojiOptions ? `${q.options[q.answer]} ${q.after?.pl ?? ''}` : q.options[q.answer];
+    const next = q.build ? `👇 Ułóż ${q.build.letters ? 'to słowo' : 'to zdanie'}, żeby iść dalej.` : q.input ? '👇 Wpisz ją, żeby iść dalej.' : '👇 Dotknij jej, żeby iść dalej.';
     fb.innerHTML = `<span>Nic nie szkodzi! 🙂 Dobra odpowiedź: <b class="answer">${answer}</b></span>${q.explain ? `<div class="explain">📘 ${q.explain}</div>` : ''}<div class="hint">${next}</div>`;
     fb.scrollIntoView({ block: 'nearest' });
     if (r.wrongs === 2) this.readAnswer(q);
@@ -563,7 +680,7 @@ export class DialogUI {
     const stars = [1, 2, 3].map((n) => `<span class="${n <= r.stars ? '' : 'off'}">⭐</span>`).join('');
     const lv = getLevel(r.level);
     const note = r.levelChange ? `<div class="lvl-note">${r.levelChange === 'up' ? '📈 Idzie Ci świetnie! Następnym razem poziom:' : '🌱 Następnym razem zagramy spokojniej. Poziom:'} ${getLevel(r.newLevel).icon} ${getLevel(r.newLevel).name}</div>` : '';
-    const head = r.stars === 3 ? 'Wspaniale, wszystko od razu! 🌟' : r.stars === 2 ? 'Super robota! 👏' : 'Brawo, cała lekcja zrobiona! 💪';
+    const head = r.stars === 3 ? 'Wspaniale, wszystko od razu! 🌟' : r.stars === 2 ? 'Super robota! 👏' : r.kind === 'learn' ? 'Brawo, sprawdzian zrobiony! 💪' : 'Brawo, cała lekcja zrobiona! 💪';
     // opisy sytuacji i streszczenia nie są tłumaczeniem, więc ich nie dopisujemy
     const again = r.missed.length
       ? `<div class="lvl-note">🔁 To przećwiczymy następnym razem: ${r.missed
@@ -571,23 +688,49 @@ export class DialogUI {
           .map((m) => `<b>${m.text}</b>${['situation', 'dialog', 'story'].includes(m.type) ? '' : ` (${m.pl})`}`)
           .join(', ')}</div>`
       : '';
+    const workshopOk = r.firstTry >= Math.ceil((r.total * 2) / 3);
     this.audio.fanfare();
     this.show(`
       <div class="npc-head"><div class="npc-face">${def.npc.emoji}</div><div><div class="npc-name">${def.npc.name}</div><div>${lv.icon} ${lv.name}</div></div></div>
       <div class="stars">${stars}</div>
       <div class="bubble"><b>${head}</b><br>${def.outro}</div>
       <div>Od razu dobrze: <b>${r.firstTry} / ${r.total}</b> ⭐</div>
-      ${def.workshop ? '<div class="reward">🔧 Naprawa gotowa do startu!</div>' : `<div class="reward">+${r.reward} <span class="coin-ico" style="vertical-align:-6px"></span> monet!</div>`}
+      ${def.workshop ? `<div class="reward">${workshopOk ? '🔧 Naprawa gotowa do startu!' : '🔧 Do tańszej naprawy potrzeba więcej dobrych odpowiedzi od razu.'}</div>` : this.rewardHtml(def, r)}
       ${note}
       ${again}
       <div class="menu-buttons">
         <button class="btn green" id="dgDone">Dziękuję!</button>
-        ${def.workshop ? '' : '<button class="btn orange" id="dgAgain2">↻ Jeszcze raz</button>'}
+        ${def.workshop ? '' : r.kind === 'learn' ? '<button class="btn teal" id="dgMore">📖 Kolejne słówka</button>' : '<button class="btn orange" id="dgAgain2">↻ Jeszcze raz</button>'}
       </div>`);
     document.getElementById('dgDone')!.onclick = () => this.close();
     const again2 = document.getElementById('dgAgain2');
     if (again2) again2.onclick = () => this.openIntro(def);
-    this.onFinished?.(def, r.stars);
+    const more = document.getElementById('dgMore');
+    if (more) more.onclick = () => this.startLearn(def);
+    this.onFinished?.(def, r);
+  }
+
+  /** monety i postęp po lekcji albo sprawdzianie – zawsze z dobrym słowem i podpowiedzią, co dalej */
+  private rewardHtml(def: MissionDef, r: FinishResult): string {
+    const coins = (n: number) => `<div class="reward">+${n} <span class="coin-ico" style="vertical-align:-6px"></span> monet!</div>`;
+    if (r.learn) {
+      if (!r.learn.passed) return `<div class="lvl-note">📖 Premia od 4 dobrych od razu na ${r.total}. Obejrzyj karty jeszcze raz i spróbuj – dasz radę!</div>`;
+      if (!r.reward) return '<div class="lvl-note">🏅 Te słówka już znasz – premia za nie była już wcześniej. Brawo za utrwalanie!</div>';
+      return `${coins(r.reward)}<div class="lvl-note">🎓 Premia za ${r.learn.paid} ${plural(r.learn.paid, ['nową rzecz', 'nowe rzeczy', 'nowych rzeczy'])} dobrze od razu.</div>`;
+    }
+    const tier = tierOf(r.firstTry, r.total);
+    const base = getLevel(r.level).base;
+    const main = r.reward ? coins(r.reward) : '<div class="lvl-note">💡 Monety dostaniesz, gdy co najmniej połowę odpowiesz dobrze za pierwszym razem. Już dużo wiesz – spróbuj jeszcze raz!</div>';
+    const tip = tier < 4 ? `<div class="lvl-desc">🎯 Przy ${neededFor(tier + 1, r.total)}/${r.total} od razu byłoby <b>${lessonCoins(base, neededFor(tier + 1, r.total), r.total)} 🪙</b>.</div>` : '';
+    let pass = '';
+    if (r.unlocked) pass = `<div class="lvl-note">🔓 Nowy poziom w przedmiocie ${def.title}: ${getLevel(r.unlocked).icon} <b>${getLevel(r.unlocked).name}</b>!</div>`;
+    else if (r.pass) {
+      const nextLv = LEVELS[getLevel(r.level).index + 1];
+      pass = r.pass.passed
+        ? `<div class="lvl-note">✅ Lekcja zaliczona (${r.pass.have}/${r.pass.need}). ${r.pass.need - r.pass.have === 1 ? `Jeszcze jedna i otworzysz poziom ${nextLv.name}!` : ''}</div>`
+        : `<div class="lvl-desc">🔓 Do zaliczenia poziomu potrzeba ${r.pass.needCorrect}/${r.total} od razu (zaliczone: ${r.pass.have}/${r.pass.need}).</div>`;
+    }
+    return `${main}${tip}${pass}`;
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -602,8 +745,30 @@ export class DialogUI {
       e.preventDefault();
       return;
     }
-    const m = /^(Digit|Numpad)([1-4])$/.exec(e.code);
-    if (m && this.currentQ && this.quiz) this.pick(Number(m[2]) - 1);
+    const q = this.quiz ? this.currentQ : null;
+    if (q && !this.solved) {
+      if (q.input) {
+        const d = /^(Digit|Numpad)([0-9])$/.exec(e.code);
+        const k = d ? d[2] : e.key === ',' || e.key === '.' ? ',' : e.code === 'Backspace' ? 'del' : e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' ? 'ok' : null;
+        if (k) {
+          this.key(k);
+          e.preventDefault();
+        }
+        return;
+      }
+      if (q.build) {
+        if (e.code === 'Backspace') {
+          document.getElementById('bdUndo')?.click();
+          e.preventDefault();
+        } else if (q.build.letters && e.key.length === 1) {
+          const chip = [...this.card_.querySelectorAll<HTMLButtonElement>('#bdWords .chip:not(.used)')].find((c) => c.textContent!.toLocaleLowerCase('pl') === e.key.toLocaleLowerCase('pl'));
+          chip?.click();
+        }
+      } else {
+        const m = /^(Digit|Numpad)([1-4])$/.exec(e.code);
+        if (m) this.pick(Number(m[2]) - 1);
+      }
+    }
     if (e.code === 'Enter' || e.code === 'Space') {
       const b = document.getElementById('dgStart') ?? document.getElementById('dgNext') ?? document.getElementById('dgDone') ?? document.getElementById('dgPrimary');
       if (b) (b as HTMLButtonElement).click();

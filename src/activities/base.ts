@@ -68,6 +68,8 @@ export interface Result {
   text: string;
   coins: number;
   xp: number;
+  /** odpowiedzi dobre za pierwszym razem – od nich zależy część monet */
+  know?: { firstTry: number; total: number };
 }
 
 export interface Activity {

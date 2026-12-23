@@ -77,9 +77,9 @@ export class Progress {
     this.addXp(a.xp);
   }
 
-  /** wywoływane po każdej ukończonej misji */
-  missionDone(id: string, stars: number): void {
-    this.addXp(20 + stars * 10);
+  /** wywoływane po każdej ukończonej misji; doświadczenie zależy od wyniku (missions/rules.ts) */
+  missionDone(id: string, xp: number): void {
+    this.addXp(xp);
     const d = this.save.data;
     this.unlock('first_mission');
     if ((d.missions['math']?.done ?? 0) >= 3) this.unlock('math_master');
