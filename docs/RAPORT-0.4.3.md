@@ -120,7 +120,7 @@ Symulacja na prawdziwych regułach gry (200 graczy, 30 dni, 5 lekcji dziennie), 
 | Gracz | wcześniej | teraz |
 |---|---|---|
 | Dobry uczeń | ok. 780 | ok. 650 |
-| Przeciętny | ok. 320 | ok. 280 |
+| Przeciętny | ok. 320 | ok. 290 |
 | Powtarza tylko Łatwy | ok. 220 | ok. 145 |
 
 Kto idzie na wyższe poziomy, prawie tego nie odczuje (nowy materiał płaci w całości); kto w kółko robi łatwe lekcje, dostaje o ok. jedną trzecią mniej. Zgadujący zarabia na lekcjach ok. 4 monety dziennie, ale grając w mieście (jazda, zadania, wyzwania) z czasem uzbiera na auta – dzienne limity zostają bez zmian.
@@ -137,7 +137,7 @@ Kto idzie na wyższe poziomy, prawie tego nie odczuje (nowy materiał płaci w c
 
 | Sprawdzenie | Wynik |
 |---|---|
-| Symulacja na prawdziwej logice lekcji, zgadywanie | średnio ok. 1 moneta za łatwą lekcję, 0 na Mistrzu |
+| Symulacja na prawdziwej logice lekcji, zgadywanie | średnio poniżej 1 monety za łatwą lekcję, 0 na Mistrzu |
 | Symulacja, same dobre odpowiedzi | 8 lekcji w jednym przedmiocie: 60, 60, 120, 120, 240, 240, 420, 420 |
 | W grze: każda pierwsza odpowiedź zła | 0 z 10, **0 monet**, życzliwy komunikat |
 | W grze: komplet dwa razy | 60 + 60 monet i otwarty Średni (tylko w tym przedmiocie) |
@@ -150,7 +150,11 @@ Kto idzie na wyższe poziomy, prawie tego nie odczuje (nowy materiał płaci w c
 
 ### Testy końcowe (na ostatecznej paczce)
 
-_Testy w przeglądarce na ostatecznej paczce – w toku._
+- `npm test` – 9 zestawów, wszystkie przeszły: nagrody i odblokowywanie (także połowa za opanowane, progi procentowe dla lekcji od 1 do 30 pytań i wczytanie zapisu z 0.4.2), generatory zadań, nauka i powtórki, lektor (każda wypowiedź ma nagranie), uszkodzenia, GPS, grafika, ruch, zadania.
+- Przeglądarka – **wszystkie 18 scenariuszy przeszło (257 sprawdzeń, 0 błędów)** na dokładnie tych plikach, które są w paczce (Chromium bez okna): nagrody i blokady 0.4.3, pełny „scenariusz Taty” z GPS, zapisy z opublikowanej wersji, profile, sklep, wyścig, ruch uliczny, fizyka, lektor, dotyk.
+- **Komputer:** w oknie 900×600 odpowiadanie z klawiatury (liczby, złotówki, litery, klawisze 1–4) działa.
+- **Telefon w poziomie 844×390 (emulacja):** klawiatura liczbowa i klocki z literami reagują na dotknięcia. Poprawione przy okazji: przyciski „Poznaj słówka” i „Sprawdź się” chowały się pod dolną krawędzią okna lekcji.
+- **Zapisy:** przejście 0.4.3 → 0.4.2 → 0.4.3 nie gubi żadnego pola (sprawdzone na logice zapisu).
 
 **Czego nie sprawdziłem:** prawdziwego telefonu, tabletu ani komputera (testy dotyku to emulacja w Chromium) i tego, czy dźwięk słychać w głośnikach (nagrania sprawdzone rozpoznawaniem mowy i odtwarzane w przeglądarce testowej).
 
