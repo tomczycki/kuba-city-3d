@@ -1,8 +1,9 @@
 # Nagrania lektora (MP3)
 
-Gra ma nagrania wszystkich wypowiedzi: słówek, zdań, dialogów, poleceń zadań w mieście i komunikatów GPS
-(angielski, hiszpański, polski; słówka i zdania z lekcji także w wolniejszej wersji). Dzięki temu lektora słychać
-również na urządzeniu bez głosów systemowych. Nie trzeba kluczy ani płatnych usług.
+Gra ma nagrania wszystkich wypowiedzi: słówek, zdań, dialogów, poprawnych odpowiedzi (także po polsku, czytanych
+po drugim błędzie), poleceń zadań w mieście i komunikatów GPS (angielski, hiszpański, polski; angielskie i
+hiszpańskie teksty z lekcji także w wolniejszej wersji). Dzięki temu lektora słychać również na urządzeniu bez
+głosów systemowych. Nie trzeba kluczy ani płatnych usług.
 
 ```
 public/audio/

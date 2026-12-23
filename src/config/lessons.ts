@@ -42,35 +42,35 @@ export const PHRASES: Phrase[] = [
   { pl: 'Bardzo mi się podoba!', en: 'I love it!', es: '¡Me encanta!', wrongEn: ['I am lost.', 'I am cold.', 'I do not like it.'], wrongEs: ['Estoy perdido.', 'Tengo frío.', 'No me gusta.'] },
 ];
 
-/** polecenia po angielsku (poziom średni) */
-export const COMMANDS: { en: string; pl: string }[] = [
-  { en: 'Sit down.', pl: 'Usiądź.' },
-  { en: 'Stand up.', pl: 'Wstań.' },
-  { en: 'Open the door.', pl: 'Otwórz drzwi.' },
-  { en: 'Close the window.', pl: 'Zamknij okno.' },
-  { en: 'Look at me.', pl: 'Spójrz na mnie.' },
-  { en: 'Listen, please.', pl: 'Posłuchaj, proszę.' },
-  { en: 'Come here.', pl: 'Chodź tutaj.' },
-  { en: 'Be quiet.', pl: 'Bądź cicho.' },
-  { en: 'Wash your hands.', pl: 'Umyj ręce.' },
-  { en: 'Clap your hands.', pl: 'Klaśnij w dłonie.' },
-  { en: 'Raise your hand.', pl: 'Podnieś rękę.' },
-  { en: 'Write your name.', pl: 'Napisz swoje imię.' },
-  { en: 'Read the book.', pl: 'Przeczytaj książkę.' },
-  { en: 'Turn left.', pl: 'Skręć w lewo.' },
-  { en: 'Turn right.', pl: 'Skręć w prawo.' },
-  { en: 'Go straight.', pl: 'Idź prosto.' },
-  { en: 'Stop!', pl: 'Stój!' },
-  { en: 'Jump!', pl: 'Skacz!' },
-  { en: 'Open your book.', pl: 'Otwórz książkę.' },
-  { en: 'Close your eyes.', pl: 'Zamknij oczy.' },
-  { en: 'Touch your nose.', pl: 'Dotknij nosa.' },
-  { en: 'Draw a house.', pl: 'Narysuj dom.' },
-  { en: 'Count to ten.', pl: 'Policz do dziesięciu.' },
-  { en: 'Say it again.', pl: 'Powiedz to jeszcze raz.' },
-  { en: 'Put on your shoes.', pl: 'Załóż buty.' },
-  { en: 'Look left and right.', pl: 'Spójrz w lewo i w prawo.' },
-  { en: 'Fasten your seat belt.', pl: 'Zapnij pas.' },
+/** polecenia (poziom średni) – te same po angielsku i po hiszpańsku */
+export const COMMANDS: { en: string; es: string; pl: string }[] = [
+  { en: 'Sit down.', es: 'Siéntate.', pl: 'Usiądź.' },
+  { en: 'Stand up.', es: 'Levántate.', pl: 'Wstań.' },
+  { en: 'Open the door.', es: 'Abre la puerta.', pl: 'Otwórz drzwi.' },
+  { en: 'Close the window.', es: 'Cierra la ventana.', pl: 'Zamknij okno.' },
+  { en: 'Look at me.', es: 'Mírame.', pl: 'Spójrz na mnie.' },
+  { en: 'Listen, please.', es: 'Escucha, por favor.', pl: 'Posłuchaj, proszę.' },
+  { en: 'Come here.', es: 'Ven aquí.', pl: 'Chodź tutaj.' },
+  { en: 'Be quiet.', es: 'Guarda silencio.', pl: 'Bądź cicho.' },
+  { en: 'Wash your hands.', es: 'Lávate las manos.', pl: 'Umyj ręce.' },
+  { en: 'Clap your hands.', es: 'Da palmadas.', pl: 'Klaśnij w dłonie.' },
+  { en: 'Raise your hand.', es: 'Levanta la mano.', pl: 'Podnieś rękę.' },
+  { en: 'Write your name.', es: 'Escribe tu nombre.', pl: 'Napisz swoje imię.' },
+  { en: 'Read the book.', es: 'Lee el libro.', pl: 'Przeczytaj książkę.' },
+  { en: 'Turn left.', es: 'Gira a la izquierda.', pl: 'Skręć w lewo.' },
+  { en: 'Turn right.', es: 'Gira a la derecha.', pl: 'Skręć w prawo.' },
+  { en: 'Go straight.', es: 'Sigue recto.', pl: 'Idź prosto.' },
+  { en: 'Stop!', es: '¡Para!', pl: 'Stój!' },
+  { en: 'Jump!', es: '¡Salta!', pl: 'Skacz!' },
+  { en: 'Open your book.', es: 'Abre tu libro.', pl: 'Otwórz książkę.' },
+  { en: 'Close your eyes.', es: 'Cierra los ojos.', pl: 'Zamknij oczy.' },
+  { en: 'Touch your nose.', es: 'Tócate la nariz.', pl: 'Dotknij nosa.' },
+  { en: 'Draw a house.', es: 'Dibuja una casa.', pl: 'Narysuj dom.' },
+  { en: 'Count to ten.', es: 'Cuenta hasta diez.', pl: 'Policz do dziesięciu.' },
+  { en: 'Say it again.', es: 'Dilo otra vez.', pl: 'Powiedz to jeszcze raz.' },
+  { en: 'Put on your shoes.', es: 'Ponte los zapatos.', pl: 'Załóż buty.' },
+  { en: 'Look left and right.', es: 'Mira a la izquierda y a la derecha.', pl: 'Spójrz w lewo i w prawo.' },
+  { en: 'Fasten your seat belt.', es: 'Abróchate el cinturón.', pl: 'Zapnij pas.' },
 ];
 
 /** krótkie zdania EN/ES z tłumaczeniem (średni/trudny) */
@@ -166,7 +166,7 @@ export const CLOZE_EN: Cloze[] = [
   { text: 'A bird can ___.', answer: 'fly', wrong: ['drive', 'read', 'cook'], pl: 'Ptak potrafi latać.' },
   { text: 'I wear a ___ on my head.', answer: 'hat', wrong: ['sock', 'shoe', 'glove'], pl: 'Na głowie noszę kapelusz.' },
   { text: 'I ___ to school by bus.', answer: 'go', wrong: ['eat', 'sleep', 'drink'], pl: 'Jeżdżę do szkoły autobusem.' },
-  { text: 'The ___ says "moo".', answer: 'cow', wrong: ['cat', 'dog', 'duck'], pl: 'Krowa robi „muu”.' },
+  { text: 'The ___ says "moo".', answer: 'cow', wrong: ['cat', 'dog', 'duck'], pl: 'Krowa muczy.' },
   { text: 'In winter it often ___.', answer: 'snows', wrong: ['swims', 'reads', 'sings'], pl: 'Zimą często pada śnieg.' },
   { text: 'We read books in the ___.', answer: 'library', wrong: ['garage', 'bathtub', 'kitchen'], pl: 'Czytamy książki w bibliotece.' },
   { text: 'You see with your ___.', answer: 'eyes', wrong: ['ears', 'feet', 'nose'], pl: 'Widzisz oczami.' },
@@ -184,7 +184,7 @@ export const CLOZE_ES: Cloze[] = [
   { text: '¿Cómo te ___?', answer: 'llamas', wrong: ['gusta', 'tienes', 'eres'], pl: 'Jak masz na imię?' },
   { text: 'Tengo ___ años.', answer: 'ocho', wrong: ['rojo', 'perro', 'casa'], pl: 'Mam osiem lat.' },
   { text: 'Yo ___ a la escuela.', answer: 'voy', wrong: ['vas', 'vamos', 'van'], pl: 'Idę do szkoły.' },
-  { text: 'La vaca dice "___".', answer: 'muu', wrong: ['miau', 'guau', 'pío'], pl: 'Krowa robi „muu”.' },
+  { text: 'La vaca dice "___".', answer: 'muu', wrong: ['miau', 'guau', 'pío'], pl: 'Krowa muczy.' },
   { text: 'Veo con los ___.', answer: 'ojos', wrong: ['oídos', 'pies', 'dientes'], pl: 'Widzę oczami.' },
   { text: 'El pez vive en el ___.', answer: 'agua', wrong: ['árbol', 'zapato', 'libro'], pl: 'Ryba żyje w wodzie.' },
   { text: 'En invierno hace ___.', answer: 'frío', wrong: ['calor', 'hambre', 'rojo'], pl: 'Zimą jest zimno.' },
@@ -222,7 +222,7 @@ export const DIALOGS_ES: Dialog[] = [
   { lines: ['Lucía: ¿Te gustan los perros?', 'Kuba: ¡Sí, mucho!'], question: 'Lucía: Tengo un cachorro. ¿Quieres verlo?', answer: '¡Sí, por favor!', wrong: ['No, soy un gato.', 'Es lunes.', 'El coche es rojo.'], pl: 'Lucía chce pokazać szczeniaka.' },
 ];
 
-/** praktyczne sytuacje (mistrz, hiszpański) */
+/** praktyczne sytuacje (mistrz) */
 export const SITUATIONS_ES: { pl: string; es: string; wrong: string[] }[] = [
   { pl: 'Chcesz zamówić lody w kawiarni.', es: 'Quiero un helado, por favor.', wrong: ['Tengo un perro.', 'Buenas noches.', 'Me llamo Kuba.'] },
   { pl: 'Chcesz zapytać, ile coś kosztuje.', es: '¿Cuánto cuesta?', wrong: ['¿Cómo te llamas?', '¿Dónde está el baño?', 'Tengo ocho años.'] },

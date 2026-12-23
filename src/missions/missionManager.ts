@@ -1,9 +1,11 @@
 import { LEVELS, getLevel, type LevelId } from '../config/difficulty';
 import { MISSIONS, type MissionDef } from '../config/missions';
 import type { Emitter, GameEvents } from '../core/events';
-import { makeRng, type RNG } from '../core/rng';
+import { makeRng, shuffle, type RNG } from '../core/rng';
 import type { SaveSystem } from '../core/save';
 import { GENERATORS, type Question } from './generators';
+import { itemById, itemIds, learningCards, reviewQuestion, type Lang2, type LearnItem } from './language';
+import { learnSummary, noteAnswer, noteLearned, reviewQueue } from './learning';
 
 export interface Session {
   def: MissionDef;
@@ -14,6 +16,8 @@ export interface Session {
   mistakes: number;
   level: LevelId;
   levelIndex: number;
+  /** rzeczy, w których w tej lekcji był błąd */
+  missed: string[];
 }
 
 export interface FinishResult {
@@ -24,7 +28,12 @@ export interface FinishResult {
   level: LevelId;
   levelChange: 'up' | 'down' | null;
   newLevel: LevelId;
+  /** do przećwiczenia następnym razem */
+  missed: LearnItem[];
 }
+
+/** język lekcji (null: matematyka, zakupy, znaki) */
+export const lessonLang = (def: MissionDef): Lang2 | null => (def.generator === 'vocab_en' ? 'en' : def.generator === 'vocab_es' ? 'es' : null);
 
 /** Logika misji: poziomy, generowanie pytań bez powtórek, punktacja, nagrody, statystyki. UI jest w ui/dialog.ts. */
 export class MissionManager {
@@ -63,26 +72,64 @@ export class MissionManager {
     return Math.round(getLevel(this.level(def)).base * 1.2);
   }
 
-  start(def: MissionDef): Session {
+  /**
+   * Nowa lekcja. W lekcjach językowych do połowy pytań to powtórki tego, co sprawiało kłopot;
+   * `focus` (po trybie nauki): sprawdzian z poznanych przed chwilą rzeczy.
+   */
+  start(def: MissionDef, focus: readonly string[] = []): Session {
     this.rng = makeRng((Date.now() ^ (def.order * 7919)) & 0xffffff);
     const level = this.level(def);
     const li = getLevel(level).index;
     const gen = GENERATORS[def.generator];
+    const lang = lessonLang(def);
     const questions: Question[] = [];
     const seen = new Set<string>();
+    const items = new Set<string>();
     const rec = (this.recent[def.id] ??= []);
-    for (let i = 0; i < def.rounds; i++) {
+    const key = (x: Question) => x.key ?? x.big + x.prompt;
+    const add = (q: Question) => {
+      seen.add(key(q));
+      if (q.item) items.add(q.item);
+      questions.push(q);
+    };
+    if (lang) {
+      const ids = focus.length ? focus : reviewQueue(this.save.data.learn, itemIds(lang, li), Math.ceil(def.rounds / 2));
+      for (const id of ids) {
+        const q = questions.length < def.rounds ? reviewQuestion(this.rng, lang, li, id) : null;
+        if (q && !seen.has(key(q))) add(q);
+      }
+    }
+    for (let i = questions.length; i < def.rounds; i++) {
       let q = gen(this.rng, li, i);
       let guard = 0;
-      const key = (x: Question) => x.key ?? x.big + x.prompt;
-      while ((seen.has(key(q)) || (rec.includes(key(q)) && guard < 25)) && guard++ < 40) q = gen(this.rng, li, i);
-      seen.add(key(q));
-      questions.push(q);
+      const used = (x: Question) => seen.has(key(x)) || (!!x.item && items.has(x.item));
+      while ((used(q) || (rec.includes(key(q)) && guard < 25)) && guard++ < 40) q = gen(this.rng, li, i);
+      add(q);
     }
-    for (const q of questions) rec.push(q.key ?? q.big + q.prompt);
+    for (const q of questions) rec.push(key(q));
     while (rec.length > 24) rec.shift(); // pamiętamy ostatnie ~4 sesje
-    this.session = { def, questions, index: 0, firstTry: 0, wrongOnThis: 0, mistakes: 0, level, levelIndex: li };
+    // powtórki nie zawsze na początku
+    const list = lang ? shuffle(this.rng, questions) : questions;
+    this.session = { def, questions: list, index: 0, firstTry: 0, wrongOnThis: 0, mistakes: 0, level, levelIndex: li, missed: [] };
     return this.session;
+  }
+
+  /** porcja trybu nauki na bieżącym poziomie */
+  learningCards(def: MissionDef): LearnItem[] {
+    const lang = lessonLang(def);
+    if (!lang) return [];
+    this.rng = makeRng((Date.now() ^ (def.order * 104729)) & 0xffffff);
+    return learningCards(this.rng, this.save.data.learn, lang, getLevel(this.level(def)).index);
+  }
+
+  noteLearned(id: string): void {
+    noteLearned(this.save.data.learn, id);
+    this.save.markDirty();
+  }
+
+  learnSummary(def: MissionDef): { seen: number; weak: number } {
+    const lang = lessonLang(def);
+    return lang ? learnSummary(this.save.data.learn, lang) : { seen: 0, weak: 0 };
   }
 
   current(): Question | null {
@@ -96,15 +143,17 @@ export class MissionManager {
     return (this.save.data.levelStats[k] ??= { answers: 0, correct: 0, missions: 0 });
   }
 
-  /** zwraca: poprawna? czy to było ostatnie pytanie? (brak kar finansowych za błędy) */
+  /** zwraca: poprawna? czy to było ostatnie pytanie? (za błędy nie ma kar) */
   submit(correct: boolean): { correct: boolean; finished: boolean; wrongs: number } {
     const s = this.session!;
     const d = this.save.data;
     d.stats.answers++;
     const st = this.stat();
     st.answers++;
+    const item = s.questions[s.index]?.item;
     if (correct) {
       const wrongs = s.wrongOnThis;
+      if (item) noteAnswer(d.learn, item, true, wrongs);
       if (wrongs === 0) {
         s.firstTry++;
         d.stats.correct++;
@@ -117,6 +166,11 @@ export class MissionManager {
     }
     s.wrongOnThis++;
     s.mistakes++;
+    if (item) {
+      noteAnswer(d.learn, item, false, s.wrongOnThis);
+      if (s.wrongOnThis === 1) s.missed.push(item);
+    }
+    this.save.markDirty();
     return { correct: false, finished: false, wrongs: s.wrongOnThis };
   }
 
@@ -133,7 +187,10 @@ export class MissionManager {
     const stars = ratio >= 0.99 ? 3 : ratio >= 0.65 ? 2 : 1;
     const base = getLevel(s.level).base;
     const wsTask = !!s.def.workshop;
-    const reward = wsTask ? 0 : Math.round(base * (0.5 + 0.5 * ratio)) + (stars === 3 ? Math.round(base * 0.2) : 0);
+    // nagroda za ukończenie nie maleje przez błędy; komplet od razu daje premię
+    const reward = wsTask ? 0 : base + (stars === 3 ? Math.round(base * 0.2) : 0);
+    const lang = lessonLang(s.def);
+    const missed = lang ? s.missed.map((id) => itemById(lang, id)).filter((x): x is LearnItem => !!x) : [];
     const p = this.progress(s.def.id);
     const d = this.save.data;
     if (!wsTask) d.missions[s.def.id] = { done: p.done + 1, bestStars: Math.max(p.bestStars, stars), correct: p.correct + s.firstTry };
@@ -141,7 +198,7 @@ export class MissionManager {
     d.money += reward;
     if (wsTask) {
       this.save.save();
-      const res: FinishResult = { stars, reward: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level };
+      const res: FinishResult = { stars, reward: 0, firstTry: s.firstTry, total, level: s.level, levelChange: null, newLevel: s.level, missed };
       this.session = null;
       return res;
     }
@@ -161,7 +218,7 @@ export class MissionManager {
     this.save.save();
     this.events.emit('money', { total: d.money, delta: reward });
     this.events.emit('missionDone', { id: s.def.id, stars, reward });
-    const res: FinishResult = { stars, reward, firstTry: s.firstTry, total, level: s.level, levelChange, newLevel };
+    const res: FinishResult = { stars, reward, firstTry: s.firstTry, total, level: s.level, levelChange, newLevel, missed };
     this.session = null;
     return res;
   }

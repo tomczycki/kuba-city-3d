@@ -41,7 +41,8 @@ Strona nie przewija się i nie powiększa w czasie gry, a przyciski omijają wyc
 Dotknięcie misji lub zadania na mapie (albo na liście) od razu włącza nawigację i zamyka mapę. Na jezdni widać ciągłą fioletową linię z przesuwającymi się strzałkami, duże strzałki przed skrętami i pinezkę nad celem. Panel pokazuje odległość do celu i do następnego skrętu, komunikat „Zawróć” i przycisk anulowania; po złym skręcie trasa liczy się od nowa. Głos mówi po polsku („Za 50 metrów skręć w prawo”) i czeka, aż lektor lekcji skończy. GPS prowadzi autem i pieszo, także z garażu i do samych drzwi.
 
 ### Zadania edukacyjne i zadania w mieście
-- quizy u nauczycieli: **matematyka** (od dodawania do ułamków i liczb rzymskich), **angielski** i **hiszpański** (209 słówek na język, zdania, dialogi, historyjki), **zakupy i reszta**, **znaki drogowe** – cztery poziomy trudności, gwiazdki i monety,
+- quizy u nauczycieli: **matematyka** (od dodawania do ułamków i liczb rzymskich), **angielski** i **hiszpański** (209 słówek na język, zdania, dialogi, historyjki), **zakupy i reszta**, **znaki drogowe** – cztery poziomy trudności, gwiazdki i monety (za ukończenie pełna nagroda, za komplet od razu premia),
+- w szkołach językowych dwa tryby: **📖 Poznaj słówka** (karty z wymową) i **🎯 Sprawdź się**; słówka z błędami wracają w następnych lekcjach (inteligentne powtórki, osobno dla każdego profilu),
 - zadania w mieście: **kurier** (paczki), **taksówka**, **poszukiwacz skarbów** („ciepło–zimno”), **mistrz parkowania**, **szkoła jazdy** (światła, STOP, strefa 30 – zdobądź prawo jazdy), **zbieranie słówek** po angielsku i hiszpańsku,
 - **wyzwania dnia** (losowane z daty, bez serii i bez kar za nieobecność), XP, poziomy gracza, osiągnięcia i 3 wyścigi na czas.
 
@@ -56,7 +57,7 @@ Płynne przyspieszanie i hamowanie, skręt zależny od prędkości, hamulec ręc
 
 ## Profile i zapisy
 
-- Trzy profile: **Kuba**, **Tata**, **Gość**. Każdy ma osobne postępy, monety, auta, osiągnięcia, wygląd, poziomy trudności, pozycję, aktywne zadanie i ustawienia.
+- Trzy profile: **Kuba**, **Tata**, **Gość**. Każdy ma osobne postępy (także nauki słówek i powtórek), monety, auta, osiągnięcia, wygląd, poziomy trudności, pozycję, aktywne zadanie i ustawienia.
 - Zapis jest automatyczny; w menu pauzy są też „Zapisz grę” i „Zapisz i wyjdź”. Po powrocie gra zaczyna się w ostatnim miejscu.
 - Zapisy są **tylko w tej przeglądarce** (LocalStorage). Ktoś, kto wejdzie na stronę z innego urządzenia, nie widzi i nie zmienia postępów Kuby ani Taty.
 - **Kopie zapasowe:** gra trzyma kopię z początku sesji oraz sprzed „Nowej gry”, importu i przywrócenia (Ustawienia → Zapis gry → Przywróć kopię).
@@ -100,6 +101,7 @@ Wynik builda trafia do katalogu `dist/`.
 
 - Lektor czyta po angielsku, hiszpańsku i polsku: najpierw naturalny głos urządzenia (jeśli jest), inaczej nagrania z gry. Źródło i głosy wybiera się w **Ustawienia → Wymowa i głos lektora**, tam też test dźwięku dla każdego języka (zwykły i wolny).
 - W lekcjach: 🔊 **Posłuchaj**, 🐢 **Wolniej**, 🔁 **Powtórz**. Zadanie ze słuchu ma przycisk „📖 Nie słyszysz? Pokaż tekst”, a gdy dźwięku nie da się odtworzyć, tekst pojawia się sam – punkty są takie same.
+- W sprawdzianie lektor nie zdradza odpowiedzi: gdy odpowiedź jest w nauczanym języku, przyciski odblokowują się dopiero po niej („🔒 po odpowiedzi”). Po dobrej odpowiedzi czyta poprawną wymowę, po drugim błędzie pokazuje i czyta rozwiązanie.
 - Na telefonie lektor rusza po pierwszym dotknięciu ekranu (tak działają przeglądarki). Na iPhonie sprawdź wyciszenie i głośność.
 
 ## Wdrożenie na Hostinger (kubacity.ptstudio.pl)

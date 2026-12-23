@@ -3,7 +3,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { deliverySay } from '../config/activityPhrases';
 import { PLACES, type PlaceDef, placeById } from '../config/places';
 import { shuffle } from '../core/rng';
-import { meters, rewardFor, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';
+import { learnReward, meters, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';
 import { dist, parcelQuestion } from './logic';
 import { parcelMesh } from './props';
 
@@ -133,7 +133,7 @@ export class DeliveryActivity implements Activity {
     if (this.done >= this.stops.length) {
       const stars = starsForMistakes(this.mistakes);
       h.unlock('courier');
-      this.c.done({ stars, text: 'Wszystkie paczki są na miejscu!', ...rewardFor(40, h.level('math'), stars) });
+      this.c.done({ stars, text: 'Wszystkie paczki są na miejscu!', ...learnReward(40, h.level('math'), stars) });
     }
   }
 

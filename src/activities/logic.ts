@@ -194,6 +194,8 @@ export function taxiQuestion(rng: RNG, dest: PlaceDef, lang: 'en' | 'es', level:
     hint: hinted ? `Po polsku: „${dest.need.pl}”` : `Posłuchaj jeszcze raz – to słowo oznacza miejsce.`,
     explain: hinted ? `„${text}” – ${dest.need.pl} Czyli: ${dest.pl}.` : `„${lang === 'en' ? dest.en : dest.es}” to po polsku: ${dest.pl}.`,
     speak: { text, lang, auto: true },
+    after: { text, lang },
+    sayPl: dest.pl,
     key: `taxi:${dest.id}`,
   };
 }

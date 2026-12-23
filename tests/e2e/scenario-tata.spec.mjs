@@ -258,7 +258,9 @@ export async function run() {
     if (!q) break;
     if (q.build) for (const i of q.build) await page.click(`#bdWords .chip[data-i="${i}"]`, { force: true });
     else await page.click(`#dialogCard .opt[data-i="${q.answer}"]`, { force: true });
-    await page.waitForTimeout(1700);
+    // po dobrej odpowiedzi lektor czyta wymowę; dziecko może od razu nacisnąć „Dalej”
+    await page.click('#dgNext', { force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(600);
   }
   await shot('10-wynik');
   const result = await G(() => window.__game.game.save.data.missions.spanish);

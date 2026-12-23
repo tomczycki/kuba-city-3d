@@ -35,6 +35,8 @@ export interface ActivityHost {
   xp(n: number): void;
   track(kind: DailyKind, n?: number): void;
   unlock(id: string): void;
+  /** słówka, z którymi był kłopot w zadaniu w mieście – wrócą w lekcjach (powtórki) */
+  learnMiss(lang: 'en' | 'es', words: string[]): void;
   /** postać zlecająca (np. żeby zniknęła jako „pasażer”) */
   npcPos(id: ActivityId): { x: number; z: number } | null;
 }
@@ -99,6 +101,9 @@ export function rewardFor(base: number, level: number, stars: number): { coins: 
 }
 
 export const starsForMistakes = (mistakes: number, two = 1): number => (mistakes <= 0 ? 3 : mistakes <= two ? 2 : 1);
+
+/** zadania edukacyjne (słówka, rachunki): błędy nie zmniejszają monet – bezbłędne dają premię */
+export const learnReward = (base: number, level: number, stars: number) => rewardFor(base, level, Math.max(stars, 2));
 
 export const levelName = (h: ActivityHost, s: Subject): string => {
   const l = getLevel((['easy', 'medium', 'hard', 'master'] as const)[h.level(s)] ?? 'easy');

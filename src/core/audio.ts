@@ -131,8 +131,10 @@ export class AudioManager {
   correct(): void {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.22, i * 0.08));
   }
+  /** łagodne „jeszcze nie” – bez brzęczenia jak kara */
   wrong(): void {
-    this.tone(220, 0.25, 'sawtooth', 0.12, 0, 0.7);
+    this.tone(392, 0.12, 'sine', 0.14);
+    this.tone(330, 0.18, 'sine', 0.14, 0.11);
   }
   fanfare(): void {
     [523, 659, 784, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.22, i * 0.12));

@@ -1,23 +1,7 @@
-import {
-  BUILD_EN,
-  BUILD_ES,
-  CLOZE_EN,
-  CLOZE_ES,
-  COMMANDS,
-  DIALOGS_EN,
-  DIALOGS_ES,
-  PHRASES,
-  SENTENCES,
-  SITUATIONS_EN,
-  SITUATIONS_ES,
-  STORIES_EN,
-  STORIES_ES,
-} from '../config/lessons';
-import { sentenceFor, vocabFor, type Word } from '../config/vocab';
 import { pick, randInt, shuffle, type RNG } from '../core/rng';
-import { dialogSpeech } from '../core/speechText';
 import type { SignKind } from '../gfx/roadSigns';
 import { finish } from './finish';
+import { vocabGen } from './language';
 import { plural, shopGen, signsGen } from './townGenerators';
 
 export type Lang = 'en' | 'es' | 'pl';
@@ -33,8 +17,14 @@ export interface Question {
   hint?: string;
   /** wyjaśnienie prostym językiem (po drugim błędzie / po poprawnej odpowiedzi z błędami) */
   explain?: string;
-  /** wymowa: tekst obcojęzyczny, język, opcjonalnie zdanie z użyciem słówka */
+  /** co wolno usłyszeć PRZED odpowiedzią (to, co i tak jest w pytaniu) – nigdy sama odpowiedź */
   speak?: { text: string; lang: Lang; sentence?: string; auto?: boolean };
+  /** poprawna wymowa po odpowiedzi; czytana też po drugim błędzie (wcześniej by ją zdradzała) */
+  after?: { text: string; lang: Lang; sentence?: string; pl?: string };
+  /** poprawna odpowiedź po polsku – czytana po drugim błędzie */
+  sayPl?: string;
+  /** czego uczy pytanie (np. „en:w:dog”) – do powtórek */
+  item?: string;
   /** zadanie wyłącznie ze słuchu: tak wygląda jego tekstowy odpowiednik (gdy dźwięk zawiedzie) */
   textAlt?: { prompt: string; hint: string };
   /** opcje są emoji (większa czcionka) */
@@ -307,83 +297,6 @@ export const mathGen: Generator = (rng, level, index) => {
     }
   }
 };
-
-// ====================================================================== JĘZYKI
-const langName = (l: 'en' | 'es') => (l === 'en' ? 'angielsku' : 'hiszpańsku');
-const tr = (w: Word, l: 'en' | 'es') => w[l];
-const article = (w: Word, l: 'en' | 'es') => (l === 'es' && w.g ? `${w.g === 'f' ? 'la' : 'el'} ${w.es}` : w[l]);
-
-function vocabGen(lang: 'en' | 'es'): Generator {
-  const name = langName(lang);
-  return (rng, level, index) => {
-    // pula słówek zależna od poziomu i języka
-    let pool = vocabFor(level);
-    if (lang === 'es' && level === 0) pool = pool.filter((w) => w.tier === 0 && (w.cat === 'numbers' || w.cat === 'colors' || w.cat === 'animals' || w.cat === 'things'));
-    if (lang === 'es' && level === 1) pool = pool.filter((w) => ['colors', 'food', 'animals', 'numbers', 'family'].includes(w.cat));
-    const w: Word = pick(rng, pool);
-    const others = shuffle(rng, pool.filter((x) => x[lang] !== w[lang]));
-    const sp = (word: Word) => ({ text: tr(word, lang), lang, sentence: sentenceFor(word, lang) }) as Question['speak'];
-
-    // typy zadań dla poziomu
-    const kindsEn = [['pic2word', 'listen', 'pl2word', 'pic2word', 'listen'], ['pic2word', 'word2pl', 'command', 'listen', 'sentence', 'command', 'phrase'], ['build', 'listenSentence', 'cloze', 'build', 'cloze', 'listenSentence'], ['dialog', 'story', 'situation', 'story', 'dialog', 'listenSentence', 'cloze']];
-    const kindsEs = [['pic2word', 'listen', 'pl2word', 'listen', 'pic2word'], ['pic2word', 'phrase', 'word2pl', 'listen', 'phrase', 'pl2word'], ['sentence', 'build', 'cloze', 'listenSentence', 'build', 'sentence'], ['situation', 'dialog', 'story', 'situation', 'listenSentence', 'dialog']];
-    const kinds = (lang === 'en' ? kindsEn : kindsEs)[level];
-    const kind = kinds[(index + randInt(rng, 0, kinds.length - 1)) % kinds.length];
-    const hintFirst = `Podpowiedź: zaczyna się na „${w[lang][0].toUpperCase()}”.`;
-
-    switch (kind) {
-      case 'listen':
-        return finish(rng, w.emoji, others.slice(0, 3).map((o) => o.emoji), { big: '🔊', prompt: `Posłuchaj i wybierz obrazek (po ${name})`, speak: { ...sp(w)!, auto: true }, emojiOptions: true, textAlt: { prompt: `Przeczytaj i wybierz obrazek (po ${name})`, hint: 'Przeczytaj słowo jeszcze raz, literka po literce.' }, hint: `Posłuchaj jeszcze raz – kliknij 🐢, jeśli mówię za szybko.`, explain: `Słowo „${w[lang]}” znaczy po polsku „${w.pl}”.`, key: `listen:${w[lang]}` });
-      case 'pl2word':
-        return finish(rng, w[lang], others.slice(0, 3).map((o) => o[lang]), { big: w.pl, bigIsText: true, prompt: `Jak to będzie po ${name}?`, speak: sp(w), hint: hintFirst, explain: `„${w.pl}” po ${name} to „${article(w, lang)}”.`, key: `pl2word:${w[lang]}` });
-      case 'word2pl':
-        return finish(rng, w.pl, others.slice(0, 3).map((o) => o.pl), { big: w[lang], bigIsText: true, prompt: 'Co to znaczy po polsku?', speak: { ...sp(w)!, auto: true }, hint: `Spójrz na obrazek podpowiedzi: ${w.emoji}`, explain: `„${w[lang]}” znaczy po polsku „${w.pl}” ${w.emoji}.`, key: `word2pl:${w[lang]}` });
-      case 'command': {
-        const c = pick(rng, COMMANDS);
-        const wrong = shuffle(rng, COMMANDS.filter((x) => x.en !== c.en)).slice(0, 3).map((x) => x.pl);
-        return finish(rng, c.pl, wrong, { big: c.en, bigIsText: true, prompt: 'Co to znaczy? (polecenie)', speak: { text: c.en, lang: 'en', auto: true }, hint: 'Przeczytaj powoli każde słowo.', explain: `„${c.en}” to polecenie: ${c.pl}`, key: `cmd:${c.en}` });
-      }
-      case 'sentence': {
-        const s = pick(rng, SENTENCES);
-        return finish(rng, s.pl, s.wrongPl, { big: s[lang], bigIsText: true, prompt: 'Co to znaczy po polsku?', speak: { text: s[lang], lang, auto: true }, hint: 'Znajdź w zdaniu słowa, które już znasz.', explain: `„${s[lang]}” znaczy: ${s.pl}`, key: `sent:${s.en}` });
-      }
-      case 'phrase': {
-        const ph = pick(rng, PHRASES);
-        const wrong = lang === 'en' ? ph.wrongEn : ph.wrongEs;
-        return finish(rng, ph[lang], wrong, { big: '💬', prompt: `Jak powiedzieć „${ph.pl}” po ${name}?`, speak: { text: ph[lang], lang }, hint: `Zwrot zaczyna się od: ${ph[lang].split(' ')[0]}`, explain: `Po ${name} „${ph.pl}” to „${ph[lang]}”.`, key: `phr:${ph.pl}` });
-      }
-      case 'listenSentence': {
-        const s = pick(rng, SENTENCES);
-        return finish(rng, s.pl, s.wrongPl, { big: '🎧', prompt: 'Posłuchaj zdania. Co ono znaczy?', speak: { text: s[lang], lang, auto: true }, textAlt: { prompt: 'Przeczytaj zdanie. Co ono znaczy?', hint: 'Znajdź w zdaniu słowa, które już znasz.' }, hint: 'Posłuchaj jeszcze raz, wolniej – kliknij 🐢.', explain: `To zdanie: „${s[lang]}” – znaczy: ${s.pl}`, key: `ls:${s.en}` });
-      }
-      case 'build': {
-        const list = lang === 'en' ? BUILD_EN : BUILD_ES;
-        const b = pick(rng, list);
-        return { big: b.pl, bigIsText: true, prompt: `Ułóż zdanie po ${name}. Dotykaj słów po kolei.`, options: [], answer: 0, build: { words: shuffle(rng, b.words), target: b.words }, speak: { text: b.words.join(' '), lang }, hint: 'Zdanie zaczyna się od pierwszego słowa z dużej litery.', explain: `Poprawne zdanie: „${b.words.join(' ')}”.`, key: `build:${b.pl}` };
-      }
-      case 'cloze': {
-        const list = lang === 'en' ? CLOZE_EN : CLOZE_ES;
-        const c = pick(rng, list);
-        return finish(rng, c.answer, c.wrong, { big: c.text, bigIsText: true, prompt: 'Uzupełnij brakujące słowo', hint: `Zdanie znaczy: ${c.pl}`, explain: `Poprawnie: „${c.text.replace('___', c.answer)}” (${c.pl})`, speak: { text: c.text.replace('___', c.answer), lang }, key: `cloze:${c.text}` });
-      }
-      case 'dialog': {
-        const d = pick(rng, lang === 'en' ? DIALOGS_EN : DIALOGS_ES);
-        return finish(rng, d.answer, d.wrong, { big: '💬', context: d.lines.join('\n'), prompt: d.question, hint: `Dialog: ${d.pl} Wybierz odpowiedź, która pasuje do pytania.`, explain: `Dobra odpowiedź to: „${d.answer}”.`, speak: { text: dialogSpeech(d.lines), lang }, key: `dlg:${d.question}` });
-      }
-      case 'story': {
-        const s = pick(rng, lang === 'en' ? STORIES_EN : STORIES_ES);
-        return finish(rng, s.answer, s.wrong, { big: '📖', context: s.text, prompt: s.question, hint: `O czym jest tekst? ${s.pl}`, explain: `W tekście: ${s.pl} Odpowiedź: „${s.answer}”.`, speak: { text: s.text, lang }, key: `story:${s.question}` });
-      }
-      case 'situation': {
-        const s = lang === 'es' ? (({ pl, es, wrong }) => ({ pl, say: es, wrong }))(pick(rng, SITUATIONS_ES)) : (({ pl, en, wrong }) => ({ pl, say: en, wrong }))(pick(rng, SITUATIONS_EN));
-        return finish(rng, s.say, s.wrong, { big: '🗣️', prompt: s.pl + ' Co powiesz?', speak: { text: s.say, lang }, hint: 'Pomyśl, co powiedziałbyś po polsku.', explain: `W tej sytuacji mówimy: „${s.say}”.`, key: `sit:${s.pl}` });
-      }
-      default:
-        // pic2word
-        return finish(rng, w[lang], others.slice(0, 3).map((o) => o[lang]), { big: w.emoji, prompt: `Co to jest po ${name}?`, speak: sp(w), hint: hintFirst, explain: `${w.emoji} to po polsku „${w.pl}”, a po ${name}: „${article(w, lang)}”.`, key: `pic:${w[lang]}` });
-    }
-  };
-}
 
 /** rejestr generatorów – klucz = pole `generator` w config/missions.ts */
 export const GENERATORS: Record<string, Generator> = {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.2 (niewdrożone – bez publikacji na Hostingerze)
+
+### Lektor nie zdradza odpowiedzi
+- Przed odpowiedzią lektor czyta tylko to, co i tak jest w pytaniu (zadania ze słuchu, „Co to znaczy?”, rozmowy i opowiadania). W „Jak to będzie po…?”, przy obrazku, zwrocie, luce, sytuacji i układaniu zdania jest „🔒 po odpowiedzi”.
+- Po dobrej odpowiedzi czytana jest poprawna wymowa słowa lub całego zdania; można jej słuchać dowolnie wiele razy (🔊 🐢 🔁 💬), a „Dalej” przechodzi dalej (albo okno idzie samo).
+- Po pierwszym błędzie druga próba z podpowiedzią. Po drugim: poprawna odpowiedź na ekranie i w lektorze (po hiszpańsku lub angielsku, a potem po polsku).
+- Podpowiedzi nie zawierają już całej odpowiedzi (np. „Zwrot zaczyna się od: Hello!”, „Krowa robi muu”).
+
+### Nauka i sprawdzian, powtórki
+- W szkołach angielskiego i hiszpańskiego dwa tryby: „📖 Poznaj słówka” (6 kart z obrazkiem, wymową i zdaniem) i „🎯 Sprawdź się” – po nauce sprawdzian z poznanych kart.
+- Inteligentne powtórki: słówka i zwroty z błędem wracają w następnych lekcjach (do połowy pytań), aż kilka razy pójdą od razu dobrze. W nauce też mają pierwszeństwo.
+- Postępy słówek osobno dla Kuby, Taty i Gościa (w zapisie profilu; dotychczasowe zapisy bez zmian).
+- Angielski i hiszpański mają teraz tę samą logikę: te same typy zadań na każdym poziomie i te same słówka; polecenia także po hiszpańsku.
+
+### Bez karania
+- Nagroda za ukończoną lekcję nie maleje przez błędy (komplet od razu dalej daje premię).
+- Pozytywne komunikaty, łagodny dźwięk zamiast „brzęczyka”, szare zamiast czerwonych złych odpowiedzi.
+- Zbieranie słówek w mieście: po drugiej pomyłce zielone kółko wskazuje szukaną rzecz; polecenie zadania także wolno (🐢).
+
 ## 0.4.1 (niewdrożone – bez publikacji na Hostingerze)
 
 ### Naprawa: lektor nie było słychać (lekcja hiszpańskiego, „Posłuchaj”, „Powtórz”)

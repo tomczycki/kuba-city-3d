@@ -65,6 +65,8 @@ import { SettingsUI } from '../ui/settings';
 import { Emitter, type GameEvents } from './events';
 import { Input } from './input';
 import { profileKey, SaveSystem, type ProfileId } from './save';
+import { wordId } from '../missions/language';
+import { noteAnswer } from '../missions/learning';
 import { describe, downloadSave, importSave, managePin, renderProfiles, unlockProfile } from '../ui/profiles';
 import type { SaveAction } from '../ui/settings';
 
@@ -1078,6 +1080,13 @@ export class Game {
       xp: (n) => g.progress.addXp(n),
       track: (kind, n) => g.daily(kind, n),
       unlock: (id) => g.progress.unlock(id),
+      learnMiss: (lang, words) => {
+        for (const w of words) {
+          const id = wordId(lang, w);
+          if (id) noteAnswer(g.save.data.learn, id, false, 1);
+        }
+        g.save.markDirty();
+      },
       npcPos: (id) => g.npcs.list.find((n) => n.key === 'activity:' + id) ?? null,
     };
   }

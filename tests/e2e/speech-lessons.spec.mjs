@@ -1,16 +1,15 @@
 // Wymowa w zadaniach z PRAWDZIWYMI nagraniami z gry, w przeglądarce bez głosów systemowych:
-// wszystkie typy zadań językowych (EN, ES) i pytań po polsku, przyciski Posłuchaj / Wolniej / Powtórz,
-// wielokrotne odtwarzanie, zmiana języka, zadania w mieście, GPS a lektor, awaria dźwięku i test w ustawieniach.
+// wszystkie typy zadań językowych (EN, ES – takie same) i pytań po polsku; lektor nie zdradza odpowiedzi,
+// po odpowiedzi czyta poprawną wymowę (po drugim błędzie też po polsku); przyciski Posłuchaj / Wolniej /
+// Powtórz, wielokrotne odtwarzanie, zmiana języka, zadania w mieście, GPS a lektor, awaria dźwięku i test w ustawieniach.
 // Sprawdzamy, że element <audio> naprawdę odtwarza plik (start, upływ czasu, koniec).
 // UWAGA: headless Chromium nie ma głośników – to nie potwierdza, że dźwięk słychać na konkretnym urządzeniu.
 import { T, begin, launch, until } from './lib.mjs';
 
 export const name = 'wymowa: nagrania w zadaniach (bez głosów systemowych)';
 
-const KINDS = {
-  vocab_en: ['pic', 'listen', 'pl2word', 'word2pl', 'cmd', 'sent', 'phr', 'build', 'ls', 'cloze', 'dlg', 'story', 'sit'],
-  vocab_es: ['pic', 'listen', 'pl2word', 'word2pl', 'phr', 'sent', 'build', 'cloze', 'ls', 'sit', 'dlg', 'story'],
-};
+const TYPES = ['pic', 'listen', 'pl2word', 'word2pl', 'cmd', 'sent', 'phr', 'build', 'ls', 'cloze', 'dlg', 'story', 'sit'];
+const KINDS = { vocab_en: TYPES, vocab_es: TYPES };
 
 /** dziennik tego, co naprawdę zagrał element <audio> */
 const spy = () => {
@@ -44,7 +43,30 @@ export async function run() {
   };
 
   // --- wszystkie typy zadań językowych
+  /** adresy nagrań dla tekstu (to samo, co odtwarza gra) */
+  const urls = (lang, text, slow = false) => G(([l, x, sl]) => window.__game.game.speech.recording(l, x, sl)?.map((c) => c.url) ?? [], [lang, text, slow]);
+  const ends = (ev) => ev.filter((e) => e.ev === 'ended');
+  /** zagrały dokładnie te nagrania, po kolei i do końca */
+  const same = (ev, list) => {
+    const e = ends(ev);
+    return list.length > 0 && e.length === list.length && e.every((x, i) => x.src === list[i] && x.dur > 0.2);
+  };
+  const ask = (q) => G((q) => ((window.__done = null), window.__game.game.dialog.ask('Test', q, (w) => (window.__done = w))), q);
+  /** dobra odpowiedź; `hold`: nie przeskakuj dalej (jak dziecko, które słucha jeszcze raz) */
+  const answer = async (q, hold = true) => {
+    if (q.build) {
+      const used = new Set();
+      for (const w of q.build.target) {
+        const i = q.build.words.findIndex((x, k) => x === w && !used.has(k));
+        used.add(i);
+        await page.click(`#bdWords .chip[data-i="${i}"]`, { force: true });
+      }
+    } else await page.click(`#dialogCard .opt[data-i="${q.answer}"]`, { force: true });
+    if (hold) await G(() => (window.__game.game.dialog.held = true));
+  };
+  const state = () => G(() => ({ speak: !!document.getElementById('dgSpeak'), locked: !!document.querySelector('#dialogCard .speak.locked'), fb: document.getElementById('dgFb')?.textContent ?? '', note: document.getElementById('dgAudio')?.textContent ?? '' }));
   const bad = [];
+  const leaks = [];
   let count = 0;
   for (const [gen, kinds] of Object.entries(KINDS)) {
     const lang = gen.slice(-2);
@@ -62,32 +84,111 @@ export async function run() {
     t.ok(!missing.length, `${gen}: wylosowane wszystkie typy zadań`, missing.length ? missing : kinds.length);
     for (const [kind, q] of Object.entries(found)) {
       count++;
-      await G((q) => window.__game.game.dialog.ask('Test', q, () => {}), q);
+      const fail = (m, ev) => bad.push(`${gen}/${kind}: ${m} ${JSON.stringify(ev?.slice(-3))}`);
+      await ask(q);
       await page.waitForTimeout(450); // autoodtwarzanie rusza po 300 ms
       const auto = await finished();
-      const expectAuto = !!q.speak.auto || (!q.context && !q.build);
-      const fail = (m, ev) => bad.push(`${gen}/${kind}: ${m} ${JSON.stringify(ev?.slice(-3))}`);
-      if (expectAuto && !played(auto, `audio/${lang}/`)) fail('brak autoodtwarzania', auto);
-      await page.click('#dgSpeak');
-      const normal = await finished();
-      if (!played(normal, `audio/${lang}/`) || normal.some((e) => e.src.includes('/slow/'))) fail('Posłuchaj', normal);
+      const before = await state();
+      if (q.speak) {
+        // to, co i tak jest w pytaniu: można słuchać przed odpowiedzią
+        const want = await urls(lang, q.speak.text);
+        if ((q.speak.auto || (!q.context && !q.build)) && !same(auto, want)) fail('brak autoodtwarzania', auto);
+        await page.click('#dgSpeak');
+        const normal = await finished();
+        if (!same(normal, want)) fail('Posłuchaj', normal);
+        await page.click('#dgSlow');
+        const slow = await finished();
+        if (!same(slow, await urls(lang, q.speak.text, true)) || !slow.some((e) => e.src.includes('/slow/') || e.rate < 0.9)) fail('Wolniej', slow);
+        await page.click('#dgAgain');
+        const again = await finished();
+        if (!same(again, await urls(lang, q.speak.text, true))) fail('Powtórz (ostatnie, wolne)', again);
+        if (q.speak.sentence) {
+          await page.click('#dgSent');
+          const sent = await finished();
+          if (!same(sent, await urls(lang, q.speak.sentence))) fail('Zdanie', sent);
+        }
+      } else if (auto.some((e) => e.ev === 'playing' || e.ev === 'ended') || before.speak || !before.locked) leaks.push(`${gen}/${kind}: ${auto.length} ${before.speak} ${before.locked}`);
+      // dobra odpowiedź → poprawna wymowa, przyciski działają do woli
+      await answer(q);
+      const said = await finished();
+      if (!same(said, await urls(lang, q.after.text))) fail('po odpowiedzi brak poprawnej wymowy', said);
+      const after = await state();
+      if (!after.speak || !after.fb.includes(q.after.text)) fail('po odpowiedzi brak przycisków lub zapisu słowa', [after.fb]);
       await page.click('#dgSlow');
-      const slow = await finished();
-      if (!played(slow, `audio/${lang}/slow/`)) fail('Wolniej (wolne nagranie)', slow);
+      const slow2 = await finished();
+      if (!same(slow2, await urls(lang, q.after.text, true))) fail('po odpowiedzi: Wolniej', slow2);
       await page.click('#dgAgain');
-      const again = await finished();
-      if (!played(again, `audio/${lang}/slow/`)) fail('Powtórz (ostatnie, wolne)', again);
-      if (await page.$('#dgSent')) {
-        await page.click('#dgSent');
-        const sent = await finished();
-        if (!played(sent, `audio/${lang}/`)) fail('Zdanie', sent);
-      }
-      const note = await G(() => document.getElementById('dgAudio')?.textContent ?? '');
-      if (note) fail('komunikat o błędzie', [note]);
+      if (!same(await finished(), await urls(lang, q.after.text, true))) fail('po odpowiedzi: Powtórz');
+      await page.click('#dgSpeak');
+      if (!same(await finished(), await urls(lang, q.after.text))) fail('po odpowiedzi: Posłuchaj');
+      if (after.note) fail('komunikat o błędzie', [after.note]);
+      await page.click('#dgNext', { force: true });
+      if (!(await until(page, () => window.__done === 0, null, { timeout: 5000, step: 100 }))) fail('„Dalej” nie zalicza zadania');
       await G(() => window.__game.game.dialog.close());
+      await events();
     }
   }
-  t.ok(!bad.length, `zadania językowe: autoodtwarzanie, 🔊 🐢 🔁 i „zdanie” grają nagrania właściwego języka (${count} typów)`, bad.slice(0, 5));
+  t.ok(!leaks.length, `przed odpowiedzią lektor nie czyta odpowiedzi (słówka z polskiego, zwroty, luki, sytuacje, układanki)`, leaks.slice(0, 5));
+  t.ok(!bad.length, `zadania językowe: 🔊 🐢 🔁 i „zdanie” grają właściwe nagrania, po odpowiedzi poprawna wymowa (${count} typów)`, bad.slice(0, 5));
+
+  // --- dwa błędy: pozytywne komunikaty, potem odpowiedź na ekranie i w lektorze
+  const errorsBad = [];
+  for (const lang of ['en', 'es'])
+    for (const kind of ['word2pl', 'pl2word', 'cmd', 'build']) {
+      const q = await G(({ gen, kind }) => {
+        for (let seed = 1; seed < 3000; seed++) {
+          const q = window.__game.question(gen, 1 + (seed % 2), seed % 8, seed);
+          if (q.key.split(':')[0] === kind) return q;
+        }
+      }, { gen: `vocab_${lang}`, kind });
+      const fail = (m, x) => errorsBad.push(`${lang}/${kind}: ${m} ${JSON.stringify(x)}`);
+      await ask(q);
+      await page.waitForTimeout(450);
+      await finished();
+      /** celowo źle: dwie różne błędne odpowiedzi albo zła kolejność słów */
+      const wrong = async (n) => {
+        if (q.build) {
+          // kolejność z ekranu jest zawsze pomieszana (inaczej zdradzałaby odpowiedź)
+          for (let i = 0; i < q.build.words.length; i++) await page.click(`#bdWords .chip[data-i="${i}"]`, { force: true });
+        } else await page.click(`#dialogCard .opt[data-i="${[0, 1, 2, 3].filter((i) => i !== q.answer)[n]}"]`, { force: true });
+      };
+      await wrong(0);
+      await page.waitForTimeout(400);
+      const first = await events();
+      const s1 = await state();
+      if (first.some((e) => e.ev === 'playing') || !/Spróbuj jeszcze raz/.test(s1.fb)) fail('po 1. błędzie', [s1.fb, first.length]);
+      if (!q.speak && s1.speak) fail('po 1. błędzie lektor już odblokowany');
+      await page.waitForTimeout(q.build ? 900 : 100);
+      await wrong(1);
+      await page.waitForTimeout(400);
+      let second = await finished();
+      await page.waitForTimeout(300);
+      second = second.concat(await finished());
+      const s2 = await state();
+      const want = [...(await urls(lang, q.after.text)), ...(q.sayPl ? await urls('pl', q.sayPl) : [])];
+      const answerText = q.build ? q.build.target.join(' ') : q.options[q.answer];
+      if (!/Nic nie szkodzi/.test(s2.fb) || !s2.fb.includes(answerText)) fail('po 2. błędzie brak pokazanej odpowiedzi', [s2.fb]);
+      if (!same(second, want)) fail('po 2. błędzie brak przeczytanej odpowiedzi', [ends(second).map((e) => e.src), want]);
+      if (!q.build) {
+        await answer(q, false);
+        if (!(await until(page, () => window.__done === 2, null, { timeout: 15000, step: 200 }))) fail('nie przeszło dalej po dobrej odpowiedzi');
+      }
+      await G(() => window.__game.game.dialog.close());
+      await finished();
+    }
+  t.ok(!errorsBad.length, 'po błędzie druga próba (bez lektora), po drugim: odpowiedź na ekranie i przeczytana (EN/ES, także po polsku)', errorsBad.slice(0, 4));
+
+  // --- bez dotykania: po dobrej odpowiedzi i wymowie okno samo idzie dalej
+  const auto = await G(() => window.__game.question('vocab_es', 0, 1, 3));
+  await ask(auto);
+  await page.waitForTimeout(450);
+  await finished();
+  const t0 = Date.now();
+  await answer(auto, false);
+  const went = await until(page, () => window.__done === 0, null, { timeout: 15000, step: 100 });
+  const spoke = ends(await events()).map((e) => e.src);
+  t.ok(went && spoke.includes((await urls('es', auto.after.text))[0]), 'po dobrej odpowiedzi: wymowa i samo przejście dalej', { ms: Date.now() - t0 });
+  await G(() => window.__game.game.dialog.close());
 
   // --- pytania po polsku (znaki i przepisy)
   const pl = await G(() => {
@@ -114,7 +215,12 @@ export async function run() {
   t.ok(pl.length >= 2 && !plBad.length, `pytania po polsku (znaki, przepisy): ${pl.length} typów czytanych po polsku, 🐢 wolniej`, plBad);
 
   // --- wielokrotne klikanie: nic się nie nakłada, ostatnie odtworzenie kończy się normalnie
-  const q = await G(() => window.__game.question('vocab_es', 0, 0, 7));
+  const q = await G(() => {
+    for (let seed = 1; seed < 500; seed++) {
+      const x = window.__game.question('vocab_es', 0, seed % 8, seed);
+      if (x.speak) return x;
+    }
+  });
   await G((q) => window.__game.game.dialog.ask('Test', q, () => {}), q);
   await finished();
   for (let i = 0; i < 8; i++) await page.click(i % 3 === 0 ? '#dgSlow' : i % 3 === 1 ? '#dgSpeak' : '#dgAgain');
@@ -157,9 +263,13 @@ export async function run() {
     for (let n = 0; n < 3 && (await G(() => window.__game.game.dialog.open)); n++) {
       await page.waitForTimeout(450);
       await finished();
-      const a = await G(() => window.__game.game.dialog.currentQ?.answer);
+      const a = await G(() => {
+        const d = window.__game.game.dialog;
+        return d.open && !d.solved ? d.currentQ?.answer : undefined;
+      });
       if (a !== undefined) await page.click(`#dialogCard .opt[data-i="${a}"]`, { force: true });
-      await page.waitForTimeout(1600);
+      // po dobrej odpowiedzi: wymowa, potem okno samo się zamyka
+      await until(page, () => !window.__game.game.dialog.open || !window.__game.game.dialog.solved, null, { timeout: 15000, step: 100 });
     }
   };
   const check = async (id) => {
@@ -171,7 +281,10 @@ export async function run() {
     const ev = await finished();
     // po poleceniu może jeszcze odezwać się GPS (po polsku) – liczy się to, co zagrało od razu po kliknięciu
     const ok = played(ev.filter((e) => e.ev === 'ended').slice(0, 1), `audio/${say.lang}/`);
-    tasks.push({ id, lang: say.lang, ok, ...(ok ? {} : { ev: ev.map((e) => `${e.ev} ${e.src} ${e.dur}`) }) });
+    await page.click('#taskSlow', { force: true });
+    const slow = (await finished()).filter((e) => e.ev === 'ended').slice(0, 1);
+    const slowOk = slow.length === 1 && slow[0].src.startsWith(`audio/${say.lang}/`) && (slow[0].src.includes('/slow/') || slow[0].rate < 0.9);
+    tasks.push({ id, lang: say.lang, ok: ok && slowOk, ...(ok && slowOk ? {} : { ev: [...ev, ...slow].map((e) => `${e.ev} ${e.src} ${e.rate}`) }) });
   };
   const stop = async () => {
     await G(() => window.__game.game.tasks.cancel());
@@ -203,7 +316,7 @@ export async function run() {
   await check('driving: skręt');
   await stop();
   await G(() => window.__game.game.exitCar());
-  t.ok(tasks.length === 6 && tasks.every((x) => x.ok), 'zadania w mieście (zbieranie, skarby, kurier, taxi, szkoła jazdy): polecenie z nagrania', tasks);
+  t.ok(tasks.length === 6 && tasks.every((x) => x.ok), 'zadania w mieście (zbieranie, skarby, kurier, taxi, szkoła jazdy): polecenie z nagrania, 🔊 i wolniej 🐢', tasks);
 
   // --- GPS do każdego znacznika: powitanie ma nagranie
   const gps = await G(() => {

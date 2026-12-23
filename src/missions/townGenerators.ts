@@ -336,6 +336,7 @@ export const signsGen: Generator = (rng, level, index) => {
       hint: 'Pomyśl, jak być bezpiecznym i widocznym na drodze.',
       explain: r.why,
       speak: { text: r.q, lang: 'pl' },
+      sayPl: r.a,
       key: `rule:${r.q}`,
     });
   }
@@ -356,6 +357,7 @@ export const signsGen: Generator = (rng, level, index) => {
       hint: 'Kształt i kolor znaku też coś mówią: czerwone koło – zakaz, niebieskie koło – nakaz, niebieski kwadrat – informacja, żółty trójkąt – uwaga.',
       explain: `Ten znak oznacza: ${lesson.means}.`,
       speak: { text: q, lang: 'pl' },
+      sayPl: lesson.means,
       key: `pick:${k}`,
     };
   }
@@ -367,6 +369,7 @@ export const signsGen: Generator = (rng, level, index) => {
       hint: `Ten znak to: ${lesson.means}.`,
       explain: `${lesson.means}: ${lesson.todo.toLocaleLowerCase('pl')}.`,
       speak: { text: SIGN_TODO_QUESTION, lang: 'pl' },
+      sayPl: lesson.todo,
       key: `todo:${k}`,
     });
   return finish(
@@ -380,6 +383,7 @@ export const signsGen: Generator = (rng, level, index) => {
       hint: 'Popatrz na kształt, kolor i rysunek na znaku.',
       explain: `To znak „${lesson.means}”.`,
       speak: { text: SIGN_NAME_QUESTION, lang: 'pl' },
+      sayPl: lesson.means,
       key: `name:${k}`,
     },
   );

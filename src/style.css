@@ -171,7 +171,7 @@ kbd { display: inline-block; min-width: 30px; padding: 2px 8px; margin: 0 2px; b
 .q-sign { width: clamp(96px, min(30vw, 30vh), 160px); height: auto; filter: drop-shadow(0 4px 0 rgba(29,53,87,.35)); }
 .opt-sign { width: clamp(64px, 16vw, 96px); height: auto; display: block; margin: 0 auto; }
 .opt.right { background: #b8f0cf; animation: pop .4s; }
-.opt.wrong { background: #ffc9c9; opacity: .55; animation: shake .35s; pointer-events: none; }
+.opt.wrong { background: #e9ecef; opacity: .55; animation: shake .35s; pointer-events: none; }
 @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 @keyframes pop { 50% { transform: scale(1.08); } }
 .feedback { min-height: 34px; font-size: 24px; font-weight: 900; margin-top: 12px; }
@@ -254,6 +254,7 @@ body.gps-on.task-on #street { display: none; }
 .speak { font-family: var(--font); font-weight: 800; font-size: 17px; border: 3px solid var(--ink); background: #e8f6ff; border-radius: 14px; padding: 5px 10px; cursor: pointer; box-shadow: 0 3px 0 var(--ink); }
 .speak:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .speak span { font-size: 14px; }
+.speak.locked { display: inline-flex; align-items: center; gap: 4px; background: #f1f3f5; box-shadow: none; border-style: dashed; cursor: default; }
 /* wąski telefon: tytuł w osobnym wierszu, pod nim kropki i same ikony głośnika */
 @media (max-width: 600px) {
   .q-top { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
@@ -261,6 +262,7 @@ body.gps-on.task-on #street { display: none; }
   .speech-btns { flex-wrap: nowrap; }
   .speak span { display: none; }
   .speak { min-width: 44px; min-height: 38px; }
+  .speak.locked span { display: inline; } /* sam zamek byłby niezrozumiały */
 }
 .q-ctx { background: #f4f9ff; border: 3px dashed #7aa7d9; border-radius: 16px; padding: 10px 14px; font-weight: 700; font-size: 20px; text-align: left; margin: 6px 0; line-height: 1.5; }
 .feedback .hint { font-size: 17px; font-weight: 700; margin-top: 4px; color: #7a5b00; }
@@ -571,6 +573,21 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
   .q-big.txt { font-size: 32px; }
   .q-prompt { font-size: 17px; margin: 2px 0 8px; }
   .opt { font-size: 20px; padding: 6px; }
+  /* odpowiedź: pochwała, słowo i „Dalej” w jednym wierszu – przycisk mieści się bez przewijania */
+  .feedback { font-size: 17px; margin-top: 6px; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; }
+  .feedback .said { font-size: 17px; margin: 0; }
+  .feedback .hint, .feedback .explain { font-size: 14px; margin: 0; }
+  .feedback .explain { order: 2; flex-basis: 100%; padding: 3px 8px; }
+  .feedback .next { margin: 0; }
+  .stars { font-size: 36px; }
+  .reward { font-size: 22px; margin: 4px 0; }
+  .lvl-note { margin: 4px 0; padding: 3px 8px; font-size: 15px; }
+  .npc-head { margin-bottom: 4px; }
+  .learn-card { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 4px 0; }
+  .learn-emoji { font-size: 48px; }
+  .learn-word { font-size: 30px; }
+  .learn-pl { font-size: 18px; }
+  .learn-sent { font-size: 15px; margin-top: 0; }
   .logo { font-size: 36px; }
   .btn { font-size: 18px; padding: 8px 16px; }
   .who-title { display: none; }
@@ -659,6 +676,22 @@ body.touch #fps { top: 4px; bottom: auto; left: 50%; transform: translateX(-50%)
 
 /* otwarte okno (lekcja, ustawienia…): powiadomienia na dole, żeby nie zasłaniały przycisków lektora */
 body:has(.overlay:not(.hidden)) #toasts { top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+
+/* po odpowiedzi: poprawne słowo, „Dalej” i podpowiedzi po błędach */
+.feedback .said { font-size: 20px; margin-top: 4px; }
+.feedback .answer { color: #146c43; white-space: nowrap; }
+.feedback .next { display: block; margin: 8px auto 0; background: var(--green); }
+.feedback > span { display: block; }
+
+/* tryb nauki słówek */
+.learn-card { margin: 8px 0 4px; }
+.learn-emoji { font-size: clamp(52px, 14vw, 90px); line-height: 1.1; }
+.learn-word { font-size: clamp(30px, 8vw, 52px); font-weight: 900; line-height: 1.15; }
+.learn-pl { font-size: 22px; font-weight: 800; opacity: .8; }
+.learn-sent { font-size: 18px; font-weight: 700; margin-top: 6px; }
+.learn-list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; font-size: 17px; }
+.learn-list span { background: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 4px 10px; }
+.learn-sum { margin: 0 0 4px; font-weight: 800; font-size: 16px; }
 
 /* stan lektora w lekcji */
 .dg-audio { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-weight: 800; font-size: 16px; }

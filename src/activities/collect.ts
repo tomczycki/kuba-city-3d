@@ -5,7 +5,7 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { shuffle } from '../core/rng';
-import { rewardFor, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';
+import { learnReward, starsForMistakes, type Activity, type ActivityContext, type Status, type Target } from './base';
 import { collectSet, itemName, itemTask, type Item, type Task } from './logic';
 import { itemMesh } from './props';
 
@@ -30,6 +30,10 @@ export class CollectActivity implements Activity {
   private order: number[] = [];
   private step = 0;
   private mistakes = 0;
+  /** nietrafione próby przy bieżącym poleceniu */
+  private misses = 0;
+  /** zielone kółko pod szukaną rzeczą (po drugiej nietrafionej próbie) */
+  private hint: Mesh | null = null;
   private task: Task | null = null;
   private touching = -1;
   /** różowe kółka pod rzeczami (jedna siatka, kopie) – odróżniają je od krzaków i monet */
@@ -97,6 +101,24 @@ export class CollectActivity implements Activity {
     return chosen;
   }
 
+  private showHint(p: Placed): void {
+    this.hideHint();
+    const h = this.c.h;
+    const ring = MeshBuilder.CreateTorus('item_hint', { diameter: 2.2, thickness: 0.22, tessellation: 32 }, h.scene);
+    const mat = new StandardMaterial('item_hint_m', h.scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = Color3.FromHexString('#2bd66f');
+    ring.material = mat;
+    ring.isPickable = false;
+    ring.position.set(p.x, h.phys.groundAt(p.x, p.z, 1.2) + 0.14, p.z);
+    this.hint = ring;
+  }
+
+  private hideHint(): void {
+    this.hint?.dispose(false, true);
+    this.hint = null;
+  }
+
   private lang(): 'en' | 'es' {
     return this.step % 2 === 0 ? 'en' : 'es';
   }
@@ -111,7 +133,8 @@ export class CollectActivity implements Activity {
     if (!this.task) return { html: '🧺 Koszyk pełny!' };
     const lang = this.lang();
     const car = this.c.h.car();
-    const tip = car ? 'Wysiądź i szukaj pieszo' : this.mistakes ? this.task.pl : 'Posłuchaj (🔊) i znajdź';
+    // tłumaczenie (czyli odpowiedź) dopiero po drugiej nietrafionej próbie
+    const tip = car ? 'Wysiądź i szukaj pieszo' : this.misses >= 2 ? this.task.pl : 'Posłuchaj (🔊) i znajdź';
     return { html: `🧺 ${this.step + 1}/${this.order.length}: <b>${this.task.text}</b><small>${lang === 'en' ? '🇬🇧' : '🇪🇸'} ${tip}</small>`, say: { text: this.task.text, lang } };
   }
 
@@ -127,6 +150,7 @@ export class CollectActivity implements Activity {
 
   update(dt: number, t: number): void {
     const h = this.c.h;
+    this.hint?.scaling.setAll(1 + Math.sin(t * 6) * 0.08);
     for (let i = 0; i < this.items.length; i++) {
       const m = this.items[i].mesh;
       if (!m) continue;
@@ -158,19 +182,38 @@ export class CollectActivity implements Activity {
       h.fx.pop(p.x, 1.2, p.z, true);
       void h.speech.speak(itemName(p.item, lang), lang);
       h.hud.toast(`✔ ${itemName(p.item, lang)} = ${itemName(p.item, 'pl')}`, 'good');
+      this.misses = 0;
+      this.hideHint();
       this.step++;
       if (this.step >= this.order.length) {
         const stars = starsForMistakes(this.mistakes, 2);
         h.unlock('collector');
-        this.c.done({ stars, text: 'Wszystkie rzeczy są w koszyku!', ...rewardFor(35, h.level('english'), stars) });
+        this.c.done({ stars, text: 'Wszystkie rzeczy są w koszyku!', ...learnReward(35, h.level('english'), stars) });
         return;
       }
       this.nextTask();
     } else {
       this.mistakes++;
+      this.misses++;
       h.audio.wrong();
       void h.speech.speak(itemName(p.item, lang), lang);
-      h.hud.toast(`To: ${itemName(p.item, lang)} (${itemName(p.item, 'pl')}). Szukaj dalej!`, 'bad');
+      if (this.misses === 1) {
+        // słówka z polecenia, które sprawiły kłopot, częściej wrócą w lekcjach
+        const want = this.items[this.order[this.step]].item;
+        const words: string[] = [];
+        if (want.thing.shape !== p.item.thing.shape) words.push(want.thing[lang]);
+        if (want.color && want.color.id !== p.item.color?.id) words.push(lang === 'es' ? want.color.es.m : want.color.en);
+        h.learnMiss(lang, words);
+      }
+      if (this.misses < 2) {
+        h.hud.toast(`To: ${itemName(p.item, lang)} (${itemName(p.item, 'pl')}). Szukaj dalej, dasz radę! 💪`, 'info');
+        return;
+      }
+      // druga nietrafiona próba: pokazujemy właściwą rzecz i czytamy jej nazwę
+      const target = this.items[this.order[this.step]];
+      this.showHint(target);
+      h.hud.toast(`Nic nie szkodzi! Szukamy: ${itemName(target.item, lang)} (${itemName(target.item, 'pl')}) – zielone kółko 🟢`, 'info');
+      void h.speech.speak(itemName(target.item, lang), lang, { queue: true });
     }
   }
 
@@ -179,6 +222,7 @@ export class CollectActivity implements Activity {
   }
 
   dispose(): void {
+    this.hideHint();
     for (const p of this.items) p.mesh?.dispose();
     this.halo.dispose(false, true);
     this.items = [];

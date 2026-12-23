@@ -85,7 +85,10 @@ export function speechCatalog(): SpeechEntry[] {
     lesson('en', p.en);
     lesson('es', p.es);
   }
-  for (const c of COMMANDS) lesson('en', c.en);
+  for (const c of COMMANDS) {
+    lesson('en', c.en);
+    lesson('es', c.es);
+  }
   for (const s of SENTENCES) {
     lesson('en', s.en);
     lesson('es', s.es);
@@ -100,6 +103,16 @@ export function speechCatalog(): SpeechEntry[] {
   for (const s of STORIES_ES) lesson('es', s.text);
   for (const s of SITUATIONS_EN) lesson('en', s.en);
   for (const s of SITUATIONS_ES) lesson('es', s.es);
+  // poprawne odpowiedzi w rozmowach i opowiadaniach (po odpowiedzi)
+  for (const d of DIALOGS_EN) lesson('en', d.answer);
+  for (const d of DIALOGS_ES) lesson('es', d.answer);
+  for (const s of STORIES_EN) lesson('en', s.answer);
+  for (const s of STORIES_ES) lesson('es', s.answer);
+  // poprawne odpowiedzi po polsku (czytane po drugim błędzie)
+  for (const w of VOCAB) lesson('pl', w.pl, false);
+  for (const c of COMMANDS) lesson('pl', c.pl, false);
+  for (const s of SENTENCES) lesson('pl', s.pl, false);
+  for (const p of PLACES) lesson('pl', p.pl, false);
 
   // ---------- taksówka: pytanie o cel (okno z 🐢) i komunikaty w drodze
   for (const p of PLACES) {
@@ -140,8 +153,16 @@ export function speechCatalog(): SpeechEntry[] {
   for (const f of Object.values(DRIVE_FAULTS)) task('pl', spokenFault(f));
 
   // ---------- pytania z przepisów i znaków (czyta po polsku)
-  for (const level of RULES) for (const r of level) lesson('pl', r.q, false);
-  for (const s of Object.values(SIGN_LESSONS)) lesson('pl', signPickQuestion(s!.means), false);
+  for (const level of RULES)
+    for (const r of level) {
+      lesson('pl', r.q, false);
+      lesson('pl', r.a, false);
+    }
+  for (const s of Object.values(SIGN_LESSONS)) {
+    lesson('pl', signPickQuestion(s!.means), false);
+    lesson('pl', s!.means, false);
+    lesson('pl', s!.todo, false);
+  }
   lesson('pl', SIGN_TODO_QUESTION, false);
   lesson('pl', SIGN_NAME_QUESTION, false);
 

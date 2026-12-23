@@ -14,6 +14,7 @@ import type { LevelId, Subject } from '../config/difficulty';
 import type { NavTarget } from '../nav/navigation';
 import type { DailyState } from './daily';
 import type { ActivityId } from '../config/activities';
+import { cleanStats, type LearnStats } from '../missions/learning';
 
 export type ProfileId = 'kuba' | 'tata' | 'gosc';
 export const PROFILES: readonly { id: ProfileId; name: string; icon: string }[] = [
@@ -92,6 +93,8 @@ export interface SaveData {
   levels: Record<Subject, LevelId>;
   /** statystyki odpowiedzi: klucz `${przedmiot}:${poziom}` */
   levelStats: Record<string, { answers: number; correct: number; missions: number }>;
+  /** 0.4.2: słówka i zwroty – co już było i co sprawia kłopot (inteligentne powtórki) */
+  learn: LearnStats;
   /** v0.2: stan techniczny i tuning każdego auta */
   carState: Record<string, CarSave>;
   /** v0.2: doświadczenie, osiągnięcia, odkryte miejsca, rekordy wyścigów */
@@ -198,6 +201,7 @@ export function defaultSave(): SaveData {
     flags: {},
     levels: { math: 'easy', english: 'easy', spanish: 'easy', road: 'easy' },
     levelStats: {},
+    learn: {},
     carState: {},
     xp: 0,
     achievements: [],
@@ -222,6 +226,7 @@ export function upgrade(raw: unknown): SaveData | null {
   if (d.task && !(isObj(d.task) && typeof d.task.id === 'string')) d.task = null;
   if (!['off', 'low', 'medium', 'high'].includes(d.settings.traffic)) d.settings.traffic = 'medium';
   if (!isObj(d.fallen)) d.fallen = {};
+  d.learn = cleanStats(d.learn);
   // opublikowana wersja zapisywała przewrócone latarnie jako "x,z" → kąt osi obrotu
   const lamps = (d as { fallenLamps?: unknown }).fallenLamps;
   if (isObj(lamps)) for (const [k, a] of Object.entries(lamps)) if (typeof a === 'number') d.fallen[`lamp:${k}`] ??= Math.atan2(-Math.sin(a), Math.cos(a));

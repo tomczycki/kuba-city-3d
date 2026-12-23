@@ -458,6 +458,13 @@ export class Speech {
     }
   }
 
+  /** wyrzuca z kolejki to, co jeszcze nie zabrzmiało (bieżącą wypowiedź zastąpi następne speak()) */
+  drop(owner: string): void {
+    if (this.pending?.owner !== owner) return;
+    this.finish(this.pending, { ok: false, reason: 'cancelled' });
+    this.pending = null;
+  }
+
   /** test dźwięku w ustawieniach */
   sample(lang: SpeechLang, slow = false): Promise<SpeechResult> {
     return this.speak(SPEECH_SAMPLES[lang], lang, { slow, force: true, owner: 'settings' });

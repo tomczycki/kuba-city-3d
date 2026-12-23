@@ -9,7 +9,9 @@ import { PLACES } from '../src/config/places';
 import { gpsLabels, speechCatalog } from '../src/config/speechCatalog';
 import { makeRng } from '../src/core/rng';
 import { clipFile, clipKeys, speechKey, SPEECH_SAMPLES, type SpeechLang } from '../src/core/speechText';
-import { GENERATORS } from '../src/missions/generators';
+import { GENERATORS, type Question } from '../src/missions/generators';
+import { itemsFor, reviewQuestion } from '../src/missions/language';
+import { RULES, SIGN_LESSONS } from '../src/missions/townGenerators';
 import { GPS_SAY, gpsIntro, turnPhrase } from '../src/nav/navigation';
 
 let fails = 0;
@@ -52,17 +54,35 @@ const need = (lang: SpeechLang, text: string, slow = false) => {
   else if (slow && lang !== 'pl') for (const k of keys) if (!manifest.slow[k]) fail(`brak wolnego nagrania (${lang}): „${text}”`);
 };
 
-// pytania w oknie (lekcje, przepisy, znaki) – przycisk 🔊, 🐢 i „zdanie”
+// pytania w oknie (lekcje, przepisy, znaki): przed odpowiedzią, po odpowiedzi i po drugim błędzie
 const rng = makeRng(2024);
+const needQuestion = (q: Question) => {
+  for (const s of [q.speak, q.after]) {
+    if (!s) continue;
+    need(s.lang, s.text, true);
+    if (s.sentence) need(s.lang, s.sentence);
+  }
+  if (q.sayPl) need('pl', q.sayPl);
+};
 for (const [name, gen] of Object.entries(GENERATORS))
   for (let level = 0; level < 4; level++)
     for (let i = 0; i < 1500; i++) {
       const q = gen(rng, level, i % 8);
-      if (!q.speak) continue;
-      need(q.speak.lang, q.speak.text, true);
-      if (q.speak.sentence) need(q.speak.lang, q.speak.sentence);
-      if (name.startsWith('vocab') && !q.speak.text) fail(`${name}: pusta wymowa`);
+      needQuestion(q);
+      if (name.startsWith('vocab') && !q.after?.text) fail(`${name}: brak wymowy po odpowiedzi (${q.key})`);
     }
+// każda rzecz do nauki (karty w trybie nauki i powtórki)
+for (const lang of ['en', 'es'] as const)
+  for (const it of itemsFor(lang)) {
+    need(lang, it.text, true);
+    if (it.sentence) need(lang, it.sentence);
+    for (let i = 0; i < 4; i++) needQuestion(reviewQuestion(rng, lang, it.level, it.id)!);
+  }
+for (const level of RULES) for (const r of level) need('pl', r.a);
+for (const s of Object.values(SIGN_LESSONS)) {
+  need('pl', s!.means);
+  need('pl', s!.todo);
+}
 
 // zadania w mieście
 for (let i = 0; i < 300; i++) {
@@ -76,7 +96,7 @@ for (let i = 0; i < 300; i++) {
 for (const p of PLACES)
   for (const lang of ['en', 'es'] as const) {
     for (const line of taxiLines(p, lang)) need(lang, line);
-    for (let level = 0; level < 4; level++) for (let i = 0; i < 10; i++) need(lang, taxiQuestion(rng, p, lang, level).speak!.text, true);
+    for (let level = 0; level < 4; level++) for (let i = 0; i < 10; i++) needQuestion(taxiQuestion(rng, p, lang, level));
   }
 for (const lang of ['en', 'es'] as const) need(lang, TAXI_THANKS[lang]);
 for (const lang of ['en', 'es', 'pl'] as const) {

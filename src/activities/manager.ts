@@ -41,9 +41,9 @@ export class ActivityManager {
       this.cancel();
       if (def) h.hud.toast(`Zadanie „${def.title}” przerwane. Możesz zacząć od nowa, kiedy chcesz.`, 'info');
     };
-    panel.onSay = () => {
+    panel.onSay = (slow) => {
       const s = this.current?.status().say;
-      if (s) void h.speech.speak(s.text, s.lang, { force: true, owner: 'task' });
+      if (s) void h.speech.speak(s.text, s.lang, { slow, force: true, owner: 'task' });
     };
   }
 

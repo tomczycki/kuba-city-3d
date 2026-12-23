@@ -3,7 +3,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 export class TaskPanel {
   onCancel: (() => void) | null = null;
-  onSay: (() => void) | null = null;
+  onSay: ((slow: boolean) => void) | null = null;
   private html = '';
   private sureT = 0;
 
@@ -21,10 +21,11 @@ export class TaskPanel {
       }
       ($('game') as HTMLCanvasElement).focus();
     };
-    $('taskSay').onclick = () => {
-      this.onSay?.();
-      ($('game') as HTMLCanvasElement).focus();
-    };
+    for (const [id, slow] of [['taskSay', false], ['taskSlow', true]] as const)
+      $(id).onclick = () => {
+        this.onSay?.(slow);
+        ($('game') as HTMLCanvasElement).focus();
+      };
   }
 
   private disarm(): void {
@@ -40,7 +41,7 @@ export class TaskPanel {
       this.html = html;
       $('taskText').innerHTML = html;
     }
-    $('taskSay').classList.toggle('hidden', !canSay);
+    for (const id of ['taskSay', 'taskSlow']) $(id).classList.toggle('hidden', !canSay);
     $('task').classList.remove('hidden');
     document.body.classList.add('task-on');
   }

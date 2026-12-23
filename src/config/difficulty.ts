@@ -26,8 +26,8 @@ export const LEVELS: LevelDef[] = [
 /** co naprawdę czeka na danym poziomie (klucz = generator misji); `short` wyżej to opis ogólny */
 export const LEVEL_SHORT: Record<string, [string, string, string, string]> = {
   math: ['dodawanie i odejmowanie do 20', 'liczby do 100, mnożenie, zegar', 'tabliczka mnożenia, dzielenie, zadania', 'liczby do 1000, kolejność działań, zagadki'],
-  vocab_en: ['proste słówka z obrazkami', 'słówka, polecenia i krótkie zdania', 'układanie i uzupełnianie zdań', 'dialogi i opowiadania'],
-  vocab_es: ['proste słówka z obrazkami', 'słówka i przydatne zwroty', 'układanie i uzupełnianie zdań', 'rozmowy, sytuacje i opowiadania'],
+  vocab_en: ['proste słówka z obrazkami', 'słówka, polecenia, zwroty i zdania', 'układanie i uzupełnianie zdań', 'rozmowy, sytuacje i opowiadania'],
+  vocab_es: ['proste słówka z obrazkami', 'słówka, polecenia, zwroty i zdania', 'układanie i uzupełnianie zdań', 'rozmowy, sytuacje i opowiadania'],
   shop: ['reszta i proste rachunki w złotówkach', 'kilka rzeczy naraz i mnożenie cen', 'ile można kupić i co jest tańsze', 'grosze, promocje i pół ceny'],
   signs: ['najważniejsze znaki i zasady pieszego', 'więcej znaków, zasady w aucie i na rowerze', 'co robić przy znakach i kto jedzie pierwszy', 'trudniejsze przepisy i hamowanie'],
 };

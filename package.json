@@ -1,6 +1,6 @@
 {
   "name": "kuba-city-3d",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "type": "module",
   "description": "KUBA CITY 3D – edukacyjna gra z otwartym światem dla dzieci 7–10 lat (Babylon.js + Rapier).",
@@ -18,7 +18,8 @@
     "test:traffic": "rolldown tests/traffic.test.ts --platform node --format esm -o .test-traffic.mjs && node .test-traffic.mjs; r=$?; rm -f .test-traffic.mjs; exit $r",
     "test:act": "rolldown tests/activities.test.ts --platform node --format esm -o .test-act.mjs && node .test-act.mjs; r=$?; rm -f .test-act.mjs; exit $r",
     "test:speech": "rolldown tests/speech.test.ts --platform node --format esm -o .test-speech.mjs && node .test-speech.mjs; r=$?; rm -f .test-speech.mjs; exit $r",
-    "test": "npm run test:gen && npm run test:dmg && npm run test:nav && npm run test:quality && npm run test:traffic && npm run test:act && npm run test:speech",
+    "test:learn": "rolldown tests/learning.test.ts --platform node --format esm -o .test-learn.mjs && node .test-learn.mjs; r=$?; rm -f .test-learn.mjs; exit $r",
+    "test": "npm run test:gen && npm run test:dmg && npm run test:nav && npm run test:quality && npm run test:traffic && npm run test:act && npm run test:speech && npm run test:learn",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
